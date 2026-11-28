@@ -72,6 +72,56 @@ def require(text: str, needles: tuple[str, ...], label: str) -> None:
         raise RuntimeError(f"{label}: expected official evidence not found")
 
 
+def france_grid(drivers: str) -> dict:
+    """Parse only the country-specific sections; never use the generic teaser."""
+    n = norm(drivers)
+    blocks = re.split(r"\bfrance\s+tva\s+20\s*%\s*incl\.?", n)[1:]
+    blocks = [re.split(r"\bportugal\s+tva\s+23\s*%\s*incl\.?", b, maxsplit=1)[0] for b in blocks]
+    detail = [b for b in blocks if all(re.search(r"\b"+name+r"\b", b) for name in ("alicorne","vinci","a63","risle","troyes","charmes"))]
+    summary = [b for b in blocks if "sans abonnement" in b and "easy" in b and "pro" in b and b not in detail]
+    if len(detail) != 1 or len(summary) != 1:
+        raise RuntimeError("Zunder France country-specific sections missing or ambiguous")
+    sections = re.split(r"\b(alicorne|vinci|a63|risle|troyes|charmes)\b", detail[0])
+    if sections[1::2] != ["alicorne","vinci","a63","risle","troyes","charmes"]:
+        raise RuntimeError("Zunder France concession order or identity ambiguous")
+    by_name = dict(zip(sections[1::2],sections[2::2]))
+    amount = r"(\d+[,.]\d{1,3})\s*€\s*/\s*kwh"
+    def rate(text, label, optional=False):
+        vals = re.findall(label+r"\s*"+amount, text)
+        if not vals and optional and not re.search(label, text):
+            return None
+        if not vals or len(set(vals)) != 1:
+            raise RuntimeError("Zunder France price missing or ambiguous for a scoped band")
+        v = float(vals[0].replace(",","."))
+        if not .05 <= v <= 2:
+            raise RuntimeError("Zunder France price outside sanity range")
+        return v
+    def grid(text, optional_mid=False):
+        return {"acEurPerKwh":rate(text,r"\bcharge ac"),
+                "upTo150KwEurPerKwh":rate(text,r"\bcharge rapide\s*·\s*jusqu'a\s*150\s*kw",optional_mid),
+                "above150KwEurPerKwh":rate(text,r"\bcharge rapide\s*·\s*plus de\s*150\s*kw")}
+    def dynamic_range(text):
+        vals = re.findall(r"tarif horaire\s*·\s*selon la plage\s*(\d+[,.]\d{1,3})\s*[–-]\s*"+amount,text)
+        if len(vals) != 1:
+            raise RuntimeError("Zunder France dynamic range missing or ambiguous")
+        lo,hi = [float(v.replace(",",".")) for v in vals[0]]
+        if not .05 <= lo <= hi <= 2:
+            raise RuntimeError("Zunder France dynamic range invalid")
+        return [lo,hi]
+    standard = {"upTo50KwEurPerKwh":rate(sections[0],r"\bcharge rapide\s*·\s*jusqu'a\s*50\s*kw",True),
+                "above50KwEurPerKwh":rate(sections[0],r"\bcharge rapide\s*·\s*plus de\s*50\s*kw"),
+                "exactPriceSource":"Zunder app selected charging point"}
+    if rate(summary[0],r"\bsans abonnement") != standard["above50KwEurPerKwh"]:
+        raise RuntimeError("Zunder France reference price conflict")
+    return {"standard":standard,"grids":{
+        "alicorne":grid(by_name["alicorne"],True),"vinci":grid(by_name["vinci"]),"a63":grid(by_name["a63"]),
+        "risle":{"upTo50KwEurPerKwh":rate(by_name["risle"],r"\bjusqu'a\s*50\s*kw"),
+                 "above50KwEurPerKwh":rate(by_name["risle"],r"\bplus de\s*50\s*kw")},
+        "troyes":{"dynamicRangeEurPerKwh":dynamic_range(by_name["troyes"])},
+        "charmes":{"dynamicRangeEurPerKwh":dynamic_range(by_name["charmes"])}},
+        "easy":rate(summary[0],r"\beasy"),"pro":rate(summary[0],r"\bpro")}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="out/zunder")
@@ -96,18 +146,12 @@ def main() -> None:
     activation = norm(texts["activation"])
     dynamic = norm(texts["dynamic"])
 
-    # Current France public/reference grid.
-    for value in (0.42, 0.59, 0.33, 0.578, 0.595, 0.44, 0.40, 0.564, 0.32, 0.57):
-        if not has_price(drivers, value):
-            raise RuntimeError(f"Zunder France current public/reference price {value} EUR/kWh missing")
-    require(drivers, ("troyes",), "Zunder Troyes dynamic tariff")
-    require(drivers, ("charmes",), "Zunder Charmes dynamic tariff")
+    # Country-specific evidence takes precedence over generic legacy teaser.
+    current = france_grid(drivers)
     require(drivers, ("prix exact de chaque point s'affiche toujours dans l'app",), "Zunder exact station price source")
 
-    # Subscription layer.
-    for value in (0.51, 0.39):
-        if not has_price(subs, value):
-            raise RuntimeError(f"Zunder subscription price {value} EUR/kWh missing")
+    # Subscription monthly fee and credit from the plan page, energy rate
+    # only from the France country-specific table (not Spain hourly prices).
     require(subs, ("1,99 €/mois", "1,99€/mois"), "Zunder Easy monthly fee")
     require(subs, ("11,99 €/mois", "11,99€/mois"), "Zunder Pro monthly fee")
     require(subs, ("1%",), "Zunder no-plan credit")
@@ -137,6 +181,10 @@ def main() -> None:
     require(dynamic, ("8h et 18h",), "Zunder Troyes daytime window")
     require(dynamic, ("18h et 8h",), "Zunder Troyes off-peak window")
 
+    if current["grids"]["troyes"]["dynamicRangeEurPerKwh"] != [0.40, 0.49]:
+        raise RuntimeError("Zunder Troyes range changed; requalify time bands")
+    current["grids"]["troyes"].update(day0800To1800EurPerKwh=0.49, night1800To0800EurPerKwh=0.40)
+
     facts = {
         "classification": {
             "singleFlatNationalPublicTariff": False,
@@ -145,23 +193,12 @@ def main() -> None:
             "specialConcessionAndDynamicTariffsExist": True,
         },
         "operatorDirect": {
-            "franceReferencePublic": {
-                "upTo50KwEurPerKwh": 0.42,
-                "above50KwEurPerKwh": 0.59,
-                "exactPriceSource": "Zunder app selected charging point",
-            },
-            "specialFranceGrids": {
-                "alicorne": {"acEurPerKwh": 0.33, "upTo150KwEurPerKwh": 0.578, "above150KwEurPerKwh": 0.595},
-                "vinci": {"acEurPerKwh": 0.44, "upTo150KwEurPerKwh": 0.44, "above150KwEurPerKwh": 0.59},
-                "a63": {"acEurPerKwh": 0.40, "upTo150KwEurPerKwh": 0.40, "above150KwEurPerKwh": 0.564},
-                "risle": {"upTo50KwEurPerKwh": 0.32, "above50KwEurPerKwh": 0.57},
-                "troyes": {"dynamicRangeEurPerKwh": [0.40, 0.49], "day0800To1800EurPerKwh": 0.49, "night1800To0800EurPerKwh": 0.40},
-                "charmes": {"dynamicRangeEurPerKwh": [0.35, 0.49]},
-            },
+            "franceReferencePublic": current["standard"],
+            "specialFranceGrids": current["grids"],
             "subscriptions": {
                 "none": {"monthlyFeeEur": 0.0, "creditPercent": 1},
-                "easy": {"monthlyFeeEur": 1.99, "eurPerKwh": 0.51, "creditPercent": 3, "commitment": "none"},
-                "pro": {"monthlyFeeEur": 11.99, "eurPerKwh": 0.39, "creditPercent": 5, "commitment": "none"},
+                "easy": {"monthlyFeeEur": 1.99, "eurPerKwh": current["easy"], "creditPercent": 3, "commitment": "none"},
+                "pro": {"monthlyFeeEur": 11.99, "eurPerKwh": current["pro"], "creditPercent": 5, "commitment": "none"},
             },
             "paymentMethods": ["Zunder app", "TPE bank card", "Zunder RFID/eZCard", "Plug&Charge/Autocharge"],
             "bankCardPrepayment": {"fixedNetworkWideAmountEur": None, "model": "user_selects_prepaid_amount_then_unused_balance_refunded"},
@@ -225,9 +262,9 @@ def main() -> None:
     (out / "zunder_official_france.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     summary = (
         "# Zunder France official check\n\n"
-        "- Public reference: **<=50 kW 0.42 EUR/kWh; >50 kW 0.59 EUR/kWh**, with location/concession exceptions.\n"
-        "- Easy: **0.51 EUR/kWh + 1.99 EUR/month + 3% credit**.\n"
-        "- Pro: **0.39 EUR/kWh + 11.99 EUR/month + 5% credit**.\n"
+        f"- France public reference: {current['standard']}; unknown bands are null, exact station lookup required.\n"
+        f"- Easy: {current['easy']} EUR/kWh + 1.99 EUR/month + 3% credit.\n"
+        f"- Pro: {current['pro']} EUR/kWh + 11.99 EUR/month + 5% credit.\n"
         "- No plan: **1% future-charge credit**.\n"
         "- Social Leasing 2026: **<=50 kW 0.39; >50 kW 0.45 EUR/kWh**, eligibility-limited through 2026-12-31.\n"
         "- Roaming via Zunder on third-party CPO: **0.99 EUR/session + CPO price**.\n"

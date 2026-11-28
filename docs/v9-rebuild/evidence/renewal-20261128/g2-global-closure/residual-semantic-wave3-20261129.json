@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "parent": "8469510216833e4372653ef0c9c6ff3af7ff8a99",
+  "sourceRun": 46195606781,
+  "reviewDate": "2026-11-29",
+  "sources": [
+    {
+      "sourceId": "FR:zunder_official",
+      "urls": [
+        "https://www.zunder.com/fr/utilisateur-ve/",
+        "https://www.zunder.com/fr/suscripciones/"
+      ],
+      "action": "Country-specific extraction, no generic teaser, nullable missing power bands, reject ambiguous values, require exact station price. Preserve separate special program, roaming, loyalty and Troyes time guard. Runtime null and concession mapping qualification by CLI before import.",
+      "verifiedFrance": {
+        "above50": 0.59,
+        "upTo50": null,
+        "alicorne": [
+          0.346,
+          null,
+          0.624
+        ],
+        "vinci": [
+          0.44,
+          0.44,
+          0.59
+        ],
+        "a63": [
+          0.408,
+          0.408,
+          0.575
+        ],
+        "risle": [
+          0.32,
+          0.57
+        ],
+        "easy": 0.51,
+        "pro": 0.39
+      }
+    },
+    {
+      "sourceId": "ES:fixed_tariff_core",
+      "urls": [
+        "https://www.zunder.com/usuario-ve/",
+        "https://www.zunder.com/suscripciones/",
+        "https://www.zunder.com/fr/suscripciones/",
+        "https://wenea.com/tarifas-de-carga/"
+      ],
+      "status": "reviewed_not_yet_migrated",
+      "wenea": {
+        "ownNetworkOnly": true,
+        "acUpTo43": 0.39,
+        "dcUpTo149": 0.49,
+        "hpcFrom150": 0.59,
+        "everyday": [
+          0.29,
+          0.37,
+          0.44
+        ],
+        "oldPowerLabelsInvalid": true
+      },
+      "zunder": {
+        "powerIndependent": true,
+        "weekdayNovember": [
+          [
+            "00:00",
+            "07:00",
+            0.55,
+            0.47,
+            0.39
+          ],
+          [
+            "07:00",
+            "18:00",
+            0.66,
+            0.57,
+            0.47
+          ],
+          [
+            "18:00",
+            "22:00",
+            0.69,
+            0.61,
+            0.49
+          ],
+          [
+            "22:00",
+            "24:00",
+            0.66,
+            0.57,
+            0.47
+          ]
+        ],
+        "weekdayDecember": [
+          [
+            "00:00",
+            "07:00",
+            0.55,
+            0.47,
+            0.39
+          ],
+          [
+            "07:00",
+            "09:00",
+            0.66,
+            0.57,
+            0.47
+          ],
+          [
+            "09:00",
+            "14:00",
+            0.69,
+            0.61,
+            0.49
+          ],
+          [
+            "14:00",
+            "18:00",
+            0.66,
+            0.57,
+            0.47
+          ],
+          [
+            "18:00",
+            "22:00",
+            0.69,
+            0.61,
+            0.49
+          ],
+          [
+            "22:00",
+            "24:00",
+            0.66,
+            0.57,
+            0.47
+          ]
+        ],
+        "weekendHoliday": [
+          0.55,
+          0.47,
+          0.39
+        ],
+        "municipalExceptions": true,
+        "sourceConflict": "Spanish page only generic weekday table; French subscription page distinguishes November/December. Verify month-specific authority and holiday scope before scheduling. Never populate old static power fields with these numbers."
+      }
+    },
+    {
+      "sourceId": "FR:fixed_tariff_core",
+      "urls": [
+        "https://stations-e.com/fr"
+      ],
+      "status": "reviewed_not_yet_migrated",
+      "stationsE": {
+        "directBankCard": [
+          0.59,
+          0.59
+        ],
+        "freeBadge": [
+          0.39,
+          0.39
+        ],
+        "express": [
+          0.32,
+          0.35
+        ],
+        "access": [
+          0.29,
+          0.35
+        ],
+        "monthlyFees": [
+          2.9,
+          4.9
+        ],
+        "postCharge": {
+          "graceMinutes": 15,
+          "eurPerMinute": 0.1,
+          "ac22NightExemption": "23:00-07:00"
+        },
+        "startedKwhBilled": true,
+        "archivedPublicTariffs": null,
+        "notes": "Keep exact paid plan/channel distinction and rounding semantics; compare previous source record and explicitly qualify tariff change before release."
+      }
+    }
+  ],
+  "qualification": "offline pending",
+  "publication": false,
+  "technicalVerified": 114,
+  "blocking": 19
+}
