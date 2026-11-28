@@ -2520,3 +2520,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 28 novembre — Les deux identifiants nationaux suisses revendiqués plusieurs fois restent sans offre au stade exact, géographique et final. Relecture locale des archives OICP et eCarUp effectuée : 3 036 identités tarifées par correspondance exacte, 3 101 selon la méthode historique de coordonnées, 399 non résolues. Aucun renouvellement fournisseur. Recette locale Firefox du classement sur neuf pays, 24 parcours tarifaires et mobile consignée dans Production c17673e. Le premier horaire DRIVECO reste à vérifier le 29 novembre à 08 h 53 UTC.
 
 28 novembre — CH:ecarup_owner : transfert GitHub 46152929602 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_owner.json.
+
+28 novembre — CH:ecarup_coordinate : transfert GitHub 46153169403 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_coordinate.json.

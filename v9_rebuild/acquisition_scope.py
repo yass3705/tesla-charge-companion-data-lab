@@ -36,4 +36,6 @@ def pinned_parent(source, head):
         return SWISS_NATIONAL_PARENT
     if head == "c38e32c6ede4816e2a2d8166b1d0e94ef4cb774e" and source == "CH:ecarup_owner":
         return SWISS_NATIONAL_PARENT
+    if head == "ae1c832e06c41b09ca1415bf93a6f2fdc6a741ff" and source == "CH:ecarup_coordinate":
+        return SWISS_NATIONAL_PARENT
     return None
