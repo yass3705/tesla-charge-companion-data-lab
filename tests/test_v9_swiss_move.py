@@ -5,12 +5,14 @@ import json
 import os
 import runpy
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from scripts import swiss_national_input
 from v9_rebuild import swiss_move
 from v9_rebuild.orchestrator import read_sources, run_source
 
@@ -30,6 +32,7 @@ def fixture_root(root: Path):
         path = root / 'scripts' / script_name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(swiss_move.ROOT / 'scripts' / script_name, path)
+    shutil.copy2(Path(swiss_national_input.__file__), root / 'scripts')
     tariff = {'attributes':{'tariff_level':'cpo','is_roaming':False,
                             'prices_per_station_available':False,
                             'restricted_segments':[{'dimension':'kwh','charge_point_energy_type':'ac','price':0.4},
@@ -52,7 +55,7 @@ def offline_runner(command, **kwargs):
     old = Path.cwd()
     try:
         os.chdir(kwargs['cwd'])
-        with patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())), \
+        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())), \
              patch('builtins.print'):
             runpy.run_path(command[1], run_name='__main__')
     finally:

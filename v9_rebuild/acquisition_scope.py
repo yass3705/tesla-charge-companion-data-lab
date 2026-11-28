@@ -3,6 +3,7 @@
 ARCHIVED_REPLAYS = frozenset({
     "BE:final_gap_archive",
     "CH:ail_emoti",
+    "CH:cpi_finalization",
     "CH:ebs_closeout",
     "CH:ebs_ecarup",
     "CH:iwb_basel",

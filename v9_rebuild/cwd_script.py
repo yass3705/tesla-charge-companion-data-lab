@@ -80,7 +80,7 @@ def validate_output(out: Path, method: str) -> dict:
                       {"restricted_or_nonpublic_connector", "restricted_no_public_direct_tariff"}]
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("operatorId") != "CH*ECU"
-                or any(not value or not value.startswith("CH*ECU*E") for value in ids)
+                or not swiss_owner_scope(ids, "CH*ECU")
                 or len(ids) != len(set(ids))
                 or counts.get("nationalEvseCount") != len(ids)
                 or counts.get("pricedEvseCount") != len(priced)
@@ -146,7 +146,7 @@ def validate_output(out: Path, method: str) -> dict:
         counts = payload.get("counts") or {}
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("operatorId") != "CH*EWO"
-                or any(not value or not value.startswith("CH*EWO*E") for value in ids)
+                or not swiss_owner_scope(ids, "CH*EWO")
                 or len(ids) != len(set(ids))
                 or counts.get("nationalEvseCount") != len(ids)
                 or counts.get("resolvedEvseCount") != len(rows)
@@ -171,7 +171,7 @@ def validate_output(out: Path, method: str) -> dict:
         counts = payload.get("counts") or {}
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("operatorId") != "CH*TAE"
-                or any(not value or not value.startswith("CH*TAE*E") for value in ids)
+                or not swiss_owner_scope(ids, "CH*TAE")
                 or len(ids) != len(set(ids)) or not set(unresolved_ids).issubset(set(ids))
                 or counts.get("nationalEvseCount") != len(rows)
                 or counts.get("pricedEvseCount") != len(rows) - len(unresolved_ids)
@@ -424,7 +424,7 @@ def validate_output(out: Path, method: str) -> dict:
         ids = [row.get("evseId") for row in rows] if isinstance(rows, list) else []
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("cpo") != "Fastned" or payload.get("operatorId") != "CH*FASTNED"
-                or not isinstance(rows, list) or any(not value or not value.startswith("CH*FASTNED*E") for value in ids)
+                or not isinstance(rows, list) or not swiss_owner_scope(ids, "CH*FASTNED")
                 or len(ids) != len(set(ids))
                 or any(row.get("currency") != "CHF" for row in rows)
                 or any(row.get("source") != payload.get("sources", {}).get("officialPricing") for row in rows)

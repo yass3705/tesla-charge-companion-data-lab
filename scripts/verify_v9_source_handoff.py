@@ -53,7 +53,7 @@ from v9_rebuild.spain_fixed_core import validate_output as spain_fixed_core
 from v9_rebuild.spain_fixed_secondary import validate_output as spain_fixed_secondary
 from v9_rebuild.ionity import validate_output as ionity
 from v9_rebuild.electroverse import validate_state as electroverse
-from v9_rebuild import fx, swiss_ebs_closeout
+from v9_rebuild import fx, swiss_ebs_closeout, swiss_move, swiss_cpi
 from v9_rebuild import electra_residual_audit, france_treated_audit, france_fixed_core, france_fixed_secondary, greenspot, morocco_inventory
 from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS
 REPO='yass3705/tesla-charge-companion-data-lab'
@@ -186,6 +186,10 @@ def manifest_evidence(folder, *, manifest_path):
 
 _registry_root = Path(__file__).resolve().parents[1]
 for _spec in json.loads((_registry_root / 'v9_rebuild/sources.json').read_bytes())['sources']:
+    if _spec['module'] == 'swiss_move':
+        VALIDATORS[_spec['id']] = partial(swiss_move.validate_output, method=_spec['method'])
+    if _spec['module'] == 'swiss_cpi':
+        VALIDATORS[_spec['id']] = swiss_cpi.validate_output
     if _spec['module'] == 'cwd_script':
         VALIDATORS[_spec['id']] = partial(cwd_output, method=_spec['method'])
     if _spec['module'] == 'operator_manifest':

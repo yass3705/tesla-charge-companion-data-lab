@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 import gzip,json,urllib.request
 from pathlib import Path
+from swiss_national_input import open_national
 from datetime import datetime,timezone
 NATIONAL="https://data.geo.admin.ch/ch.bfe.ladestellen-elektromobilitaet/data/oicp/ch.bfe.ladestellen-elektromobilitaet.json"
 PRICING="https://www.fastnedcharging.com/en/charging/tariffs"
 OWNER="CH*FASTNED"
 UA={"User-Agent":"Tesla-Charge-Companion/9","Accept":"application/json"}
 req=urllib.request.Request(NATIONAL,headers=UA)
-with urllib.request.urlopen(req,timeout=90) as r:raw=r.read()
+with open_national(req,timeout=90) as r:raw=r.read()
 if raw[:2]==b"\x1f\x8b":raw=gzip.decompress(raw)
 j=json.loads(raw.decode())
 evs={}

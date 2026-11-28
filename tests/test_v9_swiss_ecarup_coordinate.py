@@ -5,12 +5,14 @@ import json
 import os
 import runpy
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from scripts import swiss_national_input
 from v9_rebuild import cwd_script
 from v9_rebuild.orchestrator import read_sources, run_batch, run_source
 
@@ -48,7 +50,7 @@ def offline_runner(command, **kwargs):
     old = Path.cwd()
     try:
         os.chdir(kwargs['cwd'])
-        with patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())):
+        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())):
             runpy.run_path(command[1], run_name='__main__')
     finally:
         os.chdir(old)

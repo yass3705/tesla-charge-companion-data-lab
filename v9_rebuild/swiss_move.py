@@ -79,6 +79,7 @@ def run(out: Path, method: str, *, runner=subprocess.run) -> None:
     script = out / "scripts" / script_name
     script.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / "scripts" / script_name, script)
+    shutil.copy2(ROOT / "scripts/swiss_national_input.py", script.parent)
     (out / output).parent.mkdir(parents=True, exist_ok=True)
     (out / document).parent.mkdir(parents=True, exist_ok=True)
     result = runner([sys.executable, str(script)], cwd=out, capture_output=True,
