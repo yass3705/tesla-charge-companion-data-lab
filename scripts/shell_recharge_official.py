@@ -15,6 +15,7 @@ import json
 import re
 import unicodedata
 import urllib.request
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -168,14 +169,23 @@ def main() -> None:
 
     station_results = []
     station_errors = []
-    for sample in REPRESENTATIVE_RENDERED_SAMPLES:
+    for station_index, sample in enumerate(REPRESENTATIVE_RENDERED_SAMPLES):
         key = sample["key"]
         url = SOURCES[key]
         try:
             current = render_station_tariff(url)
             station_results.append({"key": key, "url": url, **current})
         except Exception as exc:
-            station_errors.append({"key": key, "error": f"{type(exc).__name__}: {exc}"})
+            station_errors.append({"key": key})
+            # Fixed vocabulary and sample index only; never export browser
+            # exception strings, URL parameters, headers or page text.
+            reason = ("rendered_price_missing" if str(exc) == "rendered Shell station page exposes no EUR/kWh tariff after DOM wait"
+                      else "render_failed")
+            event = {"code": "shell_sample_failure", "stationIndex": station_index, "reasonKind": reason}
+            status = getattr(exc, "code", None)
+            if type(status) is int and 100 <= status <= 599:
+                event["httpStatus"] = status
+            print("TCC_CONTRACT_DIAGNOSTIC " + json.dumps(event), file=sys.stderr)
 
     current_prices = [x["eurPerKwh"] for x in station_results]
     current_fees = [x["sessionFeeEur"] for x in station_results if x["sessionFeeEur"] is not None]

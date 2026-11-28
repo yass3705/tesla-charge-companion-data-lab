@@ -113,6 +113,58 @@
       ],
       "correction": "Require exact tariff artifact, optional status checked for compatibility and completeness; record selection and never filter stale/absent/incompatible status; enforce actual JS audit fields and counts, preserve original mapping and fault guard",
       "dependency": "FR:electroverse_daily receipt 15278009181 or exact verified full receipt; status optional"
+    },
+    "residualOffline": {
+      "status": "requested_pending_run",
+      "requestPath": "migration/v9/g2-residual-offline-request.json",
+      "scope": [
+        "FR:alize_toulouse",
+        "FR:sigeif",
+        "FR:electroverse_overlay",
+        "FR:atlante_direct",
+        "FR:bump_tariffs",
+        "GL:suc_tracker",
+        "FR:etotem_official",
+        "GB:evyve_pcpr",
+        "FR:electric55_official",
+        "FR:plenitude_official",
+        "FR:zunder_official",
+        "GB:ubitricity_pcpr",
+        "FR:waat_monta_public",
+        "GB:connected_kerb_app",
+        "FR:delmonicos_watch",
+        "ES:fixed_tariff_core",
+        "FR:fixed_tariff_core",
+        "FR:shell_recharge_official",
+        "UK:validated_open_feeds",
+        "CH:avia_guest",
+        "CH:easy_closeouts"
+      ],
+      "supplierCallsAllowed": 0,
+      "tests": "one run, 21 dossiers, shared suites deduplicated; no external network"
+    },
+    "manifest": {
+      "status": "candidate_pending_offline_tests",
+      "detail": "SIGEIF source 2 is archived Bois-Colombes Izivia sample; preserve all required price/scope evidence. Collect diagnostics for later independent sources even if earlier source fails; no output on any failure."
+    },
+    "shell": {
+      "status": "diagnostic_candidate_pending_tests",
+      "detail": "Station sample index and typed browser failure reason, no raw error text"
+    },
+    "bump": {
+      "status": "diagnostic_candidate_pending_tests",
+      "detail": "Historical HTTP 200 GraphQL errors and rate limit not resolved; preserve tile index/key and HTTP classification in failed report; no full repeat until bounded resumption qualified"
+    },
+    "waat": {
+      "status": "diagnostic_candidate_pending_tests",
+      "detail": "Exact map station and detail/children group index, typed HTTP only; signed inventory dependency still required, no rankable prices promoted"
+    },
+    "externalBlockers": {
+      "status": "confirmed_by_historical_receipts",
+      "evyve": "provider scope correction required; do not retry without authorization",
+      "atlante": "existing bootstrap and named credential contract to qualify, no secret value read",
+      "sigeif": "historical sample HTTP 404; no substitute source authorized",
+      "bump": "supplier rate-limit, no broad retry"
     }
   }
 }

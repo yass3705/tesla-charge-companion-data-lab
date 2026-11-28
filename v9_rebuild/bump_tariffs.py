@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
 
 GRAPHQL = Path("data/national/bump_direct_tariffs_graphql_france.json.gz")
 TCC = Path("data/national/bump_direct_tariffs_tcc_france.json.gz")
@@ -44,6 +45,17 @@ def validate_output(out: Path) -> dict[str, dict]:
             or not isinstance(graph.get("stations"), list)):
         raise ValueError("Bump GraphQL contract invalid")
     if summary.get("counts") != graph.get("counts") or summary.get("failedMapTiles") or summary.get("failedTariffGroups"):
+        for phase, key in (("map", "failedMapTiles"), ("tariff", "failedTariffGroups")):
+            rows = summary.get(key)
+            if not isinstance(rows, list):
+                continue
+            for index, row in enumerate(rows):
+                if not isinstance(row, dict):
+                    continue
+                emit_contract("bump_request_failure", sourceIndex=index, phase=phase,
+                              tileKey=row.get("key") if phase == "map" else None,
+                              httpStatus=row.get("status"),
+                              reasonKind="graphql_error" if row.get("status") == 200 and row.get("errors") else "request_failed")
         raise ValueError("Bump GraphQL map/tariff requests or report incomplete")
     if graph["counts"].get("officialStations") != len(graph["stations"]):
         raise ValueError("Bump GraphQL station accounting mismatch")
@@ -74,7 +86,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
         result = runner([sys.executable, str(ROOT / "scripts" / script)], cwd=out, env=env,
                         capture_output=True, text=True, timeout=3600, check=False)
         if result.returncode:
-            raise RuntimeError(f"Historical Bump method failed: {script}")
+            raise historical_failure(f"Historical Bump method failed: {script}", result, source_file=script)
     validate_output(out)
 
 

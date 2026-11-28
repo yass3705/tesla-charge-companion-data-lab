@@ -113,17 +113,35 @@ def main() -> int:
         raise RuntimeError("Manifest key does not match requested operator")
 
     evidence = []
+    failures = []
     for source_index, source in enumerate(manifest.get("sources", [])):
-        status, text, sha = fetch(source["url"], source_index=source_index)
+        try:
+            status, text, sha = fetch(source["url"], source_index=source_index)
+        except Exception as exc:
+            failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
+                                          reasonKind="transport_or_parse_error", httpStatus=getattr(exc, "code", None)))
+            continue
         if status != 200:
-            raise RuntimeError(f"{source['key']}: HTTP {status}")
-        validate_source(source, text, source_index)
+            failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
+                                          reasonKind="http_error", httpStatus=status))
+            continue
+        try:
+            validate_source(source, text, source_index)
+        except RuntimeError:
+            failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
+                                          reasonKind="validation_failed", httpStatus=status))
+            continue
         evidence.append({
             "key": source["key"],
             "url": source["url"],
             "httpStatus": status,
             "rawSha256": sha,
         })
+
+    if failures:
+        # Collect evidence from every independent archived document, but never
+        # emit a candidate when one required source or semantic rule fails.
+        raise RuntimeError("Historical manifest evidence rejected\n" + "\n".join(failures))
 
     facts = manifest["facts"]
     fingerprint = hashlib.sha256(

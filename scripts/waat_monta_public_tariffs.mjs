@@ -61,6 +61,14 @@ function priceFields(obj){const out={};const walk=(x,p='$')=>{if(Array.isArray(x
 const groups=new Map(), matches=new Map();
 let mapCalls=0,mapErrors=0,cursor=0;
 const mapErrorStatuses={};
+function recordRequestFailure(phase,index,status){
+  const destination=process.env.TCC_G2_DIAGNOSTIC_PATH;
+  if(!destination)return;
+  const event={code:'waat_request_failure',phase,reasonKind:'request_failed'};
+  event[phase==='map'?'stationIndex':'unitIndex']=index;
+  if(Number.isInteger(status)&&status>=100&&status<=599)event.httpStatus=status;
+  fs.appendFileSync(destination,'TCC_CONTRACT_DIAGNOSTIC '+JSON.stringify(event)+'\n');
+}
 async function worker(){
   while(true){
     const i=cursor++;if(i>=stations.length)return;
@@ -72,7 +80,7 @@ async function worker(){
       if(r.status===200)break;
       if([429,500,502,503,504].includes(r.status)){await sleep(Math.min(12000,1500*2**a));continue}break;
     }
-    if(r?.status!==200){mapErrors++;const status=String(r?.status??'none');mapErrorStatuses[status]=(mapErrorStatuses[status]||0)+1;continue}
+    if(r?.status!==200){recordRequestFailure('map',i,r?.status);mapErrors++;const status=String(r?.status??'none');mapErrorStatuses[status]=(mapErrorStatuses[status]||0)+1;continue}
     const seen=new Set(),near=[];
     for(const g of [...(r.data?.list||[]),...(r.data?.single_list||[])]){
       const key=`${g.document||'group'}:${g.id}`;if(seen.has(key))continue;seen.add(key);
@@ -100,7 +108,8 @@ for(const key of candidateKeys){
   }else{
     const r=await fetchJson(`https://api.monta.app/api/v1/charge_points/${g.id}`);detailStatus=r.status;if(r.status===200)detail=r.data;
   }
-  if(detailStatus!==200)detailErrors++;
+  if(detailStatus!==200){recordRequestFailure('detail',details.length,detailStatus);detailErrors++;}
+  if(g.document==='charge_point_group'&&childrenStatus!==200)recordRequestFailure('children',details.length,childrenStatus);
   const combined={group:g,detail,children},ids=evseIds(combined);
   const directWaatEvidence=isWaat(g.operator_name)||ids.some(x=>/^FR\*?WA2/i.test(x));
   details.push({key,group:g,detailStatus,childrenStatus,directWaatEvidence,evseIds:ids,pricingFields:priceFields(combined),detail,children});

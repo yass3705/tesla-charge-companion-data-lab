@@ -14,6 +14,7 @@ from pathlib import Path
 
 from v9_rebuild.cwd_script import METHODS, validate_output as validate_inventory
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 INPUT = Path("data/national/waat_direct_stations_france.json.gz")
 OUTPUT = Path("data/national/waat_monta_public_tariffs_france.json.gz")
@@ -81,7 +82,7 @@ def run(out: Path, inventory_state: Path, *, fixture_map: Path | None = None, ru
     result = runner(["node", str(ROOT / "scripts/waat_monta_public_tariffs.mjs")], cwd=out, env=env,
                     capture_output=True, text=True, timeout=1800, check=False)
     if result.returncode:
-        raise RuntimeError("Historical WAAT/Monta public method failed")
+        raise historical_failure("Historical WAAT/Monta public method failed", result)
     if not (out / OUTPUT).is_file() or not (out / REPORT).is_file():
         raise ValueError("WAAT/Monta public output incomplete")
     provenance = {"inventorySha256": sha(out / INPUT), "outputSha256": sha(out / OUTPUT),

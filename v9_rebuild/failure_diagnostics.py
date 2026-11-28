@@ -12,6 +12,10 @@ PROGRESS_FIELDS = {'page', 'offset', 'locations', 'nextOffset', 'runningLocation
 # No source text, arbitrary exception message, URL, account or credential.
 CONTRACT_FIELDS = {
     "manifest_rule": ("sourceIndex", "ruleIndex", "ruleKind", "matched"),
+    "manifest_source_failure": ("sourceIndex", "reasonKind", "httpStatus"),
+    "shell_sample_failure": ("stationIndex", "reasonKind", "httpStatus"),
+    "bump_request_failure": ("sourceIndex", "phase", "tileKey", "httpStatus", "reasonKind"),
+    "waat_request_failure": ("stationIndex", "unitIndex", "phase", "httpStatus", "reasonKind"),
     "manifest_http": ("sourceIndex", "httpStatus", "retryPass", "phase", "delaySeconds"),
     "loadmotion_phase": ("tenant", "phase", "elapsedSeconds", "exitCode"),
     "fixed_core_status": ("sourceIndex", "operator", "status"),
@@ -60,7 +64,7 @@ def safe_contract_row(row):
             out[key] = value
         elif key == "tenant" and value in ("yes55", "loadstations", "reveo", "mobisdec", "compile"):
             out[key] = value
-        elif key == "phase" and value in ("started", "finished", "failed", "timeout", "retry", "response"):
+        elif key == "phase" and value in ("started", "finished", "failed", "timeout", "retry", "response", "map", "tariff", "detail", "children"):
             out[key] = value
         elif key == "ruleKind" and value in ("phrase", "any", "number", "regex"):
             out[key] = value
@@ -73,7 +77,11 @@ def safe_contract_row(row):
             "collection_budget_reached", "app_http_error", "app_response_invalid", "app_retry_limit",
             "invalid_location_search_response", "guest_record_no_scope",
             "non_public_location", "unknown_timezone", "missing_evse_id", "missing_connector_id",
-            "duplicate_within_location", "duplicate_across_locations"}:
+            "duplicate_within_location", "duplicate_across_locations",
+            "validation_failed", "transport_or_parse_error", "rendered_price_missing",
+            "render_failed", "graphql_error", "request_failed"}:
+            out[key] = value
+        elif key == "tileKey" and isinstance(value, str) and re.fullmatch(r"-?\d{1,3}:-?\d{1,3}", value):
             out[key] = value
         elif key == "publicEvseId" and isinstance(value, str) and re.fullmatch(r"GB\*UBI\*[A-Za-z0-9*_-]{1,60}", value):
             out[key] = value
