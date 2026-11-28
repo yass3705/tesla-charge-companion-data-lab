@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -65,8 +66,33 @@ class ElectroverseOverlayTests(unittest.TestCase):
             manifest["shards"][index]["sizeBytes"] = shard_path.stat().st_size
             manifest["totalStations"] = 1
             save(source / CACHE / "manifest.json", manifest)
-            original_mapping = json.loads((ROOT / MAPPING).read_text())
-            save(source / MAPPING, {"mappings": [row for row in original_mapping["mappings"] if str(row.get("electroverseLocationPk")) == pk]})
+            # Keep the entire canonical identity inventory even when the
+            # tariff-cache fixture contains only one station. The builder's
+            # global owner/supplemental-PDC guards need all five approved
+            # extension locations and must never be relaxed for a test.
+            shutil.copy2(ROOT / MAPPING, source / MAPPING)
+            original_mapping = json.loads((source / MAPPING).read_text())
+            self.assertTrue(any(str(row.get("electroverseLocationPk")) == pk for row in original_mapping["mappings"]))
+            self.assertTrue({"4221647", "4221832", "4225816", "4225422", "4464822"}.issubset(
+                {str(row.get("electroverseLocationPk")) for row in original_mapping["mappings"]}))
+            def observed_node(command, **kwargs):
+                result = subprocess.run(command, **kwargs)
+                if result.returncode:
+                    stderr = result.stderr or ""
+                    reasons = {
+                        "supplemental_location": "Unverified supplemental national PDC station locking",
+                        "supplemental_owner": "Supplemental PDC already owned by another mapping",
+                        "supplemental_evidence": "Supplemental national PDC missing source and dated evidence",
+                        "module_missing": "ERR_MODULE_NOT_FOUND",
+                        "file_missing": "ENOENT",
+                        "optional_provenance": "Optional historical status screening provenance mismatch",
+                        "type_error": "TypeError:",
+                        "syntax_error": "SyntaxError:",
+                    }
+                    matched = [code for code, marker in reasons.items() if marker in stderr]
+                    print("TCC_OFFLINE_NODE_DIAGNOSTIC " + json.dumps({"script": Path(command[1]).name,
+                          "exitCode": result.returncode, "codes": matched or ["unclassified"]}))
+                return result
             stage_state(source, status)
             fingerprint = cache_fingerprint(status)
             statuses = {str(evse["pk"]): "AVAILABLE" for evse in original_shard["stations"][pk]["tariff"]["evses"]}
@@ -77,7 +103,7 @@ class ElectroverseOverlayTests(unittest.TestCase):
                                            cwd=status, capture_output=True, text=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertEqual(validate_complete(status)["completedLocations"], 1)
-            run(out, source=source, status_source=status)
+            run(out, source=source, status_source=status, runner=observed_node)
             built = validate_output(out)
             self.assertGreater(sum(tile["count"] for tile in built["tiles"]), 0)
             self.assertFalse((source / OUT).exists())
@@ -87,7 +113,7 @@ class ElectroverseOverlayTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "script failed"):
                 run(failed, source=source, status_source=status, runner=fail_build)
             self.assertFalse((failed / OUT / "manifest.json").exists())
-            run(failed, source=source, status_source=status)
+            run(failed, source=source, status_source=status, runner=observed_node)
             self.assertGreater(sum(tile["count"] for tile in validate_output(failed)["tiles"]), 0)
             corrupt = base / "corrupt"
             def corrupt_audit(command, **kwargs):
@@ -103,12 +129,12 @@ class ElectroverseOverlayTests(unittest.TestCase):
             altered["generatedAt"] = "2026-10-01T00:00:00Z"
             save(source / CACHE / "manifest.json", altered)
             wrong = base / "wrong-cache"
-            run(wrong, source=source, status_source=status)
+            run(wrong, source=source, status_source=status, runner=observed_node)
             self.assertFalse(validate_output(wrong)["statusGate"]["statusEvidence"] == "validated_optional_historical_snapshot")
             self.assertEqual(json.loads((wrong / STATUS_SELECTION).read_text())["reason"], "optional_status_provenance_mismatch")
             self.assertGreater(sum(tile["count"] for tile in validate_output(wrong)["tiles"]), 0)
             missing = base / "missing-status"
-            run(missing, source=source)
+            run(missing, source=source, runner=observed_node)
             self.assertFalse(json.loads((missing / REPORT).read_text())["optionalSnapshotValidated"])
             self.assertGreater(sum(tile["count"] for tile in validate_output(missing)["tiles"]), 0)
 

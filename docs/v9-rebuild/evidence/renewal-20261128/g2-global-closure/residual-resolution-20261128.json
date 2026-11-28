@@ -105,17 +105,21 @@
       "environment": "local offline, both reconstructed Git blobs verified"
     },
     "overlay": {
-      "status": "candidate_patch_pending_integration_tests",
+      "status": "targeted_fixture_fix_pending_test",
       "rootCauses": [
         "Python adapter required complete status and imposed a global 72-hour window despite existing JS optional-status policy",
         "Python audit validator checked obsolete fields no longer emitted by JS",
         "orchestrator required status artifact as well as validated tariff artifact"
       ],
       "correction": "Require exact tariff artifact, optional status checked for compatibility and completeness; record selection and never filter stale/absent/incompatible status; enforce actual JS audit fields and counts, preserve original mapping and fault guard",
-      "dependency": "FR:electroverse_daily receipt 15278009181 or exact verified full receipt; status optional"
+      "dependency": "FR:electroverse_daily receipt 15278009181 or exact verified full receipt; status optional",
+      "failureRun": 46194185813,
+      "failedTest": "test_historical_builder_and_postbuild_audit_on_one_source_station",
+      "diagnosis": "exact exception not captured; static reproduction of subset mismatch hypothesis: full five approved extension locations omitted by one-station mapping fixture; preserve full mapping",
+      "changes": "Test-only: retain full national mapping with one tariff-cache row; no production identity guard change; bounded typed Node diagnostics."
     },
     "residualOffline": {
-      "status": "requested_pending_run",
+      "status": "reviewed_24_of_25_pass",
       "requestPath": "migration/v9/g2-residual-offline-request.json",
       "scope": [
         "FR:alize_toulouse",
@@ -146,8 +150,8 @@
       "runHeadSha": "9bb92d5dd17a6336577210fc226a75245c6828a1",
       "workflowId": 434107202,
       "jobId": 141131557772,
-      "observedStatus": "in_progress",
-      "observedConclusion": null,
+      "observedStatus": "completed",
+      "observedConclusion": "failure",
       "observedSteps": [
         {
           "name": "Set up job",
@@ -201,8 +205,12 @@
         }
       ],
       "suiteCount": 25,
-      "artifactStatus": "not_yet_independently_reviewed",
-      "sourceTransferValidation": "unchanged"
+      "artifactStatus": "independently_verified_zip_sha_crc",
+      "sourceTransferValidation": "unchanged",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/offline-qualification-46194185813.json",
+      "passedSources": 20,
+      "passedTests": 102,
+      "totalTests": 103
     },
     "manifest": {
       "status": "candidate_pending_offline_tests",
