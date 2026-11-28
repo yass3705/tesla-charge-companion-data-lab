@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import sys
 
-from check_v9_neutralized_main import ROOT, SCHEDULE_PATH, WAVE_DIR, check, git, reviewed_wave
+from check_v9_neutralized_main import ROOT, SCHEDULE_PATH, WAVE_DIR, check, git, wave_plans
 
 EVIDENCE = ROOT / "docs/v9-rebuild/evidence"
 ARCHIVE = "migration/v9/main-workflow-backup-20261026/"
@@ -24,8 +24,7 @@ def schedules(head):
     result = {source: "53 8 * * *" for source in re.findall(r"- source: (\S+)", direct)}
     result.update({"GL:fx": "37 3 * * *", "ES:reve_stream": "27 * * * *",
                    "FR:ionity_direct_family": "37 3 * * *"})
-    if reviewed_wave(head):
-        plan = read(WAVE_DIR / "proposed-cadences.json")
+    for plan in wave_plans(head):
         result.update((row["source"], " / ".join(row["cronUtc"])) for row in plan["sources"])
     return result
 

@@ -27,24 +27,37 @@ WAVE_YAML = WAVE_DIR / "v9-scheduled-wave.yml.reviewed"
 
 def reviewed_wave(head):
     if len(head) != 40 or not all(char in "0123456789abcdef" for char in head):
-        return False
-    if not WAVE_YAML.is_file():
-        return False
+        return None
     try:
-        return (git("merge-base", DRIVECO_INSTALLED, head) == DRIVECO_INSTALLED
-                and git("diff", "--name-only", DRIVECO_INSTALLED, head) == SCHEDULE_PATH
-                and git("rev-parse", head + ":" + SCHEDULE_PATH) == git("hash-object", str(WAVE_YAML)))
+        if (git("merge-base", DRIVECO_INSTALLED, head) != DRIVECO_INSTALLED
+                or git("diff", "--name-only", DRIVECO_INSTALLED, head) != SCHEDULE_PATH):
+            return None
+        blob = git("rev-parse", head + ":" + SCHEDULE_PATH)
+        for candidate in (WAVE_YAML, WAVE_DIR / "v9-scheduled-wave-2.yml.reviewed"):
+            if candidate.is_file() and blob == git("hash-object", str(candidate)):
+                return candidate
     except subprocess.CalledProcessError:
-        return False
+        pass
+    return None
 
 
-def wave_sources():
-    return {row["source"] for row in json.loads((WAVE_DIR / "proposed-cadences.json").read_bytes())["sources"]}
+def wave_plans(head):
+    review = reviewed_wave(head)
+    if review is None:
+        return ()
+    plans = [WAVE_DIR / "proposed-cadences.json"]
+    if review.name == "v9-scheduled-wave-2.yml.reviewed":
+        plans.append(WAVE_DIR / "wave-2-cadences.json")
+    return tuple(json.loads(plan.read_bytes()) for plan in plans)
+
+
+def wave_sources(head):
+    return {row["source"] for plan in wave_plans(head) for row in plan["sources"]}
 
 
 def reviewed_scheduled_source(source, head, workflow_id, event):
     if workflow_id == 425938005 and reviewed_wave(head):
-        if source in wave_sources():
+        if source in wave_sources(head):
             return event == "schedule"
         head = DRIVECO_INSTALLED
     if workflow_id != 425938005 or head not in {
@@ -88,7 +101,7 @@ def check() -> dict:
     if allowed:
         approved = ROOT / "docs/v9-rebuild/evidence/restoration-20261121/v9-scheduled.yml.reviewed"
         if wave:
-            approved = WAVE_YAML
+            approved = wave
         if current == DRIVECO_INSTALLED:
             approved = ROOT / "docs/v9-rebuild/evidence/renewal-20261128/v9-scheduled-driveco.yml.reviewed"
         if current == IMPORT_INSTALLED:

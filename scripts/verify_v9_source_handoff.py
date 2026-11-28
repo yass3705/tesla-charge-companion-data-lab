@@ -231,7 +231,7 @@ def scheduled_direct_job_name(source, head):
     if not re.fullmatch(r"[0-9a-f]{40}", head):
         raise ValueError("Invalid schedule revision")
     from scripts.check_v9_neutralized_main import reviewed_wave, wave_sources
-    if reviewed_wave(head) and source in wave_sources():
+    if reviewed_wave(head) and source in wave_sources(head):
         return f"reviewed-renewal ({source})"
     workflow = subprocess.check_output(
         ["git", "show", head + ":.github/workflows/v9-scheduled.yml"],
