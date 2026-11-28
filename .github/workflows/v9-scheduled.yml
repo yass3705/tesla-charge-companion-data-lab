@@ -1,0 +1,113 @@
+name: V9 scheduled collections
+run-name: V9 G2 isolated official transfers
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/github-handoff-official-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Verify the exact request and reviewed main
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          req = json.loads(Path('migration/v9/github-handoff-official-request.json').read_text())
+          assert req == {"purpose":"Bounded G2 transfer validation of five preserved independent official source methods","mainSha":"b6a4652130b68a2e1565aa4ac3bfdb0045d9b386","sourceCodeBase":"bf38e43fcb0138aee3e1790110ce0b4f70e4a29f","sources":["FR:etotem_official","FR:electric55_official","FR:vianeo_official","FR:plenitude_official","FR:zunder_official"],"workersPerSource":1,"attempts":1,"maxParallel":2}
+          PY
+          git fetch --no-tags --filter=blob:none --depth=40 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "b6a4652130b68a2e1565aa4ac3bfdb0045d9b386"
+          git cat-file -t 15657f4a89c98e5e7c1d119c91c6cb55a891a913 >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none --depth=1 origin 15657f4a89c98e5e7c1d119c91c6cb55a891a913
+      - name: Execute the existing G0 and G2 checks without claiming G2 PASS
+        run: |
+          mkdir -p "$RUNNER_TEMP/g2-preflight"
+          python scripts/check_v9_neutralized_main.py | tee "$RUNNER_TEMP/g2-preflight/g0.json"
+          set +e
+          python scripts/validate_v9_g2.py > "$RUNNER_TEMP/g2-preflight/g2.json"
+          status=$?
+          set -e
+          test "$status" = "1"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "g2-preflight"
+          g0, g2 = (json.loads((p / f"{name}.json").read_text()) for name in ("g0", "g2"))
+          assert g0["status"] == "PASS" and g0["archivedWorkflows"] == 1207 and g0["activeMainWorkflows"] == 1
+          assert g2["status"] == "fail" and g2["registered_source_instances"] == 135 and len(g2["github_handoff_unverified"]) == 32
+          assert set(["FR:etotem_official","FR:electric55_official","FR:vianeo_official","FR:plenitude_official","FR:zunder_official"]) <= set(g2["github_handoff_unverified"])
+          expected = {
+              "active workflow set differs from the two approved read-only workflows",
+              "workflow write/trigger risk: v9-scheduled.yml",
+              "workflow write/trigger risk: v9-tariff-restoration-pilot.yml",
+              "GitHub artifact handoffs remain unverified: 32",
+              "execution registry remains explicitly partial",
+          }
+          print(json.dumps(g2, ensure_ascii=False))
+          assert set(g2["errors"]) == expected, "Unexpected G2 blocker: do not acquire"
+          PY
+      - name: Public repository safety scan
+        run: python scripts/public_safety_check.py .
+      - name: Retain the preflight evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-handoff-preflight
+          path: ${{ runner.temp }}/g2-preflight
+          if-no-files-found: warn
+          retention-days: 30
+  collect:
+    needs: preflight
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        source: ["FR:etotem_official","FR:electric55_official","FR:vianeo_official","FR:plenitude_official","FR:zunder_official"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Renew the preserved source once and validate its contract
+        env:
+          SOURCE_ID: ${{ matrix.source }}
+        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Retain validated immutable outputs
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-tariff-renewal-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain failure separately
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-tariff-renewal-failure-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
