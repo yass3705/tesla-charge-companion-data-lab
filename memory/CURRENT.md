@@ -1,3 +1,9 @@
+## 28 novembre — Recette distante du candidat Electroverse, IONITY et FX
+
+[Brouillon Netlify vérifié](https://6b0ad1b2d87666f9aec31b2a--tcc-v9-preproduction-20261028.netlify.app). Bundle `0402c18fb416e552ffa79d132852d7712eb8bd8758eb05d2c3cf1ccb55ef03ff`, snapshot `5e482c97a3336c900f59bf1894aa2453903bc44f063fa1d6ded7f021676356f0`. 3243 fragments et les ressources du moteur contrôlés sur HTTPS avec noindex. Firefox : 24 parcours tarifaires, 11 recherches sur neuf pays, contrôles G9, mobile à 390 px et Tesla autonome. À Ajaccio, la session de recette restitue 21,60 € d’énergie et 1,20 € de frais Electroverse. À Béthune, la fiche Bump – Vivalto Santé affiche les trois montants sur le même PDC. Fécamp et Buc conservent leurs PDC nationaux. Le retour arrière et les deux ressources témoins publiques ont été vérifiés. [Preuve](../docs/v9-rebuild/evidence/g9-served-electroverse-20261128.json).
+
+La recherche Amsterdam 100 km prend 53.5 s à froid avec les signatures du classement déterministe approuvé le 26 novembre (e500517). Les 64 019 identités et leurs montants ont également été comparés individuellement au brouillon du 21 novembre. Seules les positions à égalité stricte diffèrent de son ordre historique. G2–G8 restent ouverts : 58 transmissions inscrites comme non vérifiées, extension permanente des cadences soumise à autorisation distincte, checkpoint REVE partiel, rapprochement invité Connected Kerb refusé. Le fonctionnement de ce brouillon est démontré pour le bundle épinglé. G9 attend la recette visuelle de l’utilisateur. Prochaine opération d’exploitation : soumettre à autorisation le nettoyage des enregistrements GitHub archivés et l’extension progressive de la cadence prévue après validation des dépendances ; conserver le dernier état valide des sources.
+
 ## 2026-11-28 — G6.6b-6e PASS sur Mac
 
 ## 28 novembre 2026 — Intégration locale de la génération Electroverse au candidat complet
