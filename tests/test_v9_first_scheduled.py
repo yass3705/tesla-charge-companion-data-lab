@@ -17,8 +17,8 @@ class FirstScheduled(unittest.TestCase):
                     event="schedule", head_branch="main", head_sha=DRIVECO_INSTALLED)
 
     def test_first_failure_survives_later_success(self):
-        jobs = [dict(id=3, name="direct-evidence (FR:driveco_evse, FR_driveco_evse)", conclusion="failure"),
-                dict(id=4, name="direct-evidence (FR:driveco_evse, FR_driveco_evse)", conclusion="success")]
+        jobs = [dict(id=3, name="direct-evidence (FR:driveco_evse, FR_driveco_evse, 5eef8ea281734f08a320f6b50571d89e323949f4)", conclusion="failure"),
+                dict(id=4, name="direct-evidence (FR:driveco_evse, FR_driveco_evse, 5eef8ea281734f08a320f6b50571d89e323949f4)", conclusion="success")]
         responses = [[dict(workflow_runs=[self.run_row(2), self.run_row(1)])], [dict(jobs=jobs)]]
         with patch("verify_v9_first_scheduled.api_pages", side_effect=responses):
             result = observe(self.source, DRIVECO_INSTALLED, self.since, Path("/unused"))

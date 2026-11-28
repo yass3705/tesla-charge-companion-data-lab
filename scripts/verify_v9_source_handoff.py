@@ -226,6 +226,21 @@ for _spec in json.loads((_registry_root / 'v9_rebuild/sources.json').read_bytes(
     if _spec['module'] == 'operator_manifest':
         VALIDATORS[_spec['id']] = partial(manifest_evidence, manifest_path=_registry_root / safe_relative(_spec['manifest']))
 
+def scheduled_direct_job_name(source, head):
+    """GitHub includes all matrix values, truncating the generated job name at 100 characters."""
+    if not re.fullmatch(r"[0-9a-f]{40}", head):
+        raise ValueError("Invalid schedule revision")
+    workflow = subprocess.check_output(
+        ["git", "show", head + ":.github/workflows/v9-scheduled.yml"],
+        cwd=Path(__file__).resolve().parents[1], text=True)
+    matrix = workflow.split("\n  direct-evidence:\n", 1)[1].split("\n    steps:", 1)[0]
+    entries = re.findall(r"^          - source: ([^\s]+)\n            slug: ([^\s]+)"
+                         r"(?:\n            ref: ([0-9a-f]{40}))?", matrix, re.MULTILINE)
+    row, = [entry for entry in entries if entry[0] == source and entry[1] == source.replace(":", "_")]
+    name = "direct-evidence (" + ", ".join(value for value in row if value) + ")"
+    return name if len(name) <= 100 else name[:97] + "..."
+
+
 def check_execution(run,jobs,artifact,source,head):
     scheduled = run.get('path') == '.github/workflows/v9-scheduled.yml'
     branch = 'main' if scheduled else 'rebuild/v9-20261020'
@@ -241,8 +256,8 @@ def check_execution(run,jobs,artifact,source,head):
         raise ValueError('Untrusted run provenance or incomplete run')
     slug = source.replace(':', '_')
     job_name = f'collect ({source}, {slug})' if scheduled else f'collect ({source})'
-    if direct_schedule:
-        job_name = f'direct-evidence ({source}, {slug})'
+    if direct_schedule and source != 'GL:fx':
+        job_name = scheduled_direct_job_name(source, head)
     if scheduled and source == "GL:fx":
         job_name = "fx"
     matches=[j for j in jobs if j.get('name') == job_name]

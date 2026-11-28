@@ -2524,3 +2524,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 28 novembre — CH:ecarup_coordinate : transfert GitHub 46153169403 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_coordinate.json.
 
 28 novembre — CH:ecarup_finalization : transfert GitHub 46153277584 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_finalization.json.
+
+28 novembre — 33 transmissions restantes après vérification des trois artefacts eCarUp sur la même réponse nationale signée. Les 64 tests suisses passent. Le contrôle du premier DRIVECO reconnaît le nom de job incluant le SHA de collecte, vérifié sur les 26 noms de matrice du run planifié 46049952320. Le contrôle en lecture seule couvre aussi un éventuel déclenchement GitHub retardé depuis la fusion. Sept cadences candidates sont préparées hors main. Prochaine vérification DRIVECO : contrôler le premier job et son ZIP après la fusion 347.

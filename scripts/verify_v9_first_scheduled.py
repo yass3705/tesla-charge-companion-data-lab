@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from verify_v9_source_handoff import REPO, verify
+from verify_v9_source_handoff import REPO, scheduled_direct_job_name, verify
 from scripts.check_v9_neutralized_main import reviewed_scheduled_source
 
 WORKFLOW = 425938005
@@ -20,8 +20,7 @@ def api_pages(path):
 def first_run(source, head, since):
     if not reviewed_scheduled_source(source, head, WORKFLOW, "schedule"):
         raise ValueError("Unreviewed source and schedule")
-    slug = source.replace(":", "_")
-    name = f"direct-evidence ({source}, {slug})"
+    name = scheduled_direct_job_name(source, head)
     path = f"workflows/{WORKFLOW}/runs?event=schedule&branch=main&created=%3E%3D{since}&per_page=100"
     runs = sorted((r for page in api_pages(path) for r in page["workflow_runs"]),
                   key=lambda r: (r["created_at"], r["id"]))
