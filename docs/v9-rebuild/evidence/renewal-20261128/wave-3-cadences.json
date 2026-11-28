@@ -1,0 +1,46 @@
+{
+  "state": "proposed_pending_offline_ci",
+  "base": "b6a4652130b68a2e1565aa4ac3bfdb0045d9b386",
+  "sources": [
+    {
+      "source": "FR:totalenergies_official",
+      "cronUtc": [
+        "17 7 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/totalenergies-official-tariffs.yml",
+      "verifiedCode": "fe50edd3d3d156939d45051e09bc96a80fde6615",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_totalenergies_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:vianeo_official",
+      "cronUtc": [
+        "27 7 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/vianeo-official-tariffs.yml",
+      "verifiedCode": "c295e02ecd2985c760be5466da40547c72c3a49f",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_vianeo_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:qwello_saone_et_loire",
+      "cronUtc": [
+        "19 9 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/qwello-saone-et-loire-official-tariffs.yml",
+      "verifiedCode": "58cda381d7d3a80a6c447097cde8adb5eb4c2571",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_qwello_saone_et_loire.json",
+      "python": "python",
+      "python311": "yes",
+      "poppler": "yes"
+    }
+  ],
+  "excluded": [
+    {
+      "source": "FR:electric55_chain",
+      "reason": "Fixed pinned previous snapshot is not the latest verified last-good; qualify artifact restore before scheduling."
+    }
+  ]
+}
