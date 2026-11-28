@@ -99,29 +99,27 @@ def main() -> None:
             pages[key] = text_from_html(raw)
 
     tutorial = norm(pages["tutorial"])
-    require_tokens(
-        tutorial,
-        (
-            "payez a l'acte par carte bancaire",
-            "sans inscription",
-            "sans application",
-            "sans badge",
-            "le tarif applicable vous est presente avant validation du paiement",
-        ),
-        "E55C current ad-hoc consumer access",
-    )
-    require_tokens(
-        tutorial,
-        (
-            "application de mobilite",
-            "le prix affiche et facture peut varier selon l'operateur utilise",
-            "prix ttc factures par e55c aux operateurs de mobilite",
-        ),
-        "E55C mobility-provider/wholesale separation",
-    )
-    require_tokens(tutorial, ("de jour", "entre 7h et 23h", "de nuit", "entre 23h et 7h"), "E55C time bands")
-    for rate in list(DAY_RATES.values()) + list(NIGHT_RATES.values()):
-        require_amount(tutorial, rate, "E55C indicative operator tariff grid")
+    legacy_access = all(norm(t) in tutorial for t in (
+        "payez a l'acte par carte bancaire", "sans inscription",
+        "le tarif applicable vous est presente avant validation du paiement"))
+    current_access = all(norm(t) in tutorial for t in (
+        "demarrer une recharge par carte bancaire", "paiement a l'acte", "sans compte",
+        "le tarif vous sera presente sur l'interface de paiement avant validation"))
+    if not (legacy_access or current_access):
+        raise RuntimeError("E55C current ad-hoc consumer access evidence missing")
+    require_tokens(tutorial, ("sans application", "sans badge"), "E55C current ad-hoc consumer access")
+    legacy_mobility = all(norm(t) in tutorial for t in (
+        "application de mobilite", "le prix affiche et facture peut varier selon l'operateur utilise"))
+    current_mobility = norm("le prix affiche et facture peut varier selon votre operateur de mobilite") in tutorial
+    if not (legacy_mobility or current_mobility):
+        raise RuntimeError("E55C mobility-provider retail variation evidence missing")
+    # Wholesale grid is no longer published on the redesigned consumer page.
+    # A missing grid is unknown, not zero and not a consumer tariff.
+    wholesale_confirmed = norm("prix ttc factures par e55c aux operateurs de mobilite") in tutorial
+    if wholesale_confirmed:
+        require_tokens(tutorial, ("de jour", "entre 7h et 23h", "de nuit", "entre 23h et 7h"), "E55C time bands")
+        for rate in list(DAY_RATES.values()) + list(NIGHT_RATES.values()):
+            require_amount(tutorial, rate, "E55C indicative operator tariff grid")
 
     faq = norm(pages["faq"])
     require_tokens(faq, ("type 2", "badge", "application"), "E55C FAQ access/connector guidance")
@@ -160,17 +158,18 @@ def main() -> None:
         "mobilityProviders": {
             "compatibleAppOrBadge": True,
             "consumerRetailPriceMayVaryByMobilityProvider": True,
-            "examplesPublishedByE55C": ["Plugsurfing", "OVO Charge", "Monta Charge"],
+            "examplesPublishedByE55C": [name for name in ("Plugsurfing", "OVO Charge", "Monta Charge") if norm(name) in tutorial or norm(name) in faq],
             "exactRetailPriceAuthority": "selected mobility provider/app",
         },
         "indicativeWholesaleTariffsToMobilityOperators": {
             "consumerTariff": False,
-            "billingUnit": "EUR/minute",
-            "dayWindow": "07:00-23:00",
-            "nightWindow": "23:00-07:00",
-            "dayEurPerMinuteByPowerKw": {str(k): v for k, v in DAY_RATES.items()},
-            "nightEurPerMinuteByPowerKw": {str(k): v for k, v in NIGHT_RATES.items()},
-            "note": "E55C explicitly says these TTC amounts are billed to mobility operators and do not determine the final user price.",
+            "evidenceStatus": "current_confirmed" if wholesale_confirmed else "not_reconfirmed_on_current_consumer_page",
+            "billingUnit": "EUR/minute" if wholesale_confirmed else None,
+            "dayWindow": "07:00-23:00" if wholesale_confirmed else None,
+            "nightWindow": "23:00-07:00" if wholesale_confirmed else None,
+            "dayEurPerMinuteByPowerKw": {str(k): v for k, v in DAY_RATES.items()} if wholesale_confirmed else None,
+            "nightEurPerMinuteByPowerKw": {str(k): v for k, v in NIGHT_RATES.items()} if wholesale_confirmed else None,
+            "note": "Wholesale is never a final consumer tariff. Historical rates are not carried forward without current proof.",
         },
         "fees": {
             "networkWideIdleOrOccupancyFee": None,
@@ -178,7 +177,7 @@ def main() -> None:
             "note": "Any additional direct-session, occupancy or site parking rule must be resolved from the pre-payment station flow or another explicit site source.",
         },
         "technical": {
-            "currentPublishedTariffReferencePowerClassesKw": [3, 7, 11, 22],
+            "currentPublishedTariffReferencePowerClassesKw": [3, 7, 11, 22] if wholesale_confirmed else None,
             "faqConnectorGuidance": "Type 2 cable",
         },
         "sourceConflict": {
@@ -234,7 +233,7 @@ def main() -> None:
         "- Current ad-hoc access: **bank card, no account/app/badge required**; exact tariff is shown before payment.\n"
         "- Therefore no single France-wide direct consumer tariff is asserted.\n"
         "- Mobility-provider retail prices can differ by provider.\n"
-        "- E55C publishes indicative **wholesale** minute rates to mobility operators: day 07:00-23:00 and night 23:00-07:00, for 3/7/11/22 kW; these are **not consumer tariffs**.\n"
+        f"- Wholesale grid: {'current evidence confirmed; not consumer pricing' if wholesale_confirmed else 'not reconfirmed on the current page; amounts withheld'}.\n"
         f"- Legacy FAQ conflict detected: **{'yes' if legacy_conflict else 'no'}**.\n"
         "- Official E55C data.gouv static IRVE resource confirmed; dynamic resource presence is tracked only as inventory evidence.\n"
         f"- Fingerprint: `{fingerprint}`\n"

@@ -37,6 +37,25 @@ def runner(command, **kwargs):
 
 
 class Electric55OfficialMigrationTests(unittest.TestCase):
+    def test_redesigned_page_keeps_exact_consumer_lookup_and_unknown_wholesale(self):
+        current = ("Démarrer une recharge par carte bancaire. Paiement à l'acte, sans compte, sans application et sans badge. "
+                   "Le tarif vous sera présenté sur l'interface de paiement avant validation. "
+                   "Le prix affiché et facturé peut varier selon votre opérateur de mobilité.")
+        with tempfile.TemporaryDirectory() as temp:
+            with patch(__name__ + ".TUTORIAL", current):
+                run(Path(temp), "electric55", runner=runner)
+            payload = validate_output(Path(temp), "electric55")
+            self.assertTrue(payload["operatorDirect"]["adHocBankCard"]["priceDisplayedBeforePayment"])
+            self.assertIsNone(payload["operatorDirect"]["adHocBankCard"]["nationalConsumerEurPerKwh"])
+            wholesale = payload["indicativeWholesaleTariffsToMobilityOperators"]
+            self.assertFalse(wholesale["consumerTariff"])
+            self.assertIsNone(wholesale["dayEurPerMinuteByPowerKw"])
+            self.assertIsNone(wholesale["nightEurPerMinuteByPowerKw"])
+        with tempfile.TemporaryDirectory() as temp:
+            with patch(__name__ + ".TUTORIAL", current.replace("avant validation", "après validation")):
+                with self.assertRaises(RuntimeError):
+                    run(Path(temp), "electric55", runner=runner)
+
     def test_historical_method_and_orchestrator(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

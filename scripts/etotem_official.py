@@ -121,11 +121,21 @@ def main() -> None:
     # Marketing reach is optional evidence, never a collection gate.
     direct_points = 900 if norm("plus de 900 points de charge") in users else None
     compatible_points = 250000 if norm("250 000 points de charge") in users else None
-    require(users, "0% de commission", "e-Totem users")
-    require(users, "pas de frais d'abonnement mensuel", "e-Totem users")
+    # The redesigned first-party driver page no longer confirms either zero.
+    # Require positive, current per-point and access-method pricing evidence;
+    # never derive free commission/subscription from missing marketing text.
+    commission_confirmed = norm("0% de commission") in users
+    fee_confirmed = norm("pas de frais d'abonnement mensuel") in users
+    current_layout = (norm("consultez le prix associe au point de charge et au moyen utilise") in users
+                      and norm("le tarif peut aussi varier selon le service utilise") in users)
+    if not current_layout:
+        require(users, "0% de commission", "e-Totem users")
+        require(users, "pas de frais d'abonnement mensuel", "e-Totem users")
 
     mobility = pages["mobility"]
-    require(mobility, "formule liberte", "e-Totem mobility")
+    # HTML inline spans may split the word Liberté, as on the current page.
+    if not re.search(r"\bformule lib\s*erte\b", mobility):
+        raise RuntimeError("e-Totem mobility: Liberty offer evidence missing")
     require(mobility, "je paie uniquement ce que je consomme en kwh", "e-Totem mobility")
     require(mobility, "abonnement semob", "e-Totem mobility")
     for v in ("45", "100", "0,45", "0,59"):
@@ -165,15 +175,16 @@ def main() -> None:
             "directlyOperatedNetworks": {
                 "publicPointsClaimed": direct_points,
                 "publicPointsClaimedQualifier": "more_than" if direct_points is not None else None,
-                "badgeCommissionPercent": 0.0,
-                "badgeMonthlyFeeEur": 0.0,
+                "badgeCommissionPercent": 0.0 if commission_confirmed else None,
+                "badgeMonthlyFeeEur": 0.0 if fee_confirmed else None,
+                "badgeFeeEvidenceStatus": "current_confirmed" if commission_confirmed and fee_confirmed else "not_fully_reconfirmed",
                 "exactPriceModel": "network_or_site_specific",
                 "exactPriceLookupRequired": True,
             },
             "nationalLibertyOffer": {
                 "scope": "national_mobility_offer",
                 "billingUnit": "kWh",
-                "monthlySubscriptionFeeEur": 0.0,
+                "monthlySubscriptionFeeEur": 0.0 if fee_confirmed else None,
                 "exactCurrentNationwideEurPerKwh": None,
                 "exactCurrentNationwidePriceStatus": "not_exposed_as_one_universal_rate_on_current_first_party_html_pages",
             },
@@ -257,7 +268,7 @@ def main() -> None:
         "# e-Totem France official check\n\n"
         "- Validation model: **operator rules only** (Powerdot/IZIVIA/Fastned style), no national station extract.\n"
         "- One guaranteed France-wide CPO-direct tariff: **no**; exact direct price is network/site specific.\n"
-        "- Directly operated network badge layer: **0% commission**, **0 EUR/month**.\n"
+        f"- Direct badge commission / monthly fee: {'confirmed zero' if commission_confirmed and fee_confirmed else 'not fully reconfirmed; unknown values remain null'}.\n"
         "- Liberté: billed in **kWh**; one exact current nationwide rate is **not exposed on current first-party HTML pages**.\n"
         "- SEMOB local subscription: **45 EUR/month minimum for 100 kWh**, then **0.45 EUR/kWh**; page compares against **0.59 EUR/kWh**.\n"
         "- Saint-Louis sample: **0.30 / 0.39 / 0.45 / 0.49 EUR/kWh** depending power, with local post-charge rules.\n"

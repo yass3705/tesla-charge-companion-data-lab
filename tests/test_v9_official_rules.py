@@ -104,6 +104,20 @@ class OfficialRulesMigrationTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     run(Path(temp), "etotem", runner=OfflineRunner("etotem"))
 
+    def test_etotem_redesigned_page_does_not_invent_zero_fees(self):
+        with tempfile.TemporaryDirectory() as temp:
+            users = ("Consultez le prix associé au point de charge et au moyen utilisé. "
+                     "Le tarif peut aussi varier selon le service utilisé.")
+            mobility = ETOTEM_PAGES["mobility"].replace("liberté", "Lib erté")
+            with patch.dict(ETOTEM_PAGES, {"users": users, "mobility": mobility}):
+                run(Path(temp), "etotem", runner=OfflineRunner("etotem"))
+            payload = validate_output(Path(temp), "etotem")
+            direct = payload["operatorDirect"]["directlyOperatedNetworks"]
+            self.assertIsNone(direct["badgeCommissionPercent"])
+            self.assertIsNone(direct["badgeMonthlyFeeEur"])
+            self.assertIsNone(payload["operatorDirect"]["nationalLibertyOffer"]["monthlySubscriptionFeeEur"])
+            self.assertEqual(payload["regionalOffers"]["SEMOB"]["monthlyMinimumEur"], 45.0)
+
     def test_missing_source_fails_without_publishing(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(RuntimeError, "Historical fastned official method failed"):
