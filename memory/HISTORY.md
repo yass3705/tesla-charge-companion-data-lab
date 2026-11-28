@@ -2514,3 +2514,4 @@ Sur la branche Production `333dbe7`, une comparaison locale Firefox d’Amsterda
 Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plenitude depuis le reçu suisse et contrôler le premier job DRIVECO planifié avec son manifeste et son artefact.
 
 28 novembre — PR 347 fusionnée sur autorisation. Premier DRIVECO planifié en attente du 29 novembre, contrôle ponctuel enregistré sur le Mac. Douze transmissions supplémentaires vérifiées sur deux pilotes, 46 restantes. Parent FX planifié restauré réellement. Amsterdam local 51,432 s à couverture et montants identiques. Voir le journal de reconstruction et les reçus dans docs/v9-rebuild/evidence/renewal-20261128/.
+28 novembre — Les inventaires WAAT, Bump et PowerUp ont transmis leurs artefacts. Le premier transfert e-Totem reste retenu en attente de la vérification de pagination. Journal du run 46151804051 dans V9_REBUILD_PROGRESS.md.
