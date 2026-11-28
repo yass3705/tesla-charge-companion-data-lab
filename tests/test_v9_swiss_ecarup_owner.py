@@ -44,7 +44,7 @@ def offline_runner(command, **kwargs):
     old = Path.cwd()
     try:
         os.chdir(kwargs['cwd'])
-        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())):
+        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps({"EVSEData":[{"OperatorID":"CH*ECU","EVSEDataRecord":NATIONAL}]}).encode())):
             runpy.run_path(command[1], run_name='__main__')
     finally:
         os.chdir(old)
@@ -68,6 +68,24 @@ class SwissEcarupOwnerMigrationTests(unittest.TestCase):
                     cwd_script.run(Path(command[command.index('--out') + 1]), METHOD, runner=offline_runner)
                 return SimpleNamespace(returncode=0)
             self.assertEqual(run_source(spec, base / 'artifacts', runner=process)['status'], 'ok')
+
+    def test_cross_operator_collision_with_priced_connector_is_unresolved(self):
+        groups = [{"OperatorID": owner, "EVSEDataRecord": [NATIONAL[0]]}
+                  for owner in ("CH*ECU", "OTHER")]
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            fixture_root(base / "source")
+            old = Path.cwd()
+            try:
+                os.chdir(base / "source")
+                with patch.dict(sys.modules, {"swiss_national_input": swiss_national_input}), patch(
+                        "urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"EVSEData": groups}).encode())):
+                    runpy.run_path(str(cwd_script.ROOT / cwd_script.METHODS[METHOD][0]), run_name="__main__")
+                result = cwd_script.validate_output(Path.cwd(), METHOD)
+            finally:
+                os.chdir(old)
+            self.assertEqual(result["evses"], [])
+            self.assertEqual(result["unresolved"], [{"evseId": "CH*ECU*E1", "reason": "ambiguous_national_owner"}])
 
     def test_failure_and_corruption(self):
         with tempfile.TemporaryDirectory() as temp:

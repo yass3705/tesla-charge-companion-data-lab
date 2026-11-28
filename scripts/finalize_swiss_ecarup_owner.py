@@ -12,6 +12,9 @@ if not isinstance(n,int) or n<0 or co.get("nationalEvseCount")!=n:
 priced={x.get("evseId") for x in ex.get("evses",[]) if x.get("classification")=="priced_public_direct"}
 restricted={x.get("evseId") for x in ex.get("evses",[]) if x.get("classification") in ("restricted_or_nonpublic_connector","restricted_no_public_direct_tariff")}
 overlay={x.get("evseId") for x in co.get("evses",[])}
+quarantined={x["evseId"] for x in ex.get("unresolved",[]) if x.get("reason")=="ambiguous_national_owner"}
+if quarantined & (priced | restricted | overlay):
+    raise ValueError("Ambiguous national identity cannot receive a tariff")
 if None in priced|restricted|overlay or priced&restricted or overlay&(priced|restricted):
     raise ValueError("eCarUp finalization identity or pricing scope conflict")
 unresolved=n-len(priced)-len(restricted)-len(overlay)

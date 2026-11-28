@@ -41,7 +41,7 @@ def fixture_root(root: Path):
     (data / 'ecarup-public-stations.json').write_text(json.dumps({'stations':[
         station('one',46.8,8.2,0.4), station('two-a',46.9,8.3,0.4),
         station('two-b',46.9,8.3,0.6)]}))
-    (data / 'ecarup-owner-direct-tariffs.json').write_text(json.dumps({'evses':[]}))
+    (data / 'ecarup-owner-direct-tariffs.json').write_text(json.dumps({'evses':[], 'unresolved':[{'evseId':row['EvseID']} for row in NATIONAL]}))
 
 
 def offline_runner(command, **kwargs):
@@ -50,7 +50,7 @@ def offline_runner(command, **kwargs):
     old = Path.cwd()
     try:
         os.chdir(kwargs['cwd'])
-        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps(NATIONAL).encode())):
+        with patch.dict(sys.modules, {'swiss_national_input': swiss_national_input}), patch('urllib.request.urlopen', return_value=io.BytesIO(json.dumps({"EVSEData":[{"OperatorID":"CH*ECU","EVSEDataRecord":NATIONAL}]}).encode())):
             runpy.run_path(command[1], run_name='__main__')
     finally:
         os.chdir(old)

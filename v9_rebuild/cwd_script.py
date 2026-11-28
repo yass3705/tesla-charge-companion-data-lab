@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.swiss_national_input import URL as SWISS_NATIONAL_URL, open_national
+from scripts.swiss_national_input import URL as SWISS_NATIONAL_URL, open_national, operator_records
 from v9_rebuild.electroverse import ROOT
 from v9_rebuild.failure_diagnostics import historical_failure
 
@@ -44,24 +44,14 @@ METHODS = {
 }
 
 
-def swiss_owner_scope(ids, operator):
+def swiss_owner_scope(ids, operator, quarantined=()):
     """The OICP operator owns its explicit records, even with a different EVSE prefix."""
     if not (os.environ.get("TCC_CH_OICP_FILE") or os.environ.get("TCC_CH_OICP_SHA256")):
         return all(isinstance(key, str) and key.startswith(operator + "*E") for key in ids)
     with open_national(urllib.request.Request(SWISS_NATIONAL_URL), timeout=90) as stream:
         groups = json.load(stream)["EVSEData"]
-    owners = {}
-    expected = set()
-    for group in groups:
-        for row in group["EVSEDataRecord"]:
-            key = row.get("EvseID")
-            if group["OperatorID"] == operator:
-                if not isinstance(key, str) or not key.strip() or key in expected:
-                    return False
-                expected.add(key)
-            if isinstance(key, str):
-                owners.setdefault(key, set()).add(group["OperatorID"])
-    return set(ids) == expected and all(owners[key] == {operator} for key in expected)
+    records, ambiguous = operator_records(groups, operator)
+    return set(ids) == set(records) and set(quarantined) == ambiguous
 
 
 def validate_output(out: Path, method: str) -> dict:
@@ -80,7 +70,8 @@ def validate_output(out: Path, method: str) -> dict:
                       {"restricted_or_nonpublic_connector", "restricted_no_public_direct_tariff"}]
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("operatorId") != "CH*ECU"
-                or not swiss_owner_scope(ids, "CH*ECU")
+                or not swiss_owner_scope(ids, "CH*ECU", [row["evseId"] for row in unresolved
+                    if row.get("reason") == "ambiguous_national_owner"])
                 or len(ids) != len(set(ids))
                 or counts.get("nationalEvseCount") != len(ids)
                 or counts.get("pricedEvseCount") != len(priced)
@@ -108,14 +99,18 @@ def validate_output(out: Path, method: str) -> dict:
         already = {row.get("evseId") for row in exact.get("evses", [])}
         if (payload.get("schemaVersion") != 1 or payload.get("country") != "CH"
                 or payload.get("operatorId") != "CH*ECU"
-                or any(not value or not value.startswith("CH*ECU*E") for value in ids)
+                or set(ids) != {row["evseId"] for row in exact["unresolved"]}
+                or {row["evseId"] for row in ambiguous if row.get("reason") == "ambiguous_national_owner"}
+                    != {row["evseId"] for row in exact["unresolved"] if row.get("reason") == "ambiguous_national_owner"}
+                or not swiss_owner_scope(set(ids) | already, "CH*ECU", [row["evseId"] for row in ambiguous
+                    if row.get("reason") == "ambiguous_national_owner"])
                 or len(ids) != len(set(ids)) or any(value in already for value in ids)
                 or payload.get("alreadyExactPricedCount") != len(already)
                 or payload.get("safeCoordinateOverlayCount") != len(rows)
                 or payload.get("ambiguousCount") != len(ambiguous)
                 or payload.get("noCandidateCount") != len(missing)
                 or not isinstance(payload.get("nationalEvseCount"), int)
-                or payload["nationalEvseCount"] < len(ids)
+                or payload["nationalEvseCount"] != len(ids) + len(already)
                 or report != {key: value for key, value in payload.items()
                               if key not in ("evses", "ambiguous", "noCandidate")}
                 or any(not row.get("connectors") or not isinstance(row.get("priceTuple"), list)

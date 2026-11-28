@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json,gzip,urllib.request,math,re
 from pathlib import Path
-from swiss_national_input import open_national
+from swiss_national_input import open_national, operator_records
 from datetime import datetime,timezone
 NAT="https://data.geo.admin.ch/ch.bfe.ladestellen-elektromobilitaet/data/oicp/ch.bfe.ladestellen-elektromobilitaet.json"
 EC=Path("data/switzerland/ecarup-public-stations.json")
@@ -12,22 +12,15 @@ req=urllib.request.Request(NAT,headers={"User-Agent":"TCC-V9","Accept":"applicat
 with open_national(req,timeout=90) as r: raw=r.read()
 if len(raw)>=2 and raw[0]==31 and raw[1]==139: raw=gzip.decompress(raw)
 nat=json.loads(raw.decode("utf-8")); ec=json.loads(EC.read_text(encoding="utf-8"))
-already=set()
-if EXACT.exists():
- try:
-  x=json.loads(EXACT.read_text(encoding="utf-8"))
-  already={r.get("evseId") for r in x.get("evses",[]) if r.get("evseId")}
- except: pass
-records={}
-def walk(x,owner=None):
- if isinstance(x,dict):
-  if isinstance(x.get("OperatorID"),str): owner=x["OperatorID"]
-  eid=x.get("EvseID")
-  if owner=="CH*ECU" and isinstance(eid,str): records[eid]=x
-  for v in x.values(): walk(v,owner)
- elif isinstance(x,list):
-  for v in x: walk(v,owner)
-walk(nat)
+parent = json.loads(EXACT.read_text(encoding="utf-8"))
+already = {row["evseId"] for row in parent["evses"]}
+records, quarantined = operator_records(nat["EVSEData"], "CH*ECU")
+parent_quarantine = {row["evseId"] for row in parent["unresolved"]
+                     if row.get("reason") == "ambiguous_national_owner"}
+if (quarantined != parent_quarantine or quarantined & already
+        or set(records) - already != {row["evseId"] for row in parent["unresolved"]}
+        or already - set(records)):
+ raise ValueError("National identity scope differs from the exact parent")
 def coord(rec):
  g=(rec.get("GeoCoordinates") or {}).get("Google")
  if isinstance(g,str):
@@ -53,6 +46,9 @@ def price_tuple(c):
  return (p.get("EnergyPrice"),p.get("ParkingPrice"),p.get("PenaltyGracePeriodMinutes"),p.get("PenaltyPricePerMinute"),p.get("PenaltyMaxFee"),str(p.get("Currency") or "").upper())
 resolved=[]; ambiguous=[]; no_candidate=[]
 for eid,rec in records.items():
+ if eid in quarantined:
+  ambiguous.append({"evseId":eid,"reason":"ambiguous_national_owner"})
+  continue
  if eid in already: continue
  co=coord(rec)
  if not co: no_candidate.append({"evseId":eid,"reason":"no_coordinate"}); continue

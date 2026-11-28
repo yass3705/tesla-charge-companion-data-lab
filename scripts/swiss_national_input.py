@@ -21,6 +21,26 @@ def validate(raw):
         raise ValueError("Malformed Swiss OICP operator groups")
 
 
+def operator_records(groups, operator):
+    """Return exact national records and keys that cannot uniquely identify one PDC."""
+    records = {}
+    seen = set()
+    repeated = set()
+    for group in groups:
+        for row in group["EVSEDataRecord"]:
+            key = row.get("EvseID")
+            if not isinstance(key, str) or not key.strip():
+                if group["OperatorID"] == operator:
+                    raise ValueError("Missing national EVSE identifier")
+                continue
+            if key in seen:
+                repeated.add(key)
+            seen.add(key)
+            if group["OperatorID"] == operator:
+                records[key] = row
+    return records, repeated.intersection(records)
+
+
 def open_national(request, timeout):
     path, sha = os.environ.get("TCC_CH_OICP_FILE"), os.environ.get("TCC_CH_OICP_SHA256")
     if request.full_url != URL:
