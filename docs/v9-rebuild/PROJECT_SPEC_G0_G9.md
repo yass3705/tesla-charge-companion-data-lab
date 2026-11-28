@@ -47,7 +47,7 @@ Conserver les ID station, EVSE et connecteurs officiels ou fournisseur. Génére
 
 Tesla est une exception prioritaire a la consolidation nationale/CPO dans les neuf pays. Seul le catalogue Tesla/Mac cree ses Superchargeurs et configurations ; aucun EVSE_ID national n'est requis pour afficher ou tarifer ces configurations. Les identifiants Tesla restent des identifiants source, jamais des EVSE_ID officiels inventes. Les tarifs ne quittent jamais leur portee de configuration prouvee. Les entrees nationales explicitement identifiees Tesla sont exclues de l'affichage et conservees brutes pour audit, sans jointure ni transfert de prix. Les autres reseaux restent exclusivement nationaux lorsqu'une base nationale qualifiee existe. Tester Le Chesnay, Milan, MAD et les neuf pays, y compris absence de correspondance nationale et erreur d'une source nationale lors d'une recherche Tesla uniquement. L'acquisition Tesla/Mac dans Updater Test reste inchangee.
 
-La nouvelle mission autorise les tests de remise en service Actions Data Lab dans une fenetre bornee et reversible, apres preuve que main et les anciens workflows enregistres ne peuvent rien declencher. Cette autorisation ne vaut ni fusion main, ni activation permanente, ni publication publique.
+Le 28 novembre 2026, l’utilisateur autorise l’installation permanente et progressive des seules cadences V9 éligibles sur Data Lab, y compris les modifications ciblées de main strictement nécessaires. Chaque installation exige la vérification des dépendances, du transfert, de la sûreté et du premier renouvellement planifié. Les anciens workflows restent archivés. La validation utilisateur G9 et la publication publique exigent des accords distincts.
 
 ### Sécurité, états et artefacts
 
