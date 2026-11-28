@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 E55C wave 4 offline review
+run-name: V9 G2 independent preserved methods - lot 5
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -18,7 +18,83 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Verify the exact request and reviewed main
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          req = json.loads(Path('migration/v9/github-handoff-official-request.json').read_text())
+          assert req == {"purpose":"G2 lot 5: five independent preserved methods, bounded one attempt each","mainSha":"9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb","sourceCodeBase":"cd25b8368fa83beb917df11a6611265c575efede","sources":["FR:delmonicos_watch","FR:fixed_tariff_watch","CH:avia_guest","CH:swisscharge_full","FR:loadmotion"],"workersPerSource":1,"attempts":1,"maxParallel":2}
+          PY
+          git fetch --no-tags --filter=blob:none --depth=40 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
+          git cat-file -t 15657f4a89c98e5e7c1d119c91c6cb55a891a913 >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none --depth=1 origin 15657f4a89c98e5e7c1d119c91c6cb55a891a913
+      - name: Execute the existing G0 and G2 checks without claiming G2 PASS
+        run: |
+          mkdir -p "$RUNNER_TEMP/g2-preflight"
+          python scripts/check_v9_neutralized_main.py | tee "$RUNNER_TEMP/g2-preflight/g0.json"
+          set +e
+          python scripts/validate_v9_g2.py > "$RUNNER_TEMP/g2-preflight/g2.json"
+          status=$?
+          set -e
+          test "$status" = "1"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ["RUNNER_TEMP"]) / "g2-preflight"
+          g0, g2 = (json.loads((p / f"{name}.json").read_text()) for name in ("g0", "g2"))
+          assert g0["status"] == "PASS" and g0["archivedWorkflows"] == 1207 and g0["activeMainWorkflows"] == 1
+          assert g2["status"] == "fail" and g2["registered_source_instances"] == 135 and len(g2["github_handoff_unverified"]) == 27
+          assert set(["FR:delmonicos_watch","FR:fixed_tariff_watch","CH:avia_guest","CH:swisscharge_full","FR:loadmotion"]) <= set(g2["github_handoff_unverified"])
+          expected = {
+              "active workflow set differs from the two approved read-only workflows",
+              "workflow write/trigger risk: v9-scheduled.yml",
+              "workflow write/trigger risk: v9-tariff-restoration-pilot.yml",
+              "GitHub artifact handoffs remain unverified: 27",
+              "execution registry remains explicitly partial",
+          }
+          print(json.dumps(g2, ensure_ascii=False))
+          assert set(g2["errors"]) == expected, "Unexpected G2 blocker: do not acquire"
+          PY
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Test preserved chain contracts offline
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: |
+          python -m unittest discover -s tests -p test_v9_delmonicos_watch.py
+          python -m unittest discover -s tests -p test_v9_france_fixed_watch.py
+          python -m unittest discover -s tests -p test_v9_swiss_avia_guest.py
+          python -m unittest discover -s tests -p test_v9_swisscharge.py
+          python -m unittest discover -s tests -p test_v9_loadmotion_france.py
+      - name: Public repository safety scan
+        run: python scripts/public_safety_check.py .
+      - name: Retain the preflight evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-handoff-preflight
+          path: ${{ runner.temp }}/g2-preflight
+          if-no-files-found: warn
+          retention-days: 30
+  collect:
+    needs: preflight
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        source: ["FR:delmonicos_watch","FR:fixed_tariff_watch","CH:avia_guest","CH:swisscharge_full","FR:loadmotion"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -26,83 +102,60 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Install offline YAML parser
-        run: python -m pip install PyYAML==6.0.2
-      - name: Verify the exact request and main
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"E55C wave-4 scheduled dependency and routing offline qualification","sourceCodeBase":"46fa9d442b61d78b70e7cd2f875cf782ecec7ad3","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","seedArtifact":15273375355}
-          PY
-          git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
-          mkdir -p "$RUNNER_TEMP/restore-proof"
-          python scripts/check_v9_neutralized_main.py | tee "$RUNNER_TEMP/restore-proof/g0.json"
-          python scripts/validate_v9_wave4_cadences.py | tee "$RUNNER_TEMP/restore-proof/wave4.json"
-      - name: Test existing source contracts
+      - name: Renew the preserved source once and validate its contract
         env:
-          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
-        run: python -m unittest discover -s tests -p 'test_v9_electric55_chain.py' && python -m unittest discover -s tests -p 'test_v9_electric55_latest.py'
-      - name: Verify both exact immutable packages off supplier network
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/restore-proof"
-          python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/waat-seed" | tee "$RUNNER_TEMP/restore-proof/waat.json"
-          python scripts/restore_v9_reviewed_seeds.py e55c "$RUNNER_TEMP/e55c-seed" | tee "$RUNNER_TEMP/restore-proof/e55c.json"
-      - name: Verify scheduled restore using real seed bytes and simulated scheduled metadata
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python - <<'PY' | tee "$RUNNER_TEMP/restore-proof/scheduled-replay.json"
-          import hashlib, json, os
-          from pathlib import Path
-          from scripts.restore_v9_electric55_latest import restore_scheduled, REPO_ID, NAME, SEED
-          from scripts.restore_v9_reviewed_seeds import api
-          raw = api(f"actions/artifacts/{SEED}/zip")
-          art = {"id": SEED, "size_in_bytes": 369529, "digest": "sha256:76367027b2b5706ad8ca3d979461e89165e764a7aeb916fe735b2fbc60378597"}
-          proof = restore_scheduled(({"id": 46168460992}, {"id": 141051757556}, art), Path(os.environ["RUNNER_TEMP"])/"scheduled-replay", lambda path: raw)
-          assert proof["finalSha256"] == "82fe764ce1c3f9c97d7f63c2aef86853b2439062bd072e75e38de39319aa6981"
-          proof["mode"] = "offline_simulated_scheduled_metadata_real_seed_bytes"
-          print(json.dumps(proof, sort_keys=True))
-          PY
-      - name: Verify real GitHub date-window history API without supplier calls
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python - <<'PY' | tee "$RUNNER_TEMP/restore-proof/history-api.json"
-          from datetime import date
-          import json
-          from scripts.restore_v9_electric55_latest import window_runs
-          rows = window_runs(date(2026,11,28), date(2026,11,28))
-          anchor = next(r for r in rows if r["id"] == 46169278087)
-          assert anchor["head_branch"] == "main" and anchor["event"] == "schedule" and anchor["workflow_id"] == 425938005
-          assert anchor["repository"]["id"] == 1339783323 and anchor["head_repository"]["id"] == 1339783323
-          print(json.dumps({"status":"PASS","anchorRunId":anchor["id"],"window":"2026-11-28..2026-11-28","runCount":len(rows),"supplierRequests":0},sort_keys=True))
-          PY
-      - name: Report G2 without confusing partial handoffs with PASS
-        run: |
-          python scripts/validate_v9_g2.py > "$RUNNER_TEMP/restore-proof/g2.json" || status=$?
-          python - <<'PY'
-          import json, os
-          from pathlib import Path
-          p = json.loads((Path(os.environ["RUNNER_TEMP"]) / "restore-proof/g2.json").read_text())
-          assert p["registered_source_instances"] == 135 and len(p["github_handoff_unverified"]) == 27
-          assert not any("verified source job evidence mismatch: FR:waat_monta_sharded" in e for e in p["errors"])
-          print(json.dumps({"registered":135,"pendingHandoffs":27,"gate":p["status"],"errors":p["errors"]},ensure_ascii=False))
-          PY
-      - name: Public repository safety scan
-        run: python scripts/public_safety_check.py .
-      - name: Retain restore proofs
-        if: always()
+          SOURCE_ID: ${{ matrix.source }}
+          AVIA_APIM_SUBSCRIPTION_KEY: ${{ matrix.source == 'CH:avia_guest' && secrets.AVIA_APIM_SUBSCRIPTION_KEY || '' }}
+          LOADMOTION_ID: ${{ matrix.source == 'FR:loadmotion' && secrets.LOADMOTION_ID || '' }}
+          YES55_PASS: ${{ matrix.source == 'FR:loadmotion' && secrets.YES55_PASS || '' }}
+          LOADSTATIONS_PASS: ${{ matrix.source == 'FR:loadmotion' && secrets.LOADSTATIONS_PASS || '' }}
+          REVEO_PASS: ${{ matrix.source == 'FR:loadmotion' && secrets.REVEO_PASS || '' }}
+          MOBISDEC_PASS: ${{ matrix.source == 'FR:loadmotion' && secrets.MOBISDEC_PASS || '' }}
+        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Retain validated immutable outputs
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-wave4-offline-review
-          path: ${{ runner.temp }}/restore-proof
+          name: tcc-v9-g2-lot5-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain failure separately
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-tariff-renewal-failure-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
+          retention-days: 30
+      - name: Retain only validated Swisscharge checkpoint shards after failure
+        if: failure() && matrix.source == 'CH:swisscharge_full'
+        run: |
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          from v9_rebuild.swisscharge import validate_checkpoint
+          base = Path(os.environ["RUNNER_TEMP"])
+          src = base / "v9/checkpoints/CH_swisscharge_full"
+          if src.is_dir():
+              valid = validate_checkpoint(src)
+              if valid:
+                  dest = base / "swisscharge-checkpoint"
+                  dest.mkdir()
+                  for index in valid:
+                      for suffix in ("json", "sha256"):
+                          f = src / f"shard-{index}.{suffix}"
+                          shutil.copy2(f, dest / f.name)
+          PY
+      - name: Upload Swisscharge checkpoint separately
+        if: failure() && matrix.source == 'CH:swisscharge_full'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-lot5-swisscharge-checkpoint
+          path: ${{ runner.temp }}/swisscharge-checkpoint
+          if-no-files-found: ignore
           retention-days: 30
