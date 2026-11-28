@@ -1,11 +1,12 @@
 name: V9 scheduled collections
-run-name: V9 wave 3 cadence offline preflight
+run-name: V9 WAAT public pinned-inventory transfer
 on:
   push:
     branches: [rebuild/v9-20261020]
     paths: [migration/v9/github-handoff-official-request.json]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: v9-g2-github-handoff-official
   cancel-in-progress: false
@@ -17,36 +18,82 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 40
+          fetch-depth: 50
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
-      - name: Verify the exact offline request and pins
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify the exact request and main
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"wave 3 cadence offline preflight only","mainSha":"b6a4652130b68a2e1565aa4ac3bfdb0045d9b386","sourceCodeBase":"869de0a410bed31acf857b442a55bfb772123e91","sources":["FR:totalenergies_official","FR:vianeo_official","FR:qwello_saone_et_loire"]}
+          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT public exact inventory transfer and E55C seed offline restore","sourceCodeBase":"694c86c9c2faf750b66ae4d7433a51fba5a3e720","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"e55cSeedArtifact":15273375355}
           PY
-          git fetch --no-tags --filter=blob:none --depth=40 origin +refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse origin/main)" = "b6a4652130b68a2e1565aa4ac3bfdb0045d9b386"
-          for pin in fe50edd3d3d156939d45051e09bc96a80fde6615 c295e02ecd2985c760be5466da40547c72c3a49f 58cda381d7d3a80a6c447097cde8adb5eb4c2571; do
-            git cat-file -e "$pin^{commit}" || git fetch --no-tags --filter=blob:none --depth=1 origin "$pin"
-          done
-      - name: Validate G0 and reviewed cadence routing
+          git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
+          python scripts/check_v9_neutralized_main.py
+      - name: Test existing source contracts
+        run: python -m unittest discover -s tests -p 'test_v9_waat*.py' && python -m unittest discover -s tests -p 'test_v9_electric55_chain.py'
+      - name: Verify both exact immutable packages off supplier network
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p "$RUNNER_TEMP/wave3-review"
-          python scripts/check_v9_neutralized_main.py | tee "$RUNNER_TEMP/wave3-review/g0.json"
-          python -m pip install --disable-pip-version-check PyYAML==6.0.2
-          python scripts/validate_v9_wave3_cadences.py | tee "$RUNNER_TEMP/wave3-review/wave3.json"
+          mkdir -p "$RUNNER_TEMP/restore-proof"
+          python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/waat-seed" | tee "$RUNNER_TEMP/restore-proof/waat.json"
+          python scripts/restore_v9_reviewed_seeds.py e55c "$RUNNER_TEMP/e55c-seed" | tee "$RUNNER_TEMP/restore-proof/e55c.json"
       - name: Public repository safety scan
         run: python scripts/public_safety_check.py .
-      - name: Retain offline proof
+      - name: Retain restore proofs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-wave3-offline-review
-          path: ${{ runner.temp }}/wave3-review
+          name: tcc-v9-reviewed-seed-restore
+          path: ${{ runner.temp }}/restore-proof
+          if-no-files-found: warn
+          retention-days: 30
+  waat-public:
+    needs: preflight
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install historical browser driver
+        run: npm install --no-save --package-lock=false playwright-core@1.55.0
+      - name: Restore exact verified inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/v9/input_dependencies/FR_waat_inventory"
+      - name: Execute the preserved public source once
+        run: python -m v9_rebuild.orchestrator --source FR:waat_monta_public --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Retain validated collection
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-waat-monta-public
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure only
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-waat-monta-public-failure
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30

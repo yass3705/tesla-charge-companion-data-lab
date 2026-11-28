@@ -2,7 +2,7 @@
 
 | Porte | État | Preuve et critère restant |
 |---|---|---|
-| G0 | PASS | Main Data Lab f78f69931. Un workflow V9 actif, 1 207 archives restaurables. Contrôle par scripts/check_v9_neutralized_main.py. |
+| G0 | PASS | Main Data Lab 8fa39e56048f. Un workflow V9 actif, 1 207 archives restaurables (préflight 46172120893 sur le parent immédiat ; diff main limité au YAML revu). Contrôle par scripts/check_v9_neutralized_main.py. |
 | G1 | PASS | Audit G1 et registre des méthodes conservés. |
 | G2 | Ouverte | Le [suivi des instances](instance-tracking.csv) relie les 135 sources à leurs preuves et horaires. Les transferts restants et les premiers renouvellements des nouvelles cadences sont à vérifier. |
 | G3 | Ouverte | Identités et schémas vérifiés sur le candidat courant. Normaliser les nouvelles entrées qualifiées avant intégration. |
