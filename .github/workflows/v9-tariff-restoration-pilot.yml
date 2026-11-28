@@ -1,5 +1,6 @@
 name: V9 Swiss direct enrichment from one national acquisition
 on:
+  workflow_dispatch:
   push:
     branches: [rebuild/v9-20261020]
     paths: [migration/v9/tariff-restoration-request.json]
@@ -24,7 +25,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify bounded replay request
-        run: echo "74d20126c484eb2d5e3cd85acb7264a33357b869c4cee19021512f4ef134081b  migration/v9/tariff-restoration-request.json" | sha256sum -c -
+        run: echo "9f731893494cedc9b7aad54fba7defcb247152e414c30ca70c7c022609976fe2  migration/v9/tariff-restoration-request.json" | sha256sum -c -
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
@@ -34,7 +35,7 @@ jobs:
       - name: Recover the single national response from verified run 44909322062
         env:
           GH_TOKEN: ${{ github.token }}
-          ARTIFACT: 14709390954
+          ARTIFACT: '14709390954'
           EXPECTED_SHA: 8aa2d9e61412c8d034307617f34dd47119e24ae51eeffc128ea75dbc5635334c
         run: |
           set -euo pipefail
