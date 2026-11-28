@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 E55C last-good offline qualification
+run-name: V9 E55C wave 4 offline review
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -26,16 +26,21 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Install offline YAML parser
+        run: python -m pip install PyYAML==6.0.2
       - name: Verify the exact request and main
         run: |
+          set -euo pipefail
           python - <<'PY'
           import json
           from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"E55C scheduled latest-good selection offline qualification","sourceCodeBase":"7cd33f9154e676ea2e265599d91bf6d3c35f3454","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","seedArtifact":15273375355}
+          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"E55C wave-4 scheduled dependency and routing offline qualification","sourceCodeBase":"46fa9d442b61d78b70e7cd2f875cf782ecec7ad3","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","seedArtifact":15273375355}
           PY
           git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
-          python scripts/check_v9_neutralized_main.py
+          mkdir -p "$RUNNER_TEMP/restore-proof"
+          python scripts/check_v9_neutralized_main.py | tee "$RUNNER_TEMP/restore-proof/g0.json"
+          python scripts/validate_v9_wave4_cadences.py | tee "$RUNNER_TEMP/restore-proof/wave4.json"
       - name: Test existing source contracts
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
@@ -65,13 +70,39 @@ jobs:
           proof["mode"] = "offline_simulated_scheduled_metadata_real_seed_bytes"
           print(json.dumps(proof, sort_keys=True))
           PY
+      - name: Verify real GitHub date-window history API without supplier calls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee "$RUNNER_TEMP/restore-proof/history-api.json"
+          from datetime import date
+          import json
+          from scripts.restore_v9_electric55_latest import window_runs
+          rows = window_runs(date(2026,11,28), date(2026,11,28))
+          anchor = next(r for r in rows if r["id"] == 46169278087)
+          assert anchor["head_branch"] == "main" and anchor["event"] == "schedule" and anchor["workflow_id"] == 425938005
+          assert anchor["repository"]["id"] == 1339783323 and anchor["head_repository"]["id"] == 1339783323
+          print(json.dumps({"status":"PASS","anchorRunId":anchor["id"],"window":"2026-11-28..2026-11-28","runCount":len(rows),"supplierRequests":0},sort_keys=True))
+          PY
+      - name: Report G2 without confusing partial handoffs with PASS
+        run: |
+          python scripts/validate_v9_g2.py > "$RUNNER_TEMP/restore-proof/g2.json" || status=$?
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = json.loads((Path(os.environ["RUNNER_TEMP"]) / "restore-proof/g2.json").read_text())
+          assert p["registered_source_instances"] == 135 and len(p["github_handoff_unverified"]) == 27
+          assert not any("verified source job evidence mismatch: FR:waat_monta_sharded" in e for e in p["errors"])
+          print(json.dumps({"registered":135,"pendingHandoffs":27,"gate":p["status"],"errors":p["errors"]},ensure_ascii=False))
+          PY
       - name: Public repository safety scan
         run: python scripts/public_safety_check.py .
       - name: Retain restore proofs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-e55c-last-good-offline
+          name: tcc-v9-wave4-offline-review
           path: ${{ runner.temp }}/restore-proof
           if-no-files-found: warn
           retention-days: 30
