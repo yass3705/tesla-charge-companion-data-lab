@@ -1,0 +1,717 @@
+{
+  "schemaVersion": 1,
+  "purpose": "G2 residual bounded collection and diagnostic reconciliation; no publication",
+  "baseSha": "8250ac1f332a86969b0649270dd370340ccd4246",
+  "mainSha": "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb",
+  "productionSha": "9ac2f6b82398d04bf7bc82381064d46341664576",
+  "registered": 135,
+  "verified": 112,
+  "acceptedNonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "blocking": 21,
+  "attempts": 1,
+  "maxParallel": 2,
+  "qualificationRunIds": [
+    46194185813,
+    46194813121
+  ],
+  "qualifiedCodeBase": "8250ac1f332a86969b0649270dd370340ccd4246",
+  "sourceRows": [
+    {
+      "sourceId": "FR:alize_toulouse",
+      "module": "operator_manifest",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074813,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903266660,
+          "jobId": 136843447955,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_orchestrator.py",
+        "test_v9_residual_manifest.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:sigeif",
+      "module": "operator_manifest",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074807,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903266660,
+          "jobId": 136843447789,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_orchestrator.py",
+        "test_v9_residual_manifest.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:electroverse_overlay",
+      "module": "electroverse_overlay",
+      "mode": "bounded_candidate",
+      "reason": "offline_build_from_verified_daily_artifact_optional_status",
+      "historicalIncidents": [
+        {
+          "runId": 45258727006,
+          "jobId": 137987375629,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Local syntax, identity policy, and public safety"
+          ]
+        },
+        {
+          "runId": 45252505385,
+          "jobId": 137965580148,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Local syntax, identity policy, and public safety"
+          ]
+        },
+        {
+          "runId": 45251708431,
+          "jobId": 137962772245,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Build real overlay in isolated runner directory (no supplier calls)"
+          ]
+        },
+        {
+          "runId": 45219696319,
+          "jobId": 137850296838,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Local syntax, identity policy, and public safety"
+          ]
+        },
+        {
+          "runId": 45218530856,
+          "jobId": 137846135409,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Build isolated unfiltered control and compare exact overlay offers"
+          ]
+        },
+        {
+          "runId": 45216388869,
+          "jobId": 137838559406,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Build real overlay in isolated runner directory (no supplier calls)"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "FR:electroverse_daily",
+          "artifactId": 15278009181,
+          "required": true
+        },
+        {
+          "id": "FR:electroverse_status",
+          "artifactId": 14838028097,
+          "required": false
+        }
+      ],
+      "suites": [
+        "test_v9_electroverse_overlay.py",
+        "test_v9_electroverse_status.py",
+        "test_v9_electroverse_resume.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:atlante_direct",
+      "module": "isolated_script",
+      "mode": "bounded_candidate",
+      "reason": "existing_named_credential_only_no_bootstrap",
+      "historicalIncidents": [],
+      "dependencies": [],
+      "suites": [
+        "test_v9_atlante_adapter.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:bump_tariffs",
+      "module": "bump_tariffs",
+      "mode": "diagnostic_only",
+      "reason": "supplier_rate_limit_no_qualified_targeted_resume",
+      "historicalIncidents": [
+        {
+          "runId": 43589681840,
+          "jobId": 132431555108,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        },
+        {
+          "runId": 43589225728,
+          "jobId": 132430202681,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_bump_tariffs.py",
+        "test_bump_variable_tariff_parser.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "GL:suc_tracker",
+      "module": "suc_tracker",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074782,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46151804051,
+          "jobId": 140999844553,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_suc_tracker.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:etotem_official",
+      "module": "official_rules",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048912,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46158889229,
+          "jobId": 141022008054,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903021807,
+          "jobId": 136842711479,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_official_rules.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "GB:evyve_pcpr",
+      "module": "uk_evyve",
+      "mode": "diagnostic_only",
+      "reason": "documented_provider_credential_scope_block",
+      "historicalIncidents": [
+        {
+          "runId": 43597937731,
+          "jobId": 132456340140,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_uk_evyve.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:electric55_official",
+      "module": "official_rules",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048880,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46158889229,
+          "jobId": 141022008041,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903021807,
+          "jobId": 136842711437,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_electric55_official.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:plenitude_official",
+      "module": "official_rules",
+      "mode": "bounded_candidate",
+      "reason": "remove_obsolete_marketing_count_guard_and_keep_all_semantic_price_checks",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048979,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46158889229,
+          "jobId": 141022008021,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903021807,
+          "jobId": 136842711593,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_plenitude_zunder_official.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:zunder_official",
+      "module": "official_rules",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048885,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46158889229,
+          "jobId": 141022008000,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44903021807,
+          "jobId": 136842712561,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_plenitude_zunder_official.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "GB:ubitricity_pcpr",
+      "module": "uk_ubitricity",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [],
+      "dependencies": [],
+      "suites": [
+        "test_v9_uk_ubitricity.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:waat_monta_public",
+      "module": "waat_monta_public",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46173509095,
+          "jobId": 141067553024,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Execute the preserved public source once"
+          ]
+        },
+        {
+          "runId": 46172960297,
+          "jobId": 141065257176,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Test existing source contracts"
+          ]
+        }
+      ],
+      "dependencies": [
+        {
+          "id": "FR:waat_inventory",
+          "artifactId": 15265344986,
+          "required": true
+        }
+      ],
+      "suites": [
+        "test_v9_waat_monta_public.py",
+        "test_v9_waat_monta_sharded.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "GB:connected_kerb_app",
+      "module": "uk_connected_kerb_app",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [],
+      "dependencies": [
+        {
+          "id": "GB:connected_kerb_operator",
+          "artifactId": 14710885308,
+          "required": true
+        }
+      ],
+      "suites": [
+        "test_v9_uk_connected_kerb_app.py"
+      ],
+      "timeoutSeconds": 3900
+    },
+    {
+      "sourceId": "FR:delmonicos_watch",
+      "module": "delmonicos_watch",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46177503762,
+          "jobId": 141079943716,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46151305850,
+          "jobId": 140998334667,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_delmonicos_watch.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "ES:fixed_tariff_core",
+      "module": "spain_fixed_core",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074751,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44907080870,
+          "jobId": 136854852432,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_spain_fixed_core.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:fixed_tariff_core",
+      "module": "france_fixed_core",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074814,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44910925626,
+          "jobId": 136866362036,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_france_fixed_core.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "FR:shell_recharge_official",
+      "module": "shell_official",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048909,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44905026998,
+          "jobId": 136848657630,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_shell_official.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "UK:validated_open_feeds",
+      "module": "uk_open_feeds",
+      "mode": "diagnostic_only",
+      "reason": "prior_feed_index_7_http_403_no_authorized_access_change",
+      "historicalIncidents": [
+        {
+          "runId": 46168460992,
+          "jobId": 141051757505,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_uk_open_feeds.py"
+      ],
+      "timeoutSeconds": 2400
+    },
+    {
+      "sourceId": "CH:avia_guest",
+      "module": "swiss_avia_guest",
+      "mode": "bounded_candidate",
+      "reason": "existing_method_one_bounded_attempt_with_typed_diagnostics",
+      "historicalIncidents": [
+        {
+          "runId": 46177503762,
+          "jobId": 141079943736,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_swiss_avia_guest.py"
+      ],
+      "timeoutSeconds": 3400
+    },
+    {
+      "sourceId": "CH:easy_closeouts",
+      "module": "swiss_easy_closeouts",
+      "mode": "diagnostic_only",
+      "reason": "prior_soc_unit_http_429_no_qualified_targeted_resume",
+      "historicalIncidents": [
+        {
+          "runId": 46168460992,
+          "jobId": 141051757511,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_swiss_easy_closeouts.py"
+      ],
+      "timeoutSeconds": 2400
+    }
+  ],
+  "unassignedHistoricalIncidents": [
+    {
+      "runId": 46167408470,
+      "jobId": 141047903393,
+      "name": "preflight",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Test preserved chain contracts offline"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45900594719,
+      "jobId": 140185125183,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Verify pins, runtime tests and safety"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45897460524,
+      "jobId": 140174787001,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Compare real archive calculations and mixed exact connector lanes"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45868606202,
+      "jobId": 140077846284,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Exercise actual runtime requests and verified gate"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45691838639,
+      "jobId": 139479016144,
+      "name": "tariff-schema",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Simulate V6 identity and separate tariff decisions"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45185800834,
+      "jobId": 137731415737,
+      "name": "import / import",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Check the producer and download its immutable collection"
+      ],
+      "sourceIds": []
+    }
+  ],
+  "priorHistoricalIncidentIndex": "docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/historical-incident-index-46183000798.json",
+  "priorGlobalRun": 46183000798,
+  "qualificationReceipts": [
+    "docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/offline-qualification-46194185813.json",
+    "docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/offline-qualification-46194813121.json"
+  ],
+  "notes": [
+    "No REVE run or cadence modifications.",
+    "Do not retry provider access or rate-limit blocks without a qualified remedy.",
+    "Atlante uses only the existing named secret if present; no bootstrap or acquisition of new credentials.",
+    "Successful candidate requires independent ZIP, manifest, exact files and semantic review before registry change.",
+    "No new tariff research. Preserve last-good and immutable inputs."
+  ]
+}

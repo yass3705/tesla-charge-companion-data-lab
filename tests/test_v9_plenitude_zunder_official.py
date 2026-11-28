@@ -46,6 +46,21 @@ def runner(source):
 
 
 class PlenitudeZunderOfficialMigrationTests(unittest.TestCase):
+    def test_plenitude_marketing_volume_is_not_a_gate(self):
+        for text, expected in (
+            (PLENITUDE["network"], 600000),
+            ("Plenitude charging points and other operators via interoperability, 800.000 points.", None),
+            ("Plenitude charging points and other operators via interoperability.", None),
+        ):
+            with self.subTest(network=text), tempfile.TemporaryDirectory() as temp:
+                with patch.dict(PLENITUDE, {"network": text}):
+                    run(Path(temp), "plenitude", runner=runner("plenitude"))
+                self.assertEqual(validate_output(Path(temp), "plenitude")["network"]["appAccessiblePointsClaimedApprox"], expected)
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(PLENITUDE, {"network": "Plenitude charging points, 600.000 points."}):
+                with self.assertRaises(RuntimeError):
+                    run(Path(temp), "plenitude", runner=runner("plenitude"))
+
     def test_historical_methods_and_orchestrator(self):
         for source in ("plenitude", "zunder"):
             with self.subTest(source=source), tempfile.TemporaryDirectory() as temp:

@@ -96,7 +96,9 @@ def main() -> None:
     require_tokens(pricing, ("other operators", "may be different", "app"), "Plenitude third-party pricing separation")
 
     network = pages["network"]
-    require_tokens(network, ("plenitude charging points", "other operators", "interoperability", "600.000"), "Plenitude network separation")
+    require_tokens(network, ("plenitude charging points", "other operators", "interoperability"), "Plenitude network separation")
+    # Marketing reach is optional evidence, not a tariff/identity gate.
+    claimed_points = 600000 if "600.000" in network else None
 
     promo = pages["travelPromo"]
     august26_present = all(norm(x) in promo for x in ("august26", "40%", "3 charging sessions", "france", "31st august 2026"))
@@ -174,7 +176,7 @@ def main() -> None:
         },
         "network": {
             "ownedAndManagedPointsSeparateFromOtherOperators": True,
-            "appAccessiblePointsClaimedApprox": 600000,
+            "appAccessiblePointsClaimedApprox": claimed_points,
             "nationalStationDatabaseBuiltByThisValidator": False,
         },
     }

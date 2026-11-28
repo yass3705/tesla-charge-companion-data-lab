@@ -1,0 +1,168 @@
+name: V9 G2 residual consolidated collection
+run-name: V9 G2 consolidated residual transfer - 21 dossiers
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-residual-collection-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      matrix: ${{ steps.review.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify unchanged main and source qualification ancestry
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
+          git merge-base --is-ancestor "8250ac1f332a86969b0649270dd370340ccd4246" HEAD
+          git cat-file -t 15657f4a89c98e5e7c1d119c91c6cb55a891a913 >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none --depth=1 origin 15657f4a89c98e5e7c1d119c91c6cb55a891a913
+          mkdir -p "$RUNNER_TEMP/residual-preflight"
+          python scripts/check_v9_neutralized_main.py > "$RUNNER_TEMP/residual-preflight/g0.json"
+          python scripts/public_safety_check.py .
+      - name: Qualify final Plenitude volume correction and shared diagnostics without network
+        run: |
+          set -euo pipefail
+          host_ns="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python)"
+          sudo -n unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            test "$(readlink /proc/self/ns/net)" != "$8"
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" -m unittest discover -s tests -p test_v9_plenitude_zunder_official.py -v
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$python_bin" "$host_ns"
+      - name: Verify both exact qualification ZIPs and all dependency receipts
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python scripts/v9_residual_collection.py preflight --out "$RUNNER_TEMP/residual-preflight/qualification.json"
+      - name: Retain structured preflight evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-residual-preflight
+          path: ${{ runner.temp }}/residual-preflight
+          if-no-files-found: warn
+          retention-days: 30
+  collect:
+    needs: preflight
+    if: needs.preflight.result == 'success' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install preserved Shell renderer dependency
+        if: matrix.source == 'FR:shell_recharge_official'
+        run: python -m pip install --disable-pip-version-check -q selenium
+      - name: Install preserved WAAT public renderer dependency
+        if: matrix.source == 'FR:waat_monta_public'
+        run: npm install --no-save playwright-core@1.55.0
+      - name: Restore exact verified input and execute once if eligible
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+          SOURCE_ID: ${{ matrix.source }}
+          AVIA_APIM_SUBSCRIPTION_KEY: ${{ matrix.source == 'CH:avia_guest' && secrets.AVIA_APIM_SUBSCRIPTION_KEY || '' }}
+          ATLANTE_API_SUBSCRIPTION_KEY: ${{ matrix.source == 'FR:atlante_direct' && secrets.ATLANTE_API_SUBSCRIPTION_KEY || '' }}
+          UBITRICITY_PCPR_TOKEN: ${{ matrix.source == 'GB:ubitricity_pcpr' && (secrets.UBITRICITY_UK_TOKEN || secrets.UBITRICITY_PCPR_TOKEN || secrets.UBITRICITY_UK_PCPR_API_KEY || secrets.UBITRICITY_API_KEY) || '' }}
+        run: python scripts/v9_residual_collection.py collect --source "$SOURCE_ID" --out "$RUNNER_TEMP/g2/collection" --results "$RUNNER_TEMP/g2/result"
+      - name: Verify structured diagnostic safety
+        id: result_safety
+        if: always()
+        run: |
+          test -f "$RUNNER_TEMP/g2/result/result.json"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/g2/result"
+          echo "safe=true" >> "$GITHUB_OUTPUT"
+      - name: Preserve individual outcome and all typed diagnostics
+        if: always() && steps.result_safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-residual-result-${{ matrix.slug }}
+          path: ${{ runner.temp }}/g2/result
+          if-no-files-found: error
+          retention-days: 30
+      - name: Scan immutable candidate only
+        id: candidate_safety
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          root=Path(os.environ['RUNNER_TEMP'])/'g2'/'collection'
+          m=root/'manifest.json'
+          if m.is_file() and json.loads(m.read_bytes()).get('status')=='complete':
+              subprocess.run(['python','scripts/public_safety_check.py',str(root/'objects')],check=True)
+              with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('safe=true\n')
+          PY
+      - name: Preserve immutable collection candidate separately
+        if: always() && steps.candidate_safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-residual-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/g2/collection/manifest.json
+            ${{ runner.temp }}/g2/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+  summarize:
+    needs: [preflight, collect]
+    if: always() && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: tcc-v9-g2-residual-result-*
+          path: ${{ runner.temp }}/g2-residual-results
+          merge-multiple: false
+      - name: Account for all 21 including absent outcomes and blocks
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/g2-residual-results" "$RUNNER_TEMP/g2-residual-summary"
+          python scripts/v9_residual_collection.py summary --results "$RUNNER_TEMP/g2-residual-results" --out "$RUNNER_TEMP/g2-residual-summary/summary.json"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/g2-residual-summary"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-g2-residual-summary
+          path: ${{ runner.temp }}/g2-residual-summary
+          if-no-files-found: error
+          retention-days: 30
