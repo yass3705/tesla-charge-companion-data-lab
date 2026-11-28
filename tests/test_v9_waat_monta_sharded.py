@@ -78,6 +78,30 @@ class WaatMontaMigrationTests(unittest.TestCase):
             self.assertEqual(resumed.executed, [1, 2, 3])
             self.assertEqual(validate_output(root / "monta")["counts"]["mapErrors"], 0)
 
+    def test_invalid_second_shard_keeps_verified_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            inventory, fixture = self.setup_source(root)
+            def invalid_second(command, **kwargs):
+                result = subprocess.run(command, **kwargs)
+                if int(kwargs["env"]["WAAT_SHARD_INDEX"]) == 1 and not result.returncode:
+                    path = Path(kwargs["cwd"]) / "data/shards/waat_monta_shard_1.json.gz"
+                    with gzip.open(path, "rt", encoding="utf-8") as stream:
+                        value = json.load(stream)
+                    value["sourceInventoryStations"] += 1
+                    with gzip.open(path, "wt", encoding="utf-8") as stream:
+                        json.dump(value, stream)
+                return result
+            with self.assertRaisesRegex(ValueError, "shard 1 partial state invalid"):
+                run(root / "bad", inventory, fixture_map=fixture, runner=invalid_second)
+            self.assertTrue((root / "bad/data/shards/waat_monta_shard_0.json.gz").is_file())
+            self.assertFalse((root / "bad/data/shards/waat_monta_shard_1.json.gz").exists())
+            self.assertFalse((root / "bad" / OUTPUT).exists())
+            resumed = FailingShardRunner(-1)
+            run(root / "bad", inventory, fixture_map=fixture, runner=resumed)
+            self.assertEqual(resumed.executed, [1, 2, 3])
+            validate_output(root / "bad")
+
     def test_wrong_sha_or_failed_map_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

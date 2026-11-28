@@ -170,7 +170,23 @@ def run(out: Path, inventory_state: Path, *, fixture_map: Path | None = None, ru
                         capture_output=True, text=True, timeout=1800, check=False)
         if result.returncode:
             raise RuntimeError(f"Historical WAAT/Monta shard {index} failed")
-        validate_shards_partial(out, index)
+        try:
+            validate_shards_partial(out, index)
+        except (OSError, ValueError, KeyError, TypeError, gzip.BadGzipFile):
+            # Reject the current invalid shard, not already verified siblings.
+            # Only numeric HTTP statuses enter the public-safe process diagnostic.
+            statuses = set()
+            try:
+                raw = read_gzip(target)
+                for row in raw.get("stations") or []:
+                    code = row.get("mapHttpStatus") if isinstance(row, dict) else None
+                    if type(code) is int and 100 <= code <= 599 and code != 200:
+                        statuses.add(code)
+            except (OSError, ValueError, KeyError, TypeError, gzip.BadGzipFile):
+                pass
+            target.unlink(missing_ok=True)
+            suffix = " ".join(f"HTTP Error {code}:" for code in sorted(statuses))
+            raise ValueError(f"WAAT/Monta shard {index} partial state invalid {suffix}".rstrip()) from None
     merge(out)
     validate_output(out)
 

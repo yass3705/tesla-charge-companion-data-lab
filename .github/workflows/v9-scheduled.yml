@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 WAAT public pinned-inventory transfer - preflight path correction
+run-name: V9 WAAT sharded pinned-inventory transfer
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -31,7 +31,7 @@ jobs:
           python - <<'PY'
           import json
           from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT public exact inventory transfer and E55C seed offline restore","sourceCodeBase":"19f991c533789efee4c364b08e56bd221b35c9c4","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"e55cSeedArtifact":15273375355,"retryOf":46172960297,"reason":"Restore previously proven scripts PYTHONPATH for Electric 55 fixture tests"}
+          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT sharded exact inventory transfer with isolated validated checkpoint","sourceCodeBase":"54e72020057708d2246c55a649fe85938041cdaa","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"previousPublicRun":46173509095}
           PY
           git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
@@ -57,7 +57,7 @@ jobs:
           path: ${{ runner.temp }}/restore-proof
           if-no-files-found: warn
           retention-days: 30
-  waat-public:
+  waat-sharded:
     needs: preflight
     if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
     runs-on: ubuntu-24.04
@@ -78,12 +78,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/v9/input_dependencies/FR_waat_inventory"
-      - name: Execute the preserved public source once
-        run: python -m v9_rebuild.orchestrator --source FR:waat_monta_public --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Execute the preserved four-shard method once
+        run: python -m v9_rebuild.orchestrator --source FR:waat_monta_sharded --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
       - name: Retain validated collection
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-waat-monta-public
+          name: tcc-v9-waat-monta-sharded
           path: |
             ${{ runner.temp }}/v9/manifest.json
             ${{ runner.temp }}/v9/objects
@@ -93,9 +93,32 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-waat-monta-public-failure
+          name: tcc-v9-waat-monta-sharded-failure
           path: |
             ${{ runner.temp }}/v9/manifest.json
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
+          retention-days: 30
+      - name: Validate retained checkpoint without promoting it
+        id: checkpoint
+        if: failure()
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from v9_rebuild.waat_monta_sharded import validate_checkpoint, shard_path
+          root = Path(os.environ["RUNNER_TEMP"]) / "v9/checkpoints/FR_waat_monta_sharded"
+          present = root.is_dir() and any((root / shard_path(i)).is_file() for i in range(4))
+          if present:
+              validate_checkpoint(root)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("verified=" + str(present).lower(), file=out)
+          PY
+      - name: Retain verified partial checkpoint, not a collection
+        if: failure() && steps.checkpoint.outputs.verified == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-waat-monta-sharded-checkpoint
+          path: ${{ runner.temp }}/v9/checkpoints/FR_waat_monta_sharded
+          if-no-files-found: error
           retention-days: 30
