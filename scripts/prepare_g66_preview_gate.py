@@ -45,9 +45,22 @@ def prepare(restored, bundle, destination):
         raise ValueError("Unexpected canonical path")
     raw = (bundle / national["path"]).read_bytes()
     lineage = json.loads(member(15156287580, "g66b6c-bump-report.json"))["lineage"]
-    if sha(raw) != national["sha256"] or national["sha256"] != lineage["nationalCanonicalSha256"]:
-        raise ValueError("Candidate and audited national generation differ")
+    if sha(raw) != national["sha256"]:
+        raise ValueError("Candidate national SHA differs")
+    served = json.loads(raw)
+    raw = gzip.decompress(member(15137656729, "g66b2-national-active-canonical.json.gz")) + b"\n"
+    if sha(raw) != lineage["nationalCanonicalSha256"]:
+        raise ValueError("Gate national SHA differs")
     canonical = json.loads(raw)
+    if served["source"]["artifactSha256"] != canonical["source"]["artifactSha256"]:
+        raise ValueError("Different national source generations")
+    for name, keys in (("stations", ("sourceStationId","cpoId","publicAccessDecision")),
+                       ("evses", ("stationId","sourceEvseId","officialEvseId")),
+                       ("connectors", ("evseId","plugType","powerKw","kind","officialConnectorId"))):
+        index = {r["id"]:r for r in served[name]}
+        if any(r["id"] not in index or any(r.get(k)!=index[r["id"]].get(k) for k in keys) for r in canonical[name]):
+            raise ValueError("Audited scope missing in complete national catalogue: "+name)
+    del served, index
     del raw
     crosswalk = json.loads(gzip.decompress(member(15137656729, "g66b2-november-crosswalk.json.gz")))
     offers = member(lineage["rawArtifact"], "g6-refined-offers.csv.gz")
@@ -75,7 +88,8 @@ def prepare(restored, bundle, destination):
             raise ValueError("Ledger identities differ from the candidate projection")
         rows = [{k:r[k] for k in (*SCOPE,"national_id","evse_id","national_mode","national_kw")}
                 for r in legacy.bound.values()]
-        descriptor = dict(bundleId=bundle.name, nationalCanonicalSha256=national["sha256"],
+        descriptor = dict(bundleId=bundle.name, nationalCanonicalSha256=lineage["nationalCanonicalSha256"],
+                          catalogueSha256=national["sha256"],
                           gateCodeSha=lineage["codeSha"], recoverySha256=RECOVERY_SHA,
                           ledgerArtifact=15059529583, matched=len(approved), bound=len(rows),
                           unbound=len(approved)-len(rows), signatures=len(legacy.registry))
