@@ -21,7 +21,32 @@ SCHEDULE_PATH = ".github/workflows/v9-scheduled.yml"
 BACKUP = "migration/v9/main-workflow-backup-20261026/"
 
 
+WAVE_DIR = ROOT / "docs/v9-rebuild/evidence/renewal-20261128"
+WAVE_YAML = WAVE_DIR / "v9-scheduled-wave.yml.reviewed"
+
+
+def reviewed_wave(head):
+    if len(head) != 40 or not all(char in "0123456789abcdef" for char in head):
+        return False
+    if not WAVE_YAML.is_file():
+        return False
+    try:
+        return (git("merge-base", DRIVECO_INSTALLED, head) == DRIVECO_INSTALLED
+                and git("diff", "--name-only", DRIVECO_INSTALLED, head) == SCHEDULE_PATH
+                and git("rev-parse", head + ":" + SCHEDULE_PATH) == git("hash-object", str(WAVE_YAML)))
+    except subprocess.CalledProcessError:
+        return False
+
+
+def wave_sources():
+    return {row["source"] for row in json.loads((WAVE_DIR / "proposed-cadences.json").read_bytes())["sources"]}
+
+
 def reviewed_scheduled_source(source, head, workflow_id, event):
+    if workflow_id == 425938005 and reviewed_wave(head):
+        if source in wave_sources():
+            return event == "schedule"
+        head = DRIVECO_INSTALLED
     if workflow_id != 425938005 or head not in {
         SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED
     }:
@@ -46,7 +71,8 @@ def git(*args: str) -> str:
 
 def check() -> dict:
     current = git("rev-parse", "origin/main")
-    if current not in (PILOT_REMOVED, SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED):
+    wave = reviewed_wave(current)
+    if not wave and current not in (PILOT_REMOVED, SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED):
         raise ValueError("Data Lab origin/main changed since the reviewed pilot teardown")
     if git("rev-list", "--parents", "-n", "1", NEUTRALIZED).split() != [NEUTRALIZED, BASE]:
         raise ValueError("Neutralization is not based on the reviewed main SHA")
@@ -56,11 +82,13 @@ def check() -> dict:
            if path.endswith((".yml", ".yaml"))]
     active = [path for path in git("ls-tree", "-r", "--name-only", current, ".github/workflows").splitlines()
               if path.endswith((".yml", ".yaml"))]
-    allowed = [SCHEDULE_PATH] if current in (SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED) else []
+    allowed = [SCHEDULE_PATH] if wave or current in (SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED) else []
     if active != allowed or len(old) != 1207:
         raise ValueError("Unexpected active or archived workflow set")
     if allowed:
         approved = ROOT / "docs/v9-rebuild/evidence/restoration-20261121/v9-scheduled.yml.reviewed"
+        if wave:
+            approved = WAVE_YAML
         if current == DRIVECO_INSTALLED:
             approved = ROOT / "docs/v9-rebuild/evidence/renewal-20261128/v9-scheduled-driveco.yml.reviewed"
         if current == IMPORT_INSTALLED:
