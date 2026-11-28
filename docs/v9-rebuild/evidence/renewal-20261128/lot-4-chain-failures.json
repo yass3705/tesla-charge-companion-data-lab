@@ -1,0 +1,103 @@
+{
+  "runId": 46168460992,
+  "runHeadSha": "1169dcc86a8b4c819cf3a08273a6e9a62b2c8970",
+  "runConclusion": "failure",
+  "preflight": {
+    "jobId": 141051218419,
+    "artifactId": 15271779962,
+    "jobConclusion": "success",
+    "g0": "PASS",
+    "g2": "EXPECTED_PARTIAL_29_OPEN",
+    "offlineTests": {
+      "electric55": 4,
+      "ukOpenFeeds": 3,
+      "swissEasyCloseouts": 4,
+      "conclusion": "PASS"
+    },
+    "publicSafety": "PASS"
+  },
+  "failed": [
+    {
+      "source": "UK:validated_open_feeds",
+      "jobId": 141051757505,
+      "artifactId": 15273201367,
+      "artifactZipSha256": "6abf06189c4cc0eece979b1a5009e21019f4f995ab4c5289468d177848fc33c1",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "sourceId": "UK:validated_open_feeds",
+        "attempt": 1,
+        "schemaVersion": 1,
+        "processExitCode": 1,
+        "exceptionType": "RuntimeError",
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "uk_open_feeds.py",
+            "line": 85,
+            "function": "<module>"
+          },
+          {
+            "file": "uk_open_feeds.py",
+            "line": 81,
+            "function": "main"
+          },
+          {
+            "file": "uk_open_feeds.py",
+            "line": 61,
+            "function": "run"
+          }
+        ],
+        "progress": [],
+        "rawLogsStored": false
+      },
+      "diagnosis": "Historical UK open feeds subprocess exited nonzero; failing feed or underlying reason unavailable in sanitized diagnostic.",
+      "promoted": false
+    },
+    {
+      "source": "CH:easy_closeouts",
+      "jobId": 141051757511,
+      "artifactId": 15272716805,
+      "artifactZipSha256": "044e115529cbcb67dd89bbaf39b370d4ab472590fda1a6352afe5f2df5d8cf7b",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "sourceId": "CH:easy_closeouts",
+        "attempt": 1,
+        "schemaVersion": 1,
+        "processExitCode": 1,
+        "exceptionType": "ValueError",
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "swiss_easy_closeouts.py",
+            "line": 146,
+            "function": "<module>"
+          },
+          {
+            "file": "swiss_easy_closeouts.py",
+            "line": 142,
+            "function": "main"
+          },
+          {
+            "file": "swiss_easy_closeouts.py",
+            "line": 135,
+            "function": "run"
+          },
+          {
+            "file": "swiss_easy_closeouts.py",
+            "line": 67,
+            "function": "validate_output"
+          }
+        ],
+        "progress": [],
+        "rawLogsStored": false
+      },
+      "diagnosis": "SOCAR station tariff detail point status not HTTP 200; specific point/status not preserved. No partial promotion.",
+      "promoted": false
+    }
+  ],
+  "decision": "Last-good preserved. No new tariff investigation, no relaxed completeness/price contracts. Diagnose missing historical input or retain explicit exception before retry."
+}
