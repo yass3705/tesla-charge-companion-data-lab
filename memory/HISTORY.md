@@ -2691,3 +2691,5 @@ Parent 46fa9d442b61d78b70e7cd2f875cf782ecec7ad3, main 8fa39e56048fe6131e99b53155
 
 Préflight : G0, tests E55C + latest (15 nouveaux/anciens tests sélection dont 5 sur pagination et rétention), comparaison structure exacte du YAML, archive et pin, restauration de seed réel et simulation de paquet schedule, vérification de la vraie API GH historique par dates sur ancre 46169278087, audit G2 partiel (27 handoffs ouverts attendus), scan public. Zéro requête fournisseur. Ne pas installer sur main avant vérification du run et du ZIP. Registre 108/135, 27 ouverts, 46 cadences. Aucun changement de main/Production/Netlify. Rollback : conserver main antérieur et réverter le seul YAML de cadence si installation échoue.
 
+
+28 novembre — CLI Mac. Qualification des seize dossiers, 26 nouvelles offres exactes, recherche des entrées de la cohorte 721 et recette du brouillon à 41 sources. Les deux références Netlify précédentes et le site public sont conservés. [Détail et filiation](MAC_PREVIEW_PROGRESS_20261128.md#28-novembre--qualification-des-seize-dossiers-et-recette-à-41-sources).
