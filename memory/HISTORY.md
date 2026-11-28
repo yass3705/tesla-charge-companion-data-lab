@@ -2468,3 +2468,9 @@ Prochaine famille utile : deux collecteurs PCPR historiques Allego UK / Source E
 
 Registre Atlante précisé pour les deux modules : le nom ATLANTE_API_SUBSCRIPTION_KEY est un environnement technique alimenté par le bootstrap APK historique ; aucun secret utilisateur à créer. Ubitricity UK reste attente fournisseur, REVE utiliseMAPA_REVE_API_KEY, Bump est limité par le fournisseur et last-good intact. G2–G8 FAIL global,16handoffs prouvés/119ouverts.
 
+
+## 28 novembre 2026 — Intégration locale de la génération Electroverse au candidat complet
+
+Le bundle `d791233d815fbee6e5f1b7bed3ff95028d79d7d0fef621102dce27330cba0987` reprend 32 sources inchangées et le canonique IRVE utilisé pour G6.6b-6e. La projection a vérifié les 24 115 paires du journal SQLite G5. 24 102 disposent de la portée requise pour le calcul. Les 13 autres restent sans attribution calculable. Les entrées privées restent dans la sauvegarde hors Git. Preuve : `docs/v9-rebuild/evidence/g66-full-candidate-20261128.json`.
+
+Prochaine vérification : tester le moteur dynamique dans la carte complète, puis contrôler les octets et les parcours sur le nouveau brouillon isolé. Les portes globales et la recette utilisateur restent ouvertes.

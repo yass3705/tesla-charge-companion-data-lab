@@ -1,5 +1,12 @@
 ## 2026-11-28 — G6.6b-6e PASS sur Mac
 
+## 28 novembre 2026 — Intégration locale de la génération Electroverse au candidat complet
+
+Le bundle `d791233d815fbee6e5f1b7bed3ff95028d79d7d0fef621102dce27330cba0987` reprend 32 sources inchangées et le canonique IRVE utilisé pour G6.6b-6e. La projection a vérifié les 24 115 paires du journal SQLite G5. 24 102 disposent de la portée requise pour le calcul. Les 13 autres restent sans attribution calculable. Les entrées privées restent dans la sauvegarde hors Git. Preuve : `docs/v9-rebuild/evidence/g66-full-candidate-20261128.json`.
+
+Prochaine vérification : tester le moteur dynamique dans la carte complète, puis contrôler les octets et les parcours sur le nouveau brouillon isolé. Les portes globales et la recette utilisateur restent ouvertes.
+
+
 L’artefact 15158415035 est conservé sur stockage privé hors Git. Le ZIP GitHub et l’archive de récupération correspondent à leurs empreintes attendues. La restauration hors ligne a vérifié les 43 ZIP originaux et le manifeste. [Preuve de restauration Mac](../docs/v9-rebuild/evidence/g66b6e-private-retention-20261128.json). G5/G6 global restent partiels et G8/G9 ouverts. Prochaine opération du projet : rattacher la génération archivée au candidat V9 et tester la génération effectivement servie.
 
 ## 2026-11-26 — G6.6b-6e : restauration CI PASS, conservation privée Mac à finaliser
