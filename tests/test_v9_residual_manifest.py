@@ -32,6 +32,34 @@ class ResidualManifestTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             manifest.validate_source(spec["sources"][0],page.replace("0,35€/kWh 0,40€/kWh","0,40€/kWh 0,35€/kWh",1))
 
+    def test_actual_pdf_dependency_and_page_selection(self):
+        # Minimal two-page synthetic PDF with an explicit cross-reference table.
+        # No provider document or network is required for the smoke test.
+        def stream(text):
+            body = ("BT /F1 14 Tf 50 700 Td (" + text + ") Tj ET").encode("ascii")
+            return b"<< /Length " + str(len(body)).encode() + b" >>\nstream\n" + body + b"\nendstream"
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            stream("PAGE ONE NOT TARIFF"),
+            stream("PAGE TWO TARIFF 0.39 EUR/kWh"),
+        ]
+        pdf = b"%PDF-1.4\n"
+        offsets = [0]
+        for i, body in enumerate(objects, 1):
+            offsets.append(len(pdf))
+            pdf += str(i).encode() + b" 0 obj\n" + body + b"\nendobj\n"
+        xref = len(pdf)
+        pdf += ("xref\n0 " + str(len(offsets)) + "\n0000000000 65535 f \n").encode()
+        pdf += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets[1:])
+        pdf += f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+        text = manifest.reviewed_pdf_text(pdf)
+        self.assertIn("PAGE TWO TARIFF 0.39 EUR/kWh", text)
+        self.assertNotIn("PAGE ONE NOT TARIFF", text)
+
     def test_sigeif_reviewed_pdf_only_and_missing_price_rejected(self):
         import subprocess
         root=Path(__file__).resolve().parents[1]

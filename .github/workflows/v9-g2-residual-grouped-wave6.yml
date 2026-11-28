@@ -21,12 +21,24 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
-      - name: Public safety and registry preflight
+      - name: Install reviewed PDF extraction dependency
+        id: pdf_dependency
         run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null 2>&1; then
+            sudo -n apt-get -o Acquire::Retries=2 update
+            sudo -n apt-get -o Acquire::Retries=2 install -y --no-install-recommends poppler-utils
+          fi
           command -v pdftotext
+          pdftotext -v
+      - name: Public safety and registry preflight
+        id: preflight
+        run: |
+          set -euo pipefail
           python scripts/public_safety_check.py .
           python -m py_compile scripts/operator_manifest_runner.py scripts/uk_ubitricity_pcpr_validate.py v9_rebuild/uk_ubitricity.py scripts/v9_g2_residual_grouped_wave6.py
       - name: Qualify targeted fixtures without external network
+        id: tests
         run: |
           set -euo pipefail
           host_ns="$(readlink /proc/self/ns/net)"
@@ -36,11 +48,29 @@ jobs:
             ip link set lo up
             exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" scripts/v9_g2_residual_grouped_wave6.py --out "$5/g2-grouped-wave6" --host-netns "$8"
           ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$python_bin" "$host_ns"
+      - name: Record structured prerequisite outcome
+        if: always()
+        env:
+          PDF_OUTCOME: ${{ steps.pdf_dependency.outcome }}
+          PREFLIGHT_OUTCOME: ${{ steps.preflight.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/g2-grouped-wave6"
+          python - <<'PY'
+          import json, os, pathlib, shutil
+          allowed = {"success", "failure", "cancelled", "skipped"}
+          keys = {"pdfDependency": "PDF_OUTCOME", "preflight": "PREFLIGHT_OUTCOME", "tests": "TEST_OUTCOME"}
+          outcomes = {k: os.environ.get(v) if os.environ.get(v) in allowed else "unknown" for k,v in keys.items()}
+          result = {"schemaVersion": 1, "headSha": os.environ["GITHUB_SHA"], "runId": os.environ["GITHUB_RUN_ID"],
+                    "outcomes": outcomes, "pdftotextAvailable": bool(shutil.which("pdftotext")),
+                    "supplierCalls": 0, "publication": False}
+          pathlib.Path(os.environ["RUNNER_TEMP"], "g2-grouped-wave6", "preflight.json").write_text(json.dumps(result, indent=2)+"\n")
+          PY
       - name: Preserve structured test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tcc-v9-g2-grouped-wave6
-          path: ${{ runner.temp }}/g2-grouped-wave6/qualification.json
+          path: ${{ runner.temp }}/g2-grouped-wave6/*.json
           if-no-files-found: warn
           retention-days: 30

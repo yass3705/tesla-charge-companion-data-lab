@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "runId": 46201383974,
+  "jobId": 141154126054,
+  "headSha": "fb31f534ad1b4f64fbbd8918286988691bb20f7b",
+  "status": "completed",
+  "conclusion": "failure",
+  "failureStage": "Public safety and registry preflight",
+  "failedCommand": "command -v pdftotext",
+  "exitCode": 1,
+  "observed": "no executable path printed; shell stopped before public safety and py_compile",
+  "testsExecuted": false,
+  "qualificationArtifact": null,
+  "supplierCalls": 0,
+  "publication": false,
+  "registered": 135,
+  "technicalVerified": 114,
+  "blocking": 19,
+  "sourceResults": [
+    {
+      "sourceId": "FR:alize_toulouse",
+      "status": "not_tested_missing_runner_dependency"
+    },
+    {
+      "sourceId": "FR:sigeif",
+      "status": "not_tested_missing_runner_dependency"
+    },
+    {
+      "sourceId": "GB:ubitricity_pcpr",
+      "status": "not_tested_missing_runner_dependency"
+    }
+  ],
+  "correction": "Install poppler-utils explicitly in branch-only workflow, execute real synthetic PDF page selection smoke test under network isolation, preserve preflight status artifact even on failure. Future live SIGEIF workflow must install same dependency before collector; no legacy workflow reactivation."
+}
