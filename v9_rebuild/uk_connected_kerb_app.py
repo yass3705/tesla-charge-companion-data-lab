@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract
 from v9_rebuild.uk_connected_kerb_operator import LOCATIONS, OUTPUTS, PROGRESS, TARIFFS, validate_output as validate_operator
 
 DETAILS = Path("data/national/uk_connected_kerb_app_details.json.gz")
@@ -46,11 +48,30 @@ def validate_app_output(out: Path) -> dict:
     if not all(isinstance(rows, list) for rows in (source_offers, unresolved, records)):
         raise ValueError("Connected Kerb guest detail lists missing")
     scope_exclusions = {"no_unique_exact_qr_and_geo_match", "detail_location_mismatch", "no_physical_reference"}
+    station_indexes = {key: index for index, key in enumerate(public)}
+    incomplete = False
+    missing_scope = False
     for record in records:
-        if record.get("error") and record["error"] not in scope_exclusions:
-            raise ValueError("Connected Kerb guest lookup incomplete; preserve last-good")
-        if not record.get("error") and not isinstance(record.get("location"), dict):
-            raise ValueError("Connected Kerb guest record has no scope decision")
+        error = record.get("error")
+        index = station_indexes.get(record.get("operatorLocationId"))
+        if error and error not in scope_exclusions:
+            incomplete = True
+            match = re.fullmatch(r"app HTTP ([1-5][0-9]{2})", error) if isinstance(error, str) else None
+            reason = ("app_http_error" if match else
+                      {"collection_budget_reached": "collection_budget_reached",
+                       "app response interrupted or invalid": "app_response_invalid",
+                       "app retry limit": "app_retry_limit",
+                       "invalid location search response": "invalid_location_search_response"}.get(error, "unknown")
+                      if isinstance(error, str) else "unknown")
+            emit_contract("connected_kerb_guest_failure", stationIndex=index, reasonKind=reason,
+                          httpStatus=int(match.group(1)) if match else None)
+        if not error and not isinstance(record.get("location"), dict):
+            missing_scope = True
+            emit_contract("connected_kerb_guest_failure", stationIndex=index, reasonKind="guest_record_no_scope")
+    if incomplete:
+        raise ValueError("Connected Kerb guest lookup incomplete; preserve last-good")
+    if missing_scope:
+        raise ValueError("Connected Kerb guest record has no scope decision")
     exact = {(item.get("locationId"), item.get("evseUid"), item.get("connectorId")) for item in source_offers}
     if (not stamp or operator.get("collectedAt") != stamp
             or details.get("operatorBaselineCollectedAt") != stamp

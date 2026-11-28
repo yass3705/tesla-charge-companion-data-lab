@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
-from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure, record_fixed_core_report, record_failed_fixed_core_report
 
 SCRIPT = Path("scripts/refresh_fixed_tariffs_spain_core.py")
 DATA = tuple(Path("data/operator_direct") / f"{name}_official_spain.json" for name in
@@ -22,12 +22,7 @@ REPORT = Path("reports/fixed-tariff-refresh-spain-latest.json")
 def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
     seeds = seeds or {path: ROOT / path for path in DATA}
     report = json.loads((out / REPORT).read_text(encoding="utf-8"))
-    rows = report.get("results")
-    if isinstance(rows, list):
-        for index, row in enumerate(rows):
-            if isinstance(row, dict):
-                emit_contract("fixed_core_status", sourceIndex=index, status=row.get("status"))
-    emit_contract("fixed_core_schema", expected=len(DATA), observed=len(rows) if isinstance(rows, list) else None)
+    rows = record_fixed_core_report(report, len(DATA))
     if (not isinstance(rows, list) or len(rows) != len(DATA)
             or {row.get("operator"): row.get("status") for row in rows}
             != {"Repsol": "unchanged", "Eranovum": "unchanged", "Wenea": "unchanged",
@@ -58,6 +53,7 @@ def run(out: Path, *, seeds: dict[Path, Path] | None = None, runner=subprocess.r
     result = runner([sys.executable, str(out / SCRIPT)], cwd=out, capture_output=True,
                     text=True, timeout=300, check=False)
     if result.returncode:
+        record_failed_fixed_core_report(out / REPORT, len(DATA))
         raise historical_failure("Historical Spain core refresh failed", result, source_file=SCRIPT.name)
     validate_output(out, seeds)
 

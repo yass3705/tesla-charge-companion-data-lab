@@ -14,7 +14,11 @@ CONTRACT_FIELDS = {
     "manifest_rule": ("sourceIndex", "ruleIndex", "ruleKind", "matched"),
     "manifest_http": ("sourceIndex", "httpStatus", "retryPass", "phase", "delaySeconds"),
     "loadmotion_phase": ("tenant", "phase", "elapsedSeconds", "exitCode"),
-    "fixed_core_status": ("sourceIndex", "status"),
+    "fixed_core_status": ("sourceIndex", "operator", "status"),
+    "fixed_core_failure": ("sourceIndex", "operator", "reasonKind", "httpStatus"),
+    "fixed_core_report_unavailable": (),
+    "connected_kerb_guest_failure": ("stationIndex", "reasonKind", "httpStatus"),
+    "ubitricity_identity_failure": ("stationIndex", "evseIndex", "connectorIndex", "previousStationIndex", "previousEvseIndex", "previousConnectorIndex", "reasonKind", "publicEvseId"),
     "fixed_core_schema": ("expected", "observed"),
     "fixed_core_seed_changed": ("sourceIndex",),
     "fixed_core_history_created": (),
@@ -35,8 +39,8 @@ CONTRACT_FIELDS = {
     "avia_recovery": ("retryPass", "previousFailures", "remainingFailures", "stationUuid"),
     "avia_summary": ("mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"),
 }
-STATUS_VALUES = {"unchanged", "baseline_established", "source_context_changed_review_required", "fetch_failed_keep_last_valid", "validated", "unknown"}
-NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors", "ruleIndex", "elapsedSeconds", "exitCode", "delaySeconds"}
+STATUS_VALUES = {"unchanged", "baseline_established", "source_context_changed_review_required", "fetch_failed_keep_last_valid", "validated", "unknown", "changed", "failed_keep_last_valid"}
+NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors", "ruleIndex", "elapsedSeconds", "exitCode", "delaySeconds", "evseIndex", "connectorIndex", "previousStationIndex", "previousEvseIndex", "previousConnectorIndex"}
 DIAG_PREFIX = "TCC_CONTRACT_DIAGNOSTIC "
 
 def safe_contract_row(row):
@@ -61,6 +65,17 @@ def safe_contract_row(row):
         elif key == "ruleKind" and value in ("phrase", "any", "number", "regex"):
             out[key] = value
         elif key == "status" and isinstance(value, str) and value in STATUS_VALUES:
+            out[key] = value
+        elif key == "operator" and isinstance(value, str) and value in {"Lidl France", "STATIONS-E", "eborn", "Repsol", "Eranovum", "Wenea", "Zunder", "ACCIONA"}:
+            out[key] = value
+        elif key == "reasonKind" and isinstance(value, str) and value in {
+            "http_error", "missing_or_ambiguous_value", "value_out_of_range", "section_missing", "unknown",
+            "collection_budget_reached", "app_http_error", "app_response_invalid", "app_retry_limit",
+            "invalid_location_search_response", "guest_record_no_scope",
+            "non_public_location", "unknown_timezone", "missing_evse_id", "missing_connector_id",
+            "duplicate_within_location", "duplicate_across_locations"}:
+            out[key] = value
+        elif key == "publicEvseId" and isinstance(value, str) and re.fullmatch(r"GB\*UBI\*[A-Za-z0-9*_-]{1,60}", value):
             out[key] = value
         elif key == "stage" and isinstance(value, str) and value in {"map", "detail", "simulate", "price"}:
             out[key] = value
@@ -111,6 +126,41 @@ def contract_rows(stderr):
 def observed_http_statuses(text):
     # Numeric statuses only, from known urllib/curl diagnostic patterns.
     return [int(x) for x in re.findall(r"HTTP Error ([1-5][0-9]{2})(?=[:\s]|$)|curl: \(22\) The requested URL returned error: ([1-5][0-9]{2})(?=[:\s]|$)", str(text)) for x in x if x]
+
+def record_fixed_core_report(report, expected):
+    """Emit only reviewed fields; never export the raw provider error."""
+    rows = report.get("results") if isinstance(report, dict) else None
+    if isinstance(rows, list):
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            status = row.get("status")
+            fields = {"sourceIndex": index, "operator": row.get("operator")}
+            emit_contract("fixed_core_status", **fields,
+                          status=status if isinstance(status, str) and status in STATUS_VALUES else "unknown")
+            if status == "failed_keep_last_valid":
+                error = row.get("error")
+                error = error if isinstance(error, str) else ""
+                statuses = observed_http_statuses(error)
+                reason = ("http_error" if statuses else
+                          "missing_or_ambiguous_value" if ": expected one value, got " in error else
+                          "value_out_of_range" if error.startswith("value out of range:") else
+                          "section_missing" if error.startswith("section not found:") else "unknown")
+                emit_contract("fixed_core_failure", **fields, reasonKind=reason,
+                              httpStatus=statuses[0] if statuses else None)
+    emit_contract("fixed_core_schema", expected=expected, observed=len(rows) if isinstance(rows, list) else None)
+    return rows
+
+
+def record_failed_fixed_core_report(path, expected):
+    """The historical script can exit 2 after writing its report."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        emit_contract("fixed_core_report_unavailable")
+        return
+    record_fixed_core_report(report, expected)
+
 
 def process_failure(completed) -> dict:
     stderr = str(getattr(completed, 'stderr', None) or '')

@@ -9,7 +9,10 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
+import sys
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from v9_rebuild.failure_diagnostics import emit_contract
 DAYS = ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY']
 PORTAL = 'https://api.shell.com/ubitricity/direct-access/api/direct-access/locations/'
 NEW_PARKING_TARIFF_ID = 'b02a22fd3c6e28033c6a0151705c4a2e'
@@ -111,8 +114,48 @@ def rules_for(week):
              'days':None if len(days)==7 else days,'ocpiDurationBands':[]}
             for (a,b,v),days in groups.items()]
 
+def validate_connector_identities(locations):
+    """Detect every invalid identity before expensive public price lookups.
+
+    Coordinates refer to the unchanged raw provider order; no arbitrary IDs
+    or messages are emitted. Never repair, deduplicate or promote an ambiguous
+    physical connector without evidence.
+    """
+    identities = {}
+    invalid = False
+    for li, location in enumerate(locations):
+        for reason, bad in (("non_public_location", location.get("publish") is not True),
+                            ("unknown_timezone", location.get("time_zone") != "Europe/London")):
+            if bad:
+                invalid = True
+                emit_contract("ubitricity_identity_failure", stationIndex=li, reasonKind=reason)
+        for ei, evse in enumerate(location.get("evses", [])):
+            eid = evse.get("evse_id")
+            for ci, connector in enumerate(evse.get("connectors", [])):
+                cid = connector.get("id")
+                fields = dict(stationIndex=li, evseIndex=ei, connectorIndex=ci, publicEvseId=eid)
+                if not eid or cid is None or str(cid).strip() == "":
+                    invalid = True
+                    emit_contract("ubitricity_identity_failure", **fields,
+                                  reasonKind="missing_evse_id" if not eid else "missing_connector_id")
+                    continue
+                key = (eid, str(cid))
+                previous = identities.get(key)
+                if previous is not None:
+                    invalid = True
+                    emit_contract("ubitricity_identity_failure", **fields,
+                                  previousStationIndex=previous[0], previousEvseIndex=previous[1],
+                                  previousConnectorIndex=previous[2],
+                                  reasonKind="duplicate_within_location" if previous[0] == li else "duplicate_across_locations")
+                else:
+                    identities[key] = (li, ei, ci)
+    if invalid:
+        raise ValueError("duplicate or missing connector identity, non-public or unknown timezone")
+
+
 def main():
     raw=json.load(gzip.open(ROOT/'data/national/uk_ubitricity_pcpr.json.gz','rt'))
+    validate_connector_identities(raw['locations'])
     by_key={}; refs=defaultdict(list); seen=set()
     for t in raw['tariffs']:
         k=(t.get('country_code'),t.get('party_id'),str(t['id']))

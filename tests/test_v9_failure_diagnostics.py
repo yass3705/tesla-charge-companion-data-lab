@@ -59,3 +59,34 @@ class FailureDiagnostics(unittest.TestCase):
         self.assertEqual(observed_http_statuses("curl: (22) The requested URL returned error: 503"), [503])
         self.assertEqual(observed_http_statuses("HTTP Error 429: arbitrary secret"), [429])
         self.assertEqual(observed_http_statuses("unknown"), [])
+
+    def test_fixed_core_report_keeps_changed_failed_and_safe_reason(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        from v9_rebuild.failure_diagnostics import record_fixed_core_report, record_failed_fixed_core_report, contract_rows
+        marker = "private-marker-never-export"
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            report = {"results": [{"operator": "STATIONS-E", "status": "changed"},
+                       {"operator": "Repsol", "status": "failed_keep_last_valid", "error": "HTTP Error 403: " + marker},
+                       {"operator": marker, "status": marker, "error": marker}]}
+            with patch.dict("os.environ", {"TCC_G2_DIAGNOSTIC_PATH": str(path)}):
+                record_fixed_core_report(report, 3)
+                record_failed_fixed_core_report(Path(tmp) / "absent.json", 3)
+            result = contract_rows(path.read_text())
+            self.assertIn({"code": "fixed_core_status", "sourceIndex": 0, "operator": "STATIONS-E", "status": "changed"}, result)
+            self.assertIn({"code": "fixed_core_failure", "sourceIndex": 1, "operator": "Repsol", "reasonKind": "http_error", "httpStatus": 403}, result)
+            self.assertIn({"code": "fixed_core_report_unavailable"}, result)
+            self.assertNotIn(marker, path.read_text())
+
+    def test_uk_guard_events_reject_unreviewed_fields(self):
+        from v9_rebuild.failure_diagnostics import contract_line, contract_rows
+        marker = "private-marker-never-export"
+        line = contract_line("ubitricity_identity_failure", stationIndex=3, evseIndex=0, connectorIndex=1,
+                             previousStationIndex=2, reasonKind="duplicate_across_locations", publicEvseId=marker)
+        self.assertEqual(contract_rows(line), [{"code": "ubitricity_identity_failure", "stationIndex": 3, "evseIndex": 0,
+                         "connectorIndex": 1, "previousStationIndex": 2, "reasonKind": "duplicate_across_locations"}])
+        line = contract_line("connected_kerb_guest_failure", stationIndex=2, reasonKind="app_http_error", httpStatus=429, raw=marker)
+        self.assertEqual(contract_rows(line), [{"code": "connected_kerb_guest_failure", "stationIndex": 2, "reasonKind": "app_http_error", "httpStatus": 429}])
+        self.assertNotIn(marker, line)

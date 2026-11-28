@@ -57,6 +57,26 @@ class UbitricityMigrationTests(unittest.TestCase):
             audit = json.loads((out / "reports/uk/ubitricity-pcpr-validation-latest.json").read_text())
             self.assertEqual(audit["status"], "no_exact_tariff_available")
 
+    def test_identity_failures_are_reported_before_public_lookup(self):
+        import copy
+        from scripts.uk_ubitricity_pcpr_validate import validate_connector_identities
+        from v9_rebuild.failure_diagnostics import contract_rows
+        location = fixture_payload()["locations"][0]
+        duplicate = copy.deepcopy(location)
+        duplicate["id"] = "fixture-other-location"
+        missing = copy.deepcopy(location)
+        missing["id"] = "fixture-missing-identity"
+        missing["evses"][0]["evse_id"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            events = Path(tmp) / "events.jsonl"
+            with mock.patch.dict(os.environ, {"TCC_G2_DIAGNOSTIC_PATH": str(events)}):
+                with self.assertRaisesRegex(ValueError, "duplicate or missing connector identity"):
+                    validate_connector_identities([location, duplicate, missing])
+            rows = contract_rows(events.read_text())
+            self.assertTrue(any(r.get("reasonKind") == "duplicate_across_locations" and r.get("previousStationIndex") == 0 and r.get("stationIndex") == 1 for r in rows))
+            self.assertTrue(any(r.get("reasonKind") == "missing_evse_id" and r.get("stationIndex") == 2 for r in rows))
+            validate_connector_identities([location])
+
     def test_corrupt_output_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"
