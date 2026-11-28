@@ -87,6 +87,23 @@ class OfficialRulesMigrationTests(unittest.TestCase):
                 self.assertEqual(artifact["status"], "ok")
                 self.assertEqual(len(artifact["files"]), 2)
 
+    def test_etotem_marketing_volume_is_not_a_gate(self):
+        for users, expected in (
+            (ETOTEM_PAGES["users"], (900, 250000)),
+            ("plus de 1200 points de charge 0% de commission pas de frais d\'abonnement mensuel 300 000 points de charge", (None, None)),
+            ("0% de commission pas de frais d\'abonnement mensuel", (None, None)),
+        ):
+            with self.subTest(users=users), tempfile.TemporaryDirectory() as temp:
+                with patch.dict(ETOTEM_PAGES, {"users": users}):
+                    run(Path(temp), "etotem", runner=OfflineRunner("etotem"))
+                payload = validate_output(Path(temp), "etotem")
+                self.assertEqual(payload["operatorDirect"]["directlyOperatedNetworks"]["publicPointsClaimed"], expected[0])
+                self.assertEqual(payload["mobilityProviderLayer"]["badgeCompatiblePointsClaimed"], expected[1])
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(ETOTEM_PAGES, {"users": "0% de commission"}):
+                with self.assertRaises(RuntimeError):
+                    run(Path(temp), "etotem", runner=OfflineRunner("etotem"))
+
     def test_missing_source_fails_without_publishing(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaisesRegex(RuntimeError, "Historical fastned official method failed"):

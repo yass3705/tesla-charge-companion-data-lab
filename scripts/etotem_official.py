@@ -118,10 +118,11 @@ def main() -> None:
             errors[key] = f"{type(exc).__name__}: {exc}"
 
     users = pages["users"]
-    require(users, "plus de 900 points de charge", "e-Totem users")
+    # Marketing reach is optional evidence, never a collection gate.
+    direct_points = 900 if norm("plus de 900 points de charge") in users else None
+    compatible_points = 250000 if norm("250 000 points de charge") in users else None
     require(users, "0% de commission", "e-Totem users")
     require(users, "pas de frais d'abonnement mensuel", "e-Totem users")
-    require(users, "250 000 points de charge", "e-Totem users")
 
     mobility = pages["mobility"]
     require(mobility, "formule liberte", "e-Totem mobility")
@@ -134,8 +135,7 @@ def main() -> None:
     home = pages["home"]
     # The 2026 homepage was redesigned for B2B infrastructure and no longer
     # carries the consumer roaming-network list. Current consumer evidence is
-    # now on the users page, which still states 250,000 compatible points.
-    require(users, "250 000 points de charge", "e-Totem users roaming reach")
+    # now on the users page. Historical reach figures are not required.
     partner_markers = ["ionity", "total energies", "freshmile", "shell recharge", "metropolis", "eborn"]
     current_partner_examples = [x for x in partner_markers if x in users or x in mobility]
 
@@ -163,8 +163,8 @@ def main() -> None:
         },
         "operatorDirect": {
             "directlyOperatedNetworks": {
-                "publicPointsClaimed": 900,
-                "publicPointsClaimedQualifier": "more_than",
+                "publicPointsClaimed": direct_points,
+                "publicPointsClaimedQualifier": "more_than" if direct_points is not None else None,
                 "badgeCommissionPercent": 0.0,
                 "badgeMonthlyFeeEur": 0.0,
                 "exactPriceModel": "network_or_site_specific",
@@ -179,7 +179,7 @@ def main() -> None:
             },
         },
         "mobilityProviderLayer": {
-            "badgeCompatiblePointsClaimed": 250000,
+            "badgeCompatiblePointsClaimed": compatible_points,
             "classification": "eTotem_eMSP_and_partner_network_access",
             "partnerExamples": current_partner_examples,
             "partnerExampleStatus": "only_currently_exposed_examples_retained",
