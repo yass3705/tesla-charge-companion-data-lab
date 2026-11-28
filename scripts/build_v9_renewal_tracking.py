@@ -62,8 +62,8 @@ def render():
     known_auto = EVIDENCE / "scheduled-confirmation-20261128.json"
     proof = str(known_auto.relative_to(ROOT))
     scheduled = {
-        "FR:ionity_direct_family": ("Succès prouvé", "Validé", proof),
-        "GL:fx": ("Succès prouvé", "Import dans le candidat, automatisation distincte non vérifiée", proof),
+        "FR:ionity_direct_family": ("Succès observé, premier à confirmer", "Validé", proof),
+        "GL:fx": ("Succès observé, premier à confirmer", "Import dans le candidat, automatisation distincte non vérifiée", proof),
         "ES:reve_stream": ("Checkpoint partiel", "Non validé", proof),
     }
     output = io.StringIO()
