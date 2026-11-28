@@ -19,23 +19,34 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        source: ['FR:waat_inventory', 'FR:etotem_inventory', 'FR:bump_inventory_family', 'CH:powerup_monta', 'GL:suc_tracker']
+        source: ['CH:powerup_closeout', 'FR:etotem_inventory', 'FR:chargezy_te63', 'FR:avia_picoty_inventory', 'FR:freshmile_inventory']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
       - name: Verify bounded replay request
-        run: echo "cb8975f955cae4abbeb5205a43bffe16373e0ebe0bc0b3323ac8dcc632fd4e6f  migration/v9/tariff-restoration-request.json" | sha256sum -c -
+        run: echo "ae6e9ed72354b0797d67f8aab38f73ab9127c065c8f646d18de0a5a61de1fad2  migration/v9/tariff-restoration-request.json" | sha256sum -c -
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Recover verified PowerUp input
+        if: matrix.source == 'CH:powerup_closeout'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/restore_v9_reviewed_dependency.py --source CH:powerup_monta --out "$RUNNER_TEMP/tcc-v9-tariff-renewal/input_dependencies/CH_powerup_monta"
       - name: Renew and validate the preserved official method
         env:
           SOURCE_ID: ${{ matrix.source }}
-        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/tcc-v9-tariff-renewal" --workers 1 --attempts 1
+        run: |
+          python_bin=python
+          if [ "$SOURCE_ID" = FR:chargezy_te63 ]; then
+            python_bin=/usr/bin/python3
+            "$python_bin" -c 'import requests'
+          fi
+          "$python_bin" -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/tcc-v9-tariff-renewal" --workers 1 --attempts 1
       - name: Preserve validated immutable output
         if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

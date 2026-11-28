@@ -8,7 +8,6 @@ ARCHIVED_REPLAYS = frozenset({
     "CH:ebs_ecarup",
     "CH:iwb_basel",
     "CH:plenitude_closeout",
-    "CH:powerup_closeout",
     "FR:canonical",
     "FR:electra_residual_audit",
     "FR:treated_reliability",
