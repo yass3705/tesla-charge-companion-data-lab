@@ -18,6 +18,9 @@ DATA = tuple(Path("data/operator_direct") / f"{name}.json" for name in (
     "lidl_tariff_rules_france", "lidl_official_france", "stations_e_tariff_rules_france",
     "eborn_easycharge_official_france"))
 REPORT = Path("reports/fixed-tariff-refresh-france-core-latest.json")
+REVIEW = Path("docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/stations-e-reviewed-delta-20261129.json")
+STATIONS = DATA[2]
+PRICE_KEYS = ("ac22OrDc24EurPerKwh", "dc50EurPerKwh")
 
 
 def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
@@ -25,20 +28,56 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
     report = json.loads((out / REPORT).read_text(encoding="utf-8"))
     rows = record_fixed_core_report(report, len(DATA))
     if (not isinstance(rows, list) or len(rows) != len(DATA)
-            or any(row.get("status") != "unchanged" for row in rows)
-            or len({row.get("path") for row in rows}) != len(DATA)):
+            or [row.get("path") for row in rows] != [str(path) for path in DATA]
+            or [row.get("operator") for row in rows] != ["Lidl France", "Lidl France", "STATIONS-E", "eborn"]
+            or any(row.get("status") not in {"unchanged", "changed"} for row in rows)):
         raise ValueError("France core parser failed or source price changed")
-    for index, path in enumerate(DATA):
+    history = out / "data/tariff_history"
+    expected_history = {}
+    for index, (path, row) in enumerate(zip(DATA, rows)):
         before = json.loads(seeds[path].read_text(encoding="utf-8"))
         after = json.loads((out / path).read_text(encoding="utf-8"))
         for key in ("refresh", "generatedAt", "retrievedAt"):
             before.pop(key, None)
             after.pop(key, None)
-        if before != after:
+        if before == after and row.get("status") == "unchanged":
+            continue
+        if path != STATIONS or row.get("status") != "changed":
             raise ValueError("France core archived tariff changed\n" + emit_contract("fixed_core_seed_changed", sourceIndex=index))
-    history = out / "data/tariff_history"
-    if history.exists() and list(history.glob("*.jsonl")):
-        raise ValueError("France core created price-change history")
+        # One reviewed change only; neither all future changes nor other
+        # fields, operators, channels, subscriptions or price classes allowed.
+        review = json.loads((ROOT / REVIEW).read_text(encoding="utf-8"))
+        old = review["previousDirect"]
+        new = review["reviewedDirect"]
+        if (review.get("source") != "https://stations-e.com/fr"
+                or review.get("scope") != "STATIONS-E own-network card/QR 22AC/24DC and 50DC"
+                or review.get("reviewStatus") != "candidate_collection_only"
+                or set(old) != set(PRICE_KEYS) or set(new) != set(PRICE_KEYS)
+                or old != dict.fromkeys(PRICE_KEYS, 0.54)
+                or new != dict.fromkeys(PRICE_KEYS, 0.59)
+                or any(before["directPayment"].get(k) != old[k] for k in PRICE_KEYS)
+                or row.get("values") != {"22AC_or_24DC": new[PRICE_KEYS[0]], "50DC": new[PRICE_KEYS[1]]}):
+            raise ValueError("France core source price changed outside reviewed evidence")
+        expected = json.loads(json.dumps(before))
+        expected["directPayment"].update(new)
+        if after != expected:
+            raise ValueError("France core archived tariff changed outside reviewed evidence")
+        history_name = path.stem + ".jsonl"
+        expected_history[history_name] = (
+            {"directPayment." + k: old[k] for k in PRICE_KEYS},
+            {"directPayment." + k: new[k] for k in PRICE_KEYS})
+    actual_history = {p.name: p for p in history.iterdir()} if history.exists() else {}
+    if set(actual_history) != set(expected_history):
+        raise ValueError("France core unexpected price-change history")
+    for name, (old, new) in expected_history.items():
+        lines = actual_history[name].read_text(encoding="utf-8").splitlines()
+        if len(lines) != 1:
+            raise ValueError("France core price-change history invalid")
+        entry = json.loads(lines[0])
+        if (set(entry) != {"archivedAt", "previousTariffState", "newTariffState"}
+                or entry["previousTariffState"] != old or entry["newTariffState"] != new
+                or entry["archivedAt"] != report.get("generatedAt")):
+            raise ValueError("France core price-change history invalid")
     return report
 
 

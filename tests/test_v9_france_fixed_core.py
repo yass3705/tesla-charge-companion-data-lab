@@ -86,6 +86,39 @@ class FranceFixedCoreTests(unittest.TestCase):
 
             self.assertEqual(run_source(source, base / "artifacts", attempts=1, runner=process)["status"], "ok")
 
+    def test_reviewed_stations_e_delta_only_with_exact_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            seeds, pages = seeds_and_pages(base)
+            pages["stations-e.com"] = pages["stations-e.com"].replace("0,54", "0,59")
+            out = base / "reviewed"
+            france_fixed_core.run(out, seeds=seeds, runner=runner_for(pages))
+            report = france_fixed_core.validate_output(out, seeds)
+            self.assertEqual([row["status"] for row in report["results"]], ["unchanged", "unchanged", "changed", "unchanged"])
+            candidate = out / france_fixed_core.STATIONS
+            payload = json.loads(candidate.read_text())
+            self.assertEqual(payload["directPayment"]["ac22OrDc24EurPerKwh"], .59)
+            self.assertEqual(payload["directPayment"]["dc50EurPerKwh"], .59)
+            self.assertEqual(payload["offers"], json.loads(seeds[france_fixed_core.STATIONS].read_text())["offers"])
+            history = out / "data/tariff_history/stations_e_tariff_rules_france.jsonl"
+            original = history.read_text()
+            history.write_text(original + original)
+            with self.assertRaisesRegex(ValueError, "history invalid"):
+                france_fixed_core.validate_output(out, seeds)
+            history.write_text(original)
+            payload["offers"]["badgeUniversal"]["monthlyFeeEur"] = 1
+            candidate.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "outside reviewed evidence"):
+                france_fixed_core.validate_output(out, seeds)
+
+    def test_partial_reviewed_delta_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            seeds, pages = seeds_and_pages(base)
+            pages["stations-e.com"] = pages["stations-e.com"].replace("0,54", "0,59", 1)
+            with self.assertRaisesRegex(ValueError, "outside reviewed evidence"):
+                france_fixed_core.run(base / "price", seeds=seeds, runner=runner_for(pages))
+
     def test_new_price_is_not_accepted(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
