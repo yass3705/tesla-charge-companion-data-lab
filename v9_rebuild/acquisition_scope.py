@@ -34,4 +34,6 @@ SWISS_REPLAY_SOURCES = frozenset({
 def pinned_parent(source, head):
     if head == SWISS_REPLAY_HEAD and source in SWISS_REPLAY_SOURCES:
         return SWISS_NATIONAL_PARENT
+    if head == "c38e32c6ede4816e2a2d8166b1d0e94ef4cb774e" and source == "CH:ecarup_owner":
+        return SWISS_NATIONAL_PARENT
     return None
