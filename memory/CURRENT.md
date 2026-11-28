@@ -2793,3 +2793,7 @@ The reviewed main neutralization archived 1,207 legacy workflows byte for byte. 
 # 28 October 2026 — Netlify access pending
 
 The 31-source autonomous package passes local SHA/hosting and public safety scans. Netlify Free has a hard credit cap, but its documented >10 MB file warning applies to one 11.7 MB package asset. No Netlify authentication is configured; a dedicated Free account/space is needed for the user's project-only access condition. No project, upload or URL exists. Production `30b72da` records the preflight.
+
+### 28 novembre — Cadences observées et archivage des audits France
+
+Sur la branche de reconstruction, 55 workflows ponctuels des audits G5/G6 sont archivés à octets identiques dans `migration/v9/completed-fr-audits-20261128`. L’index épingle le commit de restauration et le SHA de chaque YAML. Le workflow installé sur main est conforme à la version revue. Le run planifié 46143979010 a renouvelé IONITY et FX. Les quatre sorties IONITY de l’import Production correspondent au bundle téléchargé. Le checkpoint REVE du run 46142450876 est partiel. Les nouveaux artefacts de cadence ne sont pas encore les entrées servies de la carte. Preuve : `docs/v9-rebuild/evidence/scheduled-confirmation-20261128.json`. G2 reste FAIL, 58 transmissions non prouvées.

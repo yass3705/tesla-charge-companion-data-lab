@@ -2063,3 +2063,7 @@ L’aperçu local `http://127.0.0.1:8769/` sert maintenant `.tcc-v9-cache/reprod
 Le bundle `d791233d815fbee6e5f1b7bed3ff95028d79d7d0fef621102dce27330cba0987` reprend 32 sources inchangées et le canonique IRVE utilisé pour G6.6b-6e. La projection a vérifié les 24 115 paires du journal SQLite G5. 24 102 disposent de la portée requise pour le calcul. Les 13 autres restent sans attribution calculable. Les entrées privées restent dans la sauvegarde hors Git. Preuve : `docs/v9-rebuild/evidence/g66-full-candidate-20261128.json`.
 
 Prochaine vérification : tester le moteur dynamique dans la carte complète, puis contrôler les octets et les parcours sur le nouveau brouillon isolé. Les portes globales et la recette utilisateur restent ouvertes.
+
+### 28 novembre — Cadences observées et archivage des audits France
+
+Sur la branche de reconstruction, 55 workflows ponctuels des audits G5/G6 sont archivés à octets identiques dans `migration/v9/completed-fr-audits-20261128`. L’index épingle le commit de restauration et le SHA de chaque YAML. Le workflow installé sur main est conforme à la version revue. Le run planifié 46143979010 a renouvelé IONITY et FX. Les quatre sorties IONITY de l’import Production correspondent au bundle téléchargé. Le checkpoint REVE du run 46142450876 est partiel. Les nouveaux artefacts de cadence ne sont pas encore les entrées servies de la carte. Preuve : `docs/v9-rebuild/evidence/scheduled-confirmation-20261128.json`. G2 reste FAIL, 58 transmissions non prouvées.
