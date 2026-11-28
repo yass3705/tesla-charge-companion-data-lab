@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.orchestrator import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
 
 NATIONAL = Path("data/national/switzerland_oicp_source.json.gz")
 AGR = Path("data/switzerland/agr-monta-direct-tariffs.json")
@@ -59,12 +60,12 @@ def validate_output(out: Path) -> dict:
             or report.get("stationsWithDirectTariff") != summary.get("stationsWithDirectTariff")
             or report.get("stationsWithoutDirectTariff") != summary.get("stationsWithoutDirectTariff")):
         raise ValueError("Swiss SOC second-pass scope invalid")
-    for station in stations:
+    for station_index, station in enumerate(stations):
         if not station.get("stationId") or station.get("evseOperator") != "CH*SOC":
             raise ValueError("Swiss SOC station identity invalid")
-        for point in station.get("chargePoints") or []:
+        for point_index, point in enumerate(station.get("chargePoints") or []):
             if point.get("status") != 200:
-                raise ValueError("Swiss SOC tariff detail request incomplete")
+                raise ValueError("Swiss SOC tariff detail request incomplete\n" + emit_contract("soc_detail_failure", stationIndex=station_index, unitIndex=point_index, httpStatus=point.get("status")))
             for tariff in point.get("directTariffs") or []:
                 attrs = tariff.get("attributes") or {}
                 emp = ((tariff.get("emp") or {}).get("id")
@@ -116,11 +117,11 @@ runpy.run_path(script, run_name='__main__')
     for script, args in [(SCRIPTS[0], [])] + [(SCRIPTS[1], ["--operator", operator, "--slug", slug, "--name", name]) for operator, slug, name in ATLAS]:
         completed = subprocess.run([sys.executable, "-c", bootstrap, str(script), *args], cwd=out, capture_output=True, text=True, timeout=300)
         if completed.returncode:
-            raise RuntimeError(f"Historical Swiss closeout failed: {script}")
+            raise historical_failure("Historical Swiss closeout failed", completed, source_file=script.name)
     command = [sys.executable, str(out / SCRIPTS[2]), "--operator", "CH*SOC", "--name", "SOCAR / CH*SOC", "--output", str(SOC), "--delay", "0.12", "--provider-customer-tariffs"]
     completed = runner(command, cwd=out, capture_output=True, text=True, timeout=1800)
     if completed.returncode:
-        raise RuntimeError("Historical Swiss SOC second pass failed")
+        raise historical_failure("Historical Swiss SOC second pass failed", completed, source_file=SCRIPTS[2].name)
     soc = json.loads((out / SOC).read_text(encoding="utf-8"))
     summary = soc["summary"]
     doc = {"schemaVersion": 1, "country": "CH", "cpo": "SOCAR / CH*SOC", "operatorId": "CH*SOC",

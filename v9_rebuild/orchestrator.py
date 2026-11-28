@@ -1920,8 +1920,17 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                 "artifact_set_sha256": digest,
                 "files": files,
             }
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             reason = "collector_timeout"
+            from v9_rebuild.failure_diagnostics import process_failure
+            failure_dir = out_root / "failures" / source_id.replace(":", "_") / f"attempt-{attempt}"
+            failure_dir.mkdir(parents=True, exist_ok=True)
+            def as_text(value):
+                return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else (value or "")
+            diagnostic = {"sourceId": source_id, "attempt": attempt, "timeoutSeconds": timeout_s,
+                          **process_failure(subprocess.CompletedProcess([], -1, as_text(exc.output), as_text(exc.stderr)))}
+            diagnostic["processExitCode"] = None
+            (failure_dir / "process.json").write_text(json.dumps(diagnostic, indent=2) + "\n")
             if checkpoint_module:
                 try:
                     staged = retain_checkpoint(staged, checkpoint, spec["module"])

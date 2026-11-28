@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
 
 SCRIPT = Path("scripts/refresh_fixed_tariffs_france_core.py")
 DATA = tuple(Path("data/operator_direct") / f"{name}.json" for name in (
@@ -23,18 +24,23 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
     seeds = seeds or {path: ROOT / path for path in DATA}
     report = json.loads((out / REPORT).read_text(encoding="utf-8"))
     rows = report.get("results")
+    if isinstance(rows, list):
+        for index, row in enumerate(rows):
+            if isinstance(row, dict):
+                emit_contract("fixed_core_status", sourceIndex=index, status=row.get("status"))
+    emit_contract("fixed_core_schema", expected=len(DATA), observed=len(rows) if isinstance(rows, list) else None)
     if (not isinstance(rows, list) or len(rows) != len(DATA)
             or any(row.get("status") != "unchanged" for row in rows)
             or len({row.get("path") for row in rows}) != len(DATA)):
         raise ValueError("France core parser failed or source price changed")
-    for path in DATA:
+    for index, path in enumerate(DATA):
         before = json.loads(seeds[path].read_text(encoding="utf-8"))
         after = json.loads((out / path).read_text(encoding="utf-8"))
         for key in ("refresh", "generatedAt", "retrievedAt"):
             before.pop(key, None)
             after.pop(key, None)
         if before != after:
-            raise ValueError("France core archived tariff changed")
+            raise ValueError("France core archived tariff changed\n" + emit_contract("fixed_core_seed_changed", sourceIndex=index))
     history = out / "data/tariff_history"
     if history.exists() and list(history.glob("*.jsonl")):
         raise ValueError("France core created price-change history")
@@ -52,7 +58,7 @@ def run(out: Path, *, seeds: dict[Path, Path] | None = None, runner=subprocess.r
     result = runner([sys.executable, str(out / SCRIPT)], cwd=out, capture_output=True,
                     text=True, timeout=300, check=False)
     if result.returncode:
-        raise RuntimeError("Historical France core refresh failed")
+        raise historical_failure("Historical France core refresh failed", result, source_file=SCRIPT.name)
     validate_output(out, seeds)
 
 

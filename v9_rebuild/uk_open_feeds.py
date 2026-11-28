@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure, observed_http_statuses
 
 SCRIPT = Path("scripts/collect_uk_validated_open_feeds.py")
 RAW = Path("artifacts/uk-validated-open-feeds.json")
@@ -58,7 +59,17 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script), "--output", str(raw)], cwd=out,
                        capture_output=True, text=True, timeout=3000, check=False)
     if completed.returncode:
-        raise RuntimeError("Historical UK open-feed method failed")
+        if raw.is_file():
+            try:
+                payload = json.loads(raw.read_text(encoding="utf-8"))
+                known = [row["name"] for row in json.loads((ROOT / "migration/v9/uk-open-feeds-source-names.json").read_text())]
+                for row in payload.get("failures", []):
+                    if row.get("name") in known:
+                        statuses = observed_http_statuses(row.get("error", ""))
+                        emit_contract("uk_open_feed_failure", sourceIndex=known.index(row["name"]), httpStatus=statuses[-1] if statuses else None)
+            except (OSError, ValueError, TypeError, KeyError):
+                pass
+        raise historical_failure("Historical UK open-feed method failed", completed, source_file=SCRIPT.name)
     payload = json.loads(raw.read_text(encoding="utf-8"))
     output = out / OUTPUT
     output.parent.mkdir(parents=True, exist_ok=True)

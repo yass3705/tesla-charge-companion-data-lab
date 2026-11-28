@@ -16,6 +16,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
+from v9_rebuild.failure_diagnostics import emit_contract
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,7 +42,7 @@ def html_text(raw: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(s)).strip()
 
 
-def fetch(url: str, attempts: int = 3) -> tuple[int, str, str]:
+def fetch(url: str, attempts: int = 3, source_index: int = 0) -> tuple[int, str, str]:
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
@@ -55,9 +56,12 @@ def fetch(url: str, attempts: int = 3) -> tuple[int, str, str]:
                 raw = resp.read()
                 charset = resp.headers.get_content_charset() or "utf-8"
                 decoded = raw.decode(charset, errors="replace")
-                return int(getattr(resp, "status", 200)), html_text(decoded), hashlib.sha256(raw).hexdigest()
+                status = int(getattr(resp, "status", 200))
+                emit_contract("manifest_http", sourceIndex=source_index, httpStatus=status, retryPass=attempt, phase="response")
+                return status, html_text(decoded), hashlib.sha256(raw).hexdigest()
         except Exception as exc:  # noqa: BLE001 - surfaced after bounded retries
             last = exc
+            emit_contract("manifest_http", sourceIndex=source_index, httpStatus=getattr(exc, "code", None), retryPass=attempt, phase="retry" if attempt < attempts else "failed", delaySeconds=attempt * 2 if attempt < attempts else 0)
             if attempt < attempts:
                 time.sleep(attempt * 2)
     raise RuntimeError(f"Unable to fetch {url} after {attempts} attempts: {last}")
@@ -77,20 +81,22 @@ def has_number(text: str, value: float, tol: float = 0.0005) -> bool:
     return any(abs(x - value) <= tol for x in numeric_tokens(text))
 
 
-def validate_source(source: dict, text: str) -> None:
+def validate_source(source: dict, text: str, source_index: int = 0) -> None:
     n = norm(text)
-    for phrase in source.get("requiredPhrases", []):
-        if norm(str(phrase)) not in n:
-            raise RuntimeError(f"{source['key']}: required phrase missing: {phrase}")
-    for group in source.get("requiredAny", []):
-        if not any(norm(str(x)) in n for x in group):
-            raise RuntimeError(f"{source['key']}: none of required alternatives found: {group}")
-    for value in source.get("requiredNumbers", []):
-        if not has_number(text, float(value)):
-            raise RuntimeError(f"{source['key']}: required numeric evidence missing: {value}")
-    for pattern in source.get("requiredRegex", []):
-        if not re.search(pattern, n, flags=re.I):
-            raise RuntimeError(f"{source['key']}: required regex missing: {pattern}")
+    checks = [
+        ("phrase", [norm(str(phrase)) in n for phrase in source.get("requiredPhrases", [])]),
+        ("any", [any(norm(str(x)) in n for x in group) for group in source.get("requiredAny", [])]),
+        ("number", [has_number(text, float(value)) for value in source.get("requiredNumbers", [])]),
+        ("regex", [bool(re.search(pattern, n, flags=re.I)) for pattern in source.get("requiredRegex", [])]),
+    ]
+    failed = []
+    for kind, results in checks:
+        for index, matched in enumerate(results):
+            line = emit_contract("manifest_rule", sourceIndex=source_index, ruleKind=kind, ruleIndex=index, matched=matched)
+            if not matched:
+                failed.append(line)
+    if failed:
+        raise RuntimeError("Historical manifest evidence rejected\n" + "\n".join(failed))
 
 
 def main() -> int:
@@ -107,11 +113,11 @@ def main() -> int:
         raise RuntimeError("Manifest key does not match requested operator")
 
     evidence = []
-    for source in manifest.get("sources", []):
-        status, text, sha = fetch(source["url"])
+    for source_index, source in enumerate(manifest.get("sources", [])):
+        status, text, sha = fetch(source["url"], source_index=source_index)
         if status != 200:
             raise RuntimeError(f"{source['key']}: HTTP {status}")
-        validate_source(source, text)
+        validate_source(source, text, source_index)
         evidence.append({
             "key": source["key"],
             "url": source["url"],

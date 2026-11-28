@@ -1,6 +1,8 @@
 """Public-safe process diagnostics: keep structure, never arbitrary log text."""
 from __future__ import annotations
 import json
+import os
+import time
 import re
 from pathlib import PurePath
 
@@ -9,6 +11,16 @@ PROGRESS_FIELDS = {'page', 'offset', 'locations', 'nextOffset', 'runningLocation
 # Only exact, reviewed codes and typed fields may pass through nested errors.
 # No source text, arbitrary exception message, URL, account or credential.
 CONTRACT_FIELDS = {
+    "manifest_rule": ("sourceIndex", "ruleIndex", "ruleKind", "matched"),
+    "manifest_http": ("sourceIndex", "httpStatus", "retryPass", "phase", "delaySeconds"),
+    "loadmotion_phase": ("tenant", "phase", "elapsedSeconds", "exitCode"),
+    "fixed_core_status": ("sourceIndex", "status"),
+    "fixed_core_schema": ("expected", "observed"),
+    "fixed_core_seed_changed": ("sourceIndex",),
+    "fixed_core_history_created": (),
+    "uk_open_feed_failure": ("sourceIndex", "httpStatus"),
+    "soc_detail_failure": ("stationIndex", "unitIndex", "httpStatus"),
+    "collector_timeout": ("elapsedSeconds",),
     "delmonicos_seed_changed": (),
     "delmonicos_country": (),
     "delmonicos_sources_schema": (),
@@ -24,7 +36,7 @@ CONTRACT_FIELDS = {
     "avia_summary": ("mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"),
 }
 STATUS_VALUES = {"unchanged", "baseline_established", "source_context_changed_review_required", "fetch_failed_keep_last_valid", "validated", "unknown"}
-NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"}
+NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors", "ruleIndex", "elapsedSeconds", "exitCode", "delaySeconds"}
 DIAG_PREFIX = "TCC_CONTRACT_DIAGNOSTIC "
 
 def safe_contract_row(row):
@@ -39,6 +51,14 @@ def safe_contract_row(row):
         if key in NUMERIC_FIELDS and type(value) is int and 0 <= value <= 1000000000:
             out[key] = value
         elif key == "httpStatus" and type(value) is int and 100 <= value <= 599:
+            out[key] = value
+        elif key == "matched" and type(value) is bool:
+            out[key] = value
+        elif key == "tenant" and value in ("yes55", "loadstations", "reveo", "mobisdec", "compile"):
+            out[key] = value
+        elif key == "phase" and value in ("started", "finished", "failed", "timeout", "retry", "response"):
+            out[key] = value
+        elif key == "ruleKind" and value in ("phrase", "any", "number", "regex"):
             out[key] = value
         elif key == "status" and isinstance(value, str) and value in STATUS_VALUES:
             out[key] = value
@@ -61,6 +81,17 @@ def contract_line(code, **fields):
     if row is None:
         raise ValueError("Unregistered diagnostic code")
     return DIAG_PREFIX + json.dumps(row, sort_keys=True, separators=(",", ":"))
+
+def emit_contract(code, **fields):
+    """Persist only typed progress, outside the immutable output set."""
+    line = contract_line(code, **fields)
+    destination = os.environ.get("TCC_G2_DIAGNOSTIC_PATH")
+    if destination:
+        with open(destination, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+    return line
 
 def contract_rows(stderr):
     rows = []

@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 DATA = Path("data/suc-tracker")
 OUTPUTS = ("europe.json", "tesla_stations.json", "metadata.json")
@@ -58,7 +59,7 @@ def run(out: Path, *, source: Path | None = None, fixture: Path | None = None, r
     result = runner(command, cwd=out, capture_output=True, text=True, timeout=180, check=False)
     (out / DATA / "access-seed.json").unlink()
     if result.returncode:
-        raise RuntimeError("Historical SuC Tracker method failed")
+        raise historical_failure("Historical SuC Tracker method failed", result, source_file="update.py")
     validate_output(out)
 
 

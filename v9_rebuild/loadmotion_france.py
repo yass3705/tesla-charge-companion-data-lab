@@ -8,9 +8,11 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from v9_rebuild.orchestrator import ROOT
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
 
 TENANTS = ("yes55", "loadstations", "reveo", "mobisdec")
 SECRETS = {"yes55": "YES55_PASS", "loadstations": "LOADSTATIONS_PASS", "reveo": "REVEO_PASS", "mobisdec": "MOBISDEC_PASS"}
@@ -88,12 +90,21 @@ def run(out: Path, *, runner=subprocess.run, fixture_preload: Path | None = None
         command = ["node", str(out / COLLECT), "--tenant", tenant, "--out", str(CURRENT / f"{tenant}.json.gz")]
         if tenant == "reveo":
             command += ["--concurrency", "2"]
-        completed = runner(command, cwd=out, env=env, capture_output=True, text=True, timeout=3000)
+        started = time.monotonic()
+        emit_contract("loadmotion_phase", tenant=tenant, phase="started")
+        try:
+            completed = runner(command, cwd=out, env=env, capture_output=True, text=True, timeout=3000)
+        except subprocess.TimeoutExpired:
+            emit_contract("loadmotion_phase", tenant=tenant, phase="timeout", elapsedSeconds=int(time.monotonic()-started))
+            raise
+        emit_contract("loadmotion_phase", tenant=tenant, phase="failed" if completed.returncode else "finished", elapsedSeconds=int(time.monotonic()-started), exitCode=completed.returncode)
         if completed.returncode:
-            raise RuntimeError(f"Historical Load Motion tenant failed: {tenant}")
+            raise historical_failure(f"Historical Load Motion tenant failed: {tenant}", completed)
+    emit_contract("loadmotion_phase", tenant="compile", phase="started")
     compiled = runner(["node", str(out / COMPILE), "--current", str(CURRENT), "--out", str(OUTPUT)], cwd=out, capture_output=True, text=True, timeout=300)
+    emit_contract("loadmotion_phase", tenant="compile", phase="failed" if compiled.returncode else "finished", exitCode=compiled.returncode)
     if compiled.returncode:
-        raise RuntimeError("Historical Load Motion offer compiler failed")
+        raise historical_failure("Historical Load Motion offer compiler failed", compiled)
     validate_output(out)
 
 
