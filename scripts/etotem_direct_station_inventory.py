@@ -65,10 +65,46 @@ def _get_bytes(url: str, retries: int = 4) -> bytes:
     raise RuntimeError(f"download failed after {retries} attempts: {url}: {last}")
 
 
+def collection_rows(url: str) -> list:
+    """Follow the provider's page links while preserving the collection scope."""
+    base = urllib.parse.urlsplit(url)
+    filters = urllib.parse.parse_qs(base.query)
+    filters.pop("page", None)
+    seen_pages, seen_ids, rows = set(), set(), []
+    total = None
+    while url:
+        target = urllib.parse.urlsplit(url)
+        query = urllib.parse.parse_qs(target.query)
+        page = tuple(query.pop("page", ["1"]))
+        if ((target.scheme, target.netloc, target.path) != (base.scheme, base.netloc, base.path)
+                or query != filters or len(page) != 1 or page in seen_pages):
+            raise ValueError("Invalid or repeated catalogue page")
+        seen_pages.add(page)
+        result = _get_json(url)
+        if not isinstance(result.get("data"), list) or type(result.get("total")) is not int:
+            raise ValueError("Missing catalogue page or provider total")
+        if total is None:
+            total = result["total"]
+        if result["total"] != total:
+            raise ValueError("Catalogue changed during pagination")
+        for item in result["data"]:
+            key = item.get("id")
+            if not key or key in seen_ids:
+                raise ValueError("Missing or duplicate catalogue identity")
+            seen_ids.add(key)
+            rows.append(item)
+        next_page = result.get("next_page")
+        if next_page and not result["data"]:
+            raise ValueError("Empty intermediate catalogue page")
+        url = urllib.parse.urljoin(url, next_page) if next_page else None
+    if len(rows) != total:
+        raise ValueError("Incomplete catalogue pagination")
+    return rows
+
+
 def find_etotem_organization() -> dict:
     url = f"{API_BASE}/organizations/?q={urllib.parse.quote('e-Totem')}&page_size=50"
-    payload = _get_json(url)
-    candidates = payload.get("data", [])
+    candidates = collection_rows(url)
     for org in candidates:
         if _norm(org.get("slug")) == "e-totem" or _norm(org.get("name")) == "e-totem":
             return org
@@ -80,9 +116,8 @@ def find_etotem_organization() -> dict:
 
 def list_etotem_irve_datasets(org_id: str) -> List[dict]:
     url = f"{API_BASE}/datasets/?organization={urllib.parse.quote(org_id)}&page_size=100"
-    payload = _get_json(url)
     datasets = []
-    for item in payload.get("data", []):
+    for item in collection_rows(url):
         title = _norm(item.get("title"))
         description = _norm(item.get("description"))
         if "recharge" in title and ("irve" in title or "vehicule" in title or "borne" in title):

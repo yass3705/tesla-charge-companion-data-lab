@@ -229,7 +229,7 @@ class SegmentedStatusTests(unittest.TestCase):
 
     def test_workflow_places_durable_upload_after_every_unit(self):
         workflow = (Path(__file__).resolve().parents[1] /
-                    ".github/workflows/v9-electroverse-status-rebuild.yml").read_text()
+                    "migration/v9/completed-continuations-20261128/v9-electroverse-status-rebuild.yml.archive").read_text()
         self.assertNotIn("Retain partial statuses and fingerprinted checkpoint", workflow)
         self.assertIn("timeout-minutes: 300", workflow)
         self.assertEqual(workflow.count("- name: Bounded "), 32)

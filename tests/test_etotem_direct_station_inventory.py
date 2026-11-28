@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "etotem_direct_station_inventory.py"
 spec = importlib.util.spec_from_file_location("etotem_inventory", MODULE_PATH)
@@ -9,6 +10,18 @@ spec.loader.exec_module(mod)
 
 
 class EtotemInventoryTests(unittest.TestCase):
+    def test_multi_page_collection_requires_complete_same_scope(self):
+        url = mod.API_BASE + "/datasets/?organization=abc&page_size=100"
+        first = {"total": 2, "data": [{"id": "one"}], "next_page": url + "&page=2"}
+        last = {"total": 2, "data": [{"id": "two"}], "next_page": None}
+        with patch.object(mod, "_get_json", side_effect=[first, last]):
+            self.assertEqual(mod.collection_rows(url), first["data"] + last["data"])
+        for pages in ([dict(first, next_page=None)], [dict(first, next_page=url)],
+                      [dict(first, next_page=url.replace("abc", "def"))],
+                      [first, dict(last, data=first["data"])]):
+            with patch.object(mod, "_get_json", side_effect=pages), self.assertRaises(ValueError):
+                mod.collection_rows(url)
+
     def test_operator_filter_is_strict(self):
         self.assertTrue(mod.is_etotem_operator({"nom_operateur": "E-TOTEM"}))
         self.assertTrue(mod.is_etotem_operator({"nom_operateur": "e Totem SAS"}))
