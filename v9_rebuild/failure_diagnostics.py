@@ -14,6 +14,8 @@ CONTRACT_FIELDS = {
     "manifest_rule": ("sourceIndex", "ruleIndex", "ruleKind", "matched"),
     "manifest_source_failure": ("sourceIndex", "reasonKind", "httpStatus"),
     "shell_sample_failure": ("stationIndex", "reasonKind", "httpStatus"),
+    "shell_contract_rule": ("ruleIndex", "matched"),
+    "suc_contract_rule": ("ruleIndex", "matched"),
     "bump_request_failure": ("sourceIndex", "phase", "tileKey", "httpStatus", "reasonKind"),
     "waat_request_failure": ("stationIndex", "unitIndex", "phase", "httpStatus", "reasonKind"),
     "manifest_http": ("sourceIndex", "httpStatus", "retryPass", "phase", "delaySeconds"),

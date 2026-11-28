@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from core import convert_station, fetch_source, mac_key, now, parse_date, read, validate_source, write
+from core import convert_station, fetch_source, mac_key, now, parse_date, read, validate_source, write, suc_contract_error
 
 
 def refresh(output, country_codes, source_path=None):
@@ -20,16 +20,16 @@ def refresh(output, country_codes, source_path=None):
         validate_source(source)
         observed = parse_date(source['generatedAt'])
         if observed > parse_date(now()):
-            raise ValueError('SuC generation is in the future')
+            raise suc_contract_error(6, 'SuC generation is in the future')
         old_raw = read(output / 'europe.json') if (output / 'europe.json').exists() else None
         if old_raw and observed < parse_date(old_raw['generatedAt']):
-            raise ValueError('SuC generation regressed; keep the previous snapshot')
+            raise suc_contract_error(7, 'SuC generation regressed; keep the previous snapshot')
         previous = read(output / 'tesla_stations.json') if (output / 'tesla_stations.json').exists() else []
         refs = {}
         for station in previous:
             key = mac_key(station)
             if key in refs:
-                raise ValueError('Duplicate previous station key')
+                raise suc_contract_error(8, 'Duplicate previous station key')
             refs[key] = station
         seed_path = output / 'access-seed.json'
         seed_entries = (read(seed_path).get('entries') or {}) if seed_path.exists() else {}
@@ -51,7 +51,7 @@ def refresh(output, country_codes, source_path=None):
         exported = [convert_station(s, baseline_for(s), source['generatedAt']) for s in selected]
         ids = [s['id'] for s in exported]
         if len(ids) != len(set(ids)):
-            raise ValueError('Duplicate output ID')
+            raise suc_contract_error(9, 'Duplicate output ID')
         # Avoid persisting stale access-reference dates as new tariff observations.
         digest = hashlib.sha256(json.dumps(source, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode()).hexdigest()
         metadata = {'schemaVersion': 1, 'checkedAt': now(), 'sourceGeneratedAt': source['generatedAt'],

@@ -67,6 +67,23 @@ class ShellOfficialTests(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0)
             self.assertEqual(run_source(source, base / "artifacts", attempts=1, runner=process)["status"], "ok")
 
+    def test_independent_failed_predicates_are_retained_without_raw_payload(self):
+        from v9_rebuild.failure_diagnostics import contract_rows
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "direct"
+            shell_official.run(out, runner=fixture_runner())
+            target = out / shell_official.OUTPUT
+            payload = json.loads(target.read_text())
+            payload["country"] = "private-example-marker"
+            payload["sourceEvidence"]["sources"][0]["httpStatus"] = 503
+            target.write_text(json.dumps(payload))
+            with self.assertRaises(ValueError) as caught:
+                shell_official.validate_output(out)
+            rows = contract_rows(str(caught.exception))
+            self.assertEqual({row["ruleIndex"] for row in rows}, {2, 16})
+            self.assertTrue(all(row["code"] == "shell_contract_rule" and row["matched"] is False for row in rows))
+            self.assertNotIn("private-example-marker", str(caught.exception))
+
     def test_partial_render_http_failure_and_price_mutation_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

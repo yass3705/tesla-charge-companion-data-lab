@@ -49,25 +49,38 @@ def fetch_source(path):
     with urlopen(req, timeout=60) as response:
         data = response.read(20_000_001)
     if len(data) > 20_000_000:
-        raise ValueError('SuC payload exceeds 20 MB')
-    payload = json.loads(data)
+        raise suc_contract_error(5, 'SuC payload exceeds 20 MB')
+    try:
+        payload = json.loads(data)
+    except (ValueError, UnicodeError):
+        raise suc_contract_error(10, 'Invalid SuC JSON response') from None
     validate_source(payload)
     write(path, payload)
     return payload
 
 
+def suc_contract_error(index, message):
+    # Stable numeric predicate only. No station IDs, source body or exception text.
+    marker = json.dumps({"code": "suc_contract_rule", "ruleIndex": index, "matched": False},
+                        sort_keys=True, separators=(",", ":"))
+    return ValueError(message + "\nTCC_CONTRACT_DIAGNOSTIC " + marker)
+
+
 def validate_source(data):
     if not isinstance(data, dict) or data.get('schemaVersion') != 2:
-        raise ValueError('Unsupported SuC schema; expected schemaVersion=2')
+        raise suc_contract_error(0, 'Unsupported SuC schema; expected schemaVersion=2')
     rows = data.get('stations')
     if not isinstance(rows, list):
-        raise ValueError('Missing/invalid SuC stations')
+        raise suc_contract_error(1, 'Missing/invalid SuC stations')
     ids = [str(s.get('id', '')).casefold() for s in rows]
     if any(not x for x in ids) or len(ids) != len(set(ids)):
-        raise ValueError('Missing/duplicate SuC station IDs')
+        raise suc_contract_error(2, 'Missing/duplicate SuC station IDs')
     if data.get('stats', {}).get('stations') != len(rows):
-        raise ValueError('SuC count does not match stats.stations')
-    parse_date(data.get('generatedAt'))
+        raise suc_contract_error(3, 'SuC count does not match stats.stations')
+    try:
+        parse_date(data.get('generatedAt'))
+    except (ValueError, TypeError):
+        raise suc_contract_error(4, 'Invalid SuC source generation date') from None
 
 
 def validate_mac(data):

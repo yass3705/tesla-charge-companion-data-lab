@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
-from v9_rebuild.failure_diagnostics import historical_failure
+from v9_rebuild.failure_diagnostics import historical_failure, emit_contract
 
 SCRIPT = Path("scripts/shell_recharge_official.py")
 TEMP = Path("out/shell_recharge/shell_recharge_official_france.json")
@@ -29,22 +29,38 @@ def validate_output(out: Path) -> dict:
     checks = payload.get("representativeStationChecks") or []
     source_rows = evidence.get("sources") or []
     expected_keys = {"sommesous", "roussillon", "cestas", "lesSalles", "criquetot"}
-    if (payload.get("schemaVersion") != "1.3.0" or payload.get("dataset") != "shell-recharge-official-france"
-            or payload.get("country") != "FR" or payload.get("operator") != "Shell Recharge"
-            or payload.get("publicationStatus") != "candidate_validated_source"
-            or direct.get("uniformAcrossFastShellRechargeStations") is not None
-            or direct.get("exactStationLookupRecommended") is not True
-            or direct.get("representativeCurrentEurPerKwh") != archived["operatorDirect"]["fastShellRechargeWithShellApp"]["representativeCurrentEurPerKwh"]
-            or payload.get("fees", {}).get("representativeShellAppSessionFeeEur") != archived["fees"]["representativeShellAppSessionFeeEur"]
-            or payload.get("roaming", {}).get("operatorDirect") is not False
-            or payload.get("technical", {}).get("stationRenderErrors")
-            or samples.get("count") != len(expected_keys)
-            or len(checks) != len(expected_keys) or {row.get("key") for row in checks} != expected_keys
-            or any(row.get("eurPerKwh") != direct.get("representativeCurrentEurPerKwh") for row in checks)
-            or len(source_rows) != 10 or any(row.get("httpStatus") != 200 for row in source_rows)
-            or evidence.get("officialOnly") is not True
-            or not (out / REPORT).read_text(encoding="utf-8").strip()):
-        raise ValueError("Shell official sample completeness, price or channel contract invalid")
+    # Each predicate keeps the historical strict gate and has a stable index.
+    rules = (
+        lambda: payload.get("schemaVersion") == "1.3.0",  # 0
+        lambda: payload.get("dataset") == "shell-recharge-official-france",
+        lambda: payload.get("country") == "FR",
+        lambda: payload.get("operator") == "Shell Recharge",
+        lambda: payload.get("publicationStatus") == "candidate_validated_source",
+        lambda: direct.get("uniformAcrossFastShellRechargeStations") is None,  # 5
+        lambda: direct.get("exactStationLookupRecommended") is True,
+        lambda: direct.get("representativeCurrentEurPerKwh") == archived["operatorDirect"]["fastShellRechargeWithShellApp"]["representativeCurrentEurPerKwh"],
+        lambda: payload.get("fees", {}).get("representativeShellAppSessionFeeEur") == archived["fees"]["representativeShellAppSessionFeeEur"],
+        lambda: payload.get("roaming", {}).get("operatorDirect") is False,
+        lambda: not payload.get("technical", {}).get("stationRenderErrors"),  # 10
+        lambda: samples.get("count") == len(expected_keys),
+        lambda: len(checks) == len(expected_keys),
+        lambda: {row.get("key") for row in checks} == expected_keys,
+        lambda: all(row.get("eurPerKwh") == direct.get("representativeCurrentEurPerKwh") for row in checks),
+        lambda: len(source_rows) == 10,  # 15
+        lambda: all(row.get("httpStatus") == 200 for row in source_rows),
+        lambda: evidence.get("officialOnly") is True,
+        lambda: bool((out / REPORT).read_text(encoding="utf-8").strip()),
+    )
+    failed = []
+    for index, predicate in enumerate(rules):
+        try:
+            matched = bool(predicate())
+        except (KeyError, TypeError, AttributeError, OSError, UnicodeError):
+            matched = False
+        if not matched:
+            failed.append(emit_contract("shell_contract_rule", ruleIndex=index, matched=False))
+    if failed:
+        raise ValueError("Shell official sample completeness, price or channel contract invalid\n" + "\n".join(failed))
     return payload
 
 

@@ -42,6 +42,25 @@ class SuCTrackerMigrationTests(unittest.TestCase):
             self.assertEqual(artifact["status"], "ok")
             self.assertEqual(len(artifact["files"]), 3)
 
+    def test_source_count_and_generation_regression_are_distinct(self):
+        from v9_rebuild.failure_diagnostics import contract_rows
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fixture = self.fixture(root / "fixture.json")
+            run(root / "last_good", fixture=fixture)
+            payload = json.loads(fixture.read_text())
+            payload["stats"]["stations"] += 1
+            fixture.write_text(json.dumps(payload))
+            with self.assertRaises(RuntimeError) as count_error:
+                run(root / "bad_count", source=root / "last_good", fixture=fixture)
+            self.assertIn({"code": "suc_contract_rule", "ruleIndex": 3, "matched": False}, contract_rows(str(count_error.exception)))
+            payload["stats"]["stations"] = len(payload["stations"])
+            payload["generatedAt"] = "2026-10-09T00:00:00Z"
+            fixture.write_text(json.dumps(payload))
+            with self.assertRaises(RuntimeError) as date_error:
+                run(root / "bad_date", source=root / "last_good", fixture=fixture)
+            self.assertIn({"code": "suc_contract_rule", "ruleIndex": 7, "matched": False}, contract_rows(str(date_error.exception)))
+
     def test_corrupt_fixture_and_resume(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -49,8 +68,10 @@ class SuCTrackerMigrationTests(unittest.TestCase):
             run(root / "last_good", fixture=fixture)
             prior = (root / "last_good" / DATA / "metadata.json").read_bytes()
             fixture.write_text("{}")
-            with self.assertRaisesRegex(RuntimeError, "Historical SuC Tracker method failed"):
+            with self.assertRaisesRegex(RuntimeError, "Historical SuC Tracker method failed") as caught:
                 run(root / "failure", source=root / "last_good", fixture=fixture)
+            from v9_rebuild.failure_diagnostics import contract_rows
+            self.assertIn({"code": "suc_contract_rule", "ruleIndex": 0, "matched": False}, contract_rows(str(caught.exception)))
             self.assertEqual((root / "last_good" / DATA / "metadata.json").read_bytes(), prior)
 
 
