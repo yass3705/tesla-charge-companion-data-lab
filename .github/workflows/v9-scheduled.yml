@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 WAAT public pinned-inventory transfer
+run-name: V9 WAAT public pinned-inventory transfer - preflight path correction
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -31,12 +31,14 @@ jobs:
           python - <<'PY'
           import json
           from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT public exact inventory transfer and E55C seed offline restore","sourceCodeBase":"694c86c9c2faf750b66ae4d7433a51fba5a3e720","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"e55cSeedArtifact":15273375355}
+          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT public exact inventory transfer and E55C seed offline restore","sourceCodeBase":"19f991c533789efee4c364b08e56bd221b35c9c4","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"e55cSeedArtifact":15273375355,"retryOf":46172960297,"reason":"Restore previously proven scripts PYTHONPATH for Electric 55 fixture tests"}
           PY
           git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
           python scripts/check_v9_neutralized_main.py
       - name: Test existing source contracts
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
         run: python -m unittest discover -s tests -p 'test_v9_waat*.py' && python -m unittest discover -s tests -p 'test_v9_electric55_chain.py'
       - name: Verify both exact immutable packages off supplier network
         env:
