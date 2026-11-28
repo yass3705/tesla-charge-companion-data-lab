@@ -1,5 +1,6 @@
 """Offline guards for E55C scheduled last-good selection (no supplier requests)."""
 import json
+from datetime import date
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,7 +11,7 @@ def run(n, **extra):
     return {"id": n, "run_number": n, "run_attempt": 1, "workflow_id": s.WORKFLOW,
             "head_branch": "main", "event": "schedule", "repository": {"id": s.REPO_ID, "full_name": s.REPO},
             "head_repository": {"id": s.REPO_ID}, "display_title": s.TITLE,
-            "head_sha": "a"*40, "status": "completed", **extra}
+            "head_sha": "a"*40, "status": "completed", "created_at": "2026-11-28T09:17:00Z", **extra}
 
 def job(n, conclusion="success"):
     return {"id": n+100, "run_id": n, "head_sha": "a"*40, "name": s.JOB,
@@ -30,8 +31,8 @@ def endpoint(rows):
 def data(jobs, artifacts):
     return {"jobs": jobs, "total_count": len(jobs)}, {"artifacts": artifacts, "total_count": len(artifacts)}
 
-def history_path():
-    return f"actions/workflows/{s.WORKFLOW}/runs?branch=main&event=schedule&created=%3E%3D{s.HISTORY}&per_page=100&page=1"
+def history_path(start="2026-11-28", stop="2026-11-28", page=1):
+    return f"actions/workflows/{s.WORKFLOW}/runs?branch=main&event=schedule&created={start}..{stop}&per_page=100&page={page}"
 
 def previous_get(*entries):
     rows = {}
@@ -78,7 +79,49 @@ class LatestE55C(unittest.TestCase):
     def test_history_incomplete_or_wrong_attempt(self):
         for rows, count in [([run(3)],2),([run(3),run(2,run_attempt=2)],2),([run(2)],1)]:
             with self.assertRaises(ValueError):
-                s.previous_runs(run(3),endpoint({history_path():{"total_count":count,"workflow_runs":rows}}))
+                list(s.previous_runs(run(3),endpoint({history_path():{"total_count":count,"workflow_runs":rows}})))
+
+    def test_windows_bounded_and_non_overlapping_after_months(self):
+        current = run(10, created_at="2027-03-01T09:17:00Z")
+        windows = list(s.history_windows(current))
+        self.assertEqual(len(windows), 5)
+        self.assertEqual(windows[0][1], date(2027,3,1))
+        self.assertEqual(windows[-1][0], date(2027,1,30))
+        days = [d for lo,hi in windows for d in range(lo.toordinal(),hi.toordinal()+1)]
+        self.assertEqual(len(days),31)
+        self.assertEqual(len(set(days)),31)
+
+    def test_pagination_with_more_than_one_page(self):
+        first = [run(i, display_title="Other") for i in range(100)]
+        last = [run(100)]
+        get = endpoint({history_path(page=1):{"total_count":101,"workflow_runs":first},
+                        history_path(page=2):{"total_count":101,"workflow_runs":last}})
+        self.assertEqual(len(s.window_runs(date(2026,11,28),date(2026,11,28),get)),101)
+
+    def test_search_stops_before_older_history_when_success_found(self):
+        current = run(10,created_at="2027-03-01T09:17:00Z")
+        prior = run(9,created_at="2027-02-28T09:17:00Z")
+        get = endpoint({history_path("2027-02-23","2027-03-01"):{"total_count":2,"workflow_runs":[current,prior]},
+                        "actions/runs/9/jobs?per_page=100":{"total_count":1,"jobs":[job(9)]},
+                        "actions/runs/9/artifacts?per_page=100":{"total_count":1,"artifacts":[artifact(9)]}})
+        chosen, skipped = s.choose_previous(s.previous_runs(current,get),get)
+        self.assertEqual(chosen[0]["id"],9)
+        self.assertEqual(skipped,[])
+
+    def test_no_seed_rewind_after_retention(self):
+        current = run(10,created_at="2027-03-01T09:17:00Z")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(s,"restore") as seed:
+            rows = {history_path(lo.isoformat(),hi.isoformat()):{"total_count":1 if i==0 else 0,"workflow_runs":[current] if i==0 else []}
+                    for i,(lo,hi) in enumerate(s.history_windows(current))}
+            with self.assertRaisesRegex(ValueError,"refusing to rewind"):
+                s.restore_latest(current,Path(tmp)/"prior",endpoint(rows))
+            seed.assert_not_called()
+
+    def test_history_rejects_duplicate_outside_window_or_cap(self):
+        today = date(2026,11,28)
+        for rows,count in [([run(1),run(1)],2),([run(1,created_at="2026-11-27T09:17:00Z")],1),([],1001)]:
+            with self.assertRaises(ValueError):
+                s.window_runs(today,today,endpoint({history_path():{"total_count":count,"workflow_runs":rows}}))
 
     def test_bad_zip_does_not_restore(self):
         a = artifact(2,size_in_bytes=3,digest="sha256:"+"0"*64)

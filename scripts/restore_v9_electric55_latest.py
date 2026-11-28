@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+from datetime import date, timedelta
+import os
 import hashlib
 import io
 import json
@@ -26,6 +28,8 @@ MODULE = "electric55_chain"
 FILES = {str(p) for p in (BASE, FINAL, PRIOR, PROVENANCE, REPORT)}
 SEED = 15273375355
 HISTORY = "2026-11-28"
+RETENTION_DAYS = 30
+WINDOW_DAYS = 7
 
 def read_api(get, path):
     return json.loads(get(path))
@@ -43,32 +47,67 @@ def origin(run):
             and len(run["head_sha"]) == 40
             and all(c in "0123456789abcdef" for c in run["head_sha"]))
 
+def run_day(run):
+    return date.fromisoformat(run["created_at"][:10])
+
+def history_windows(current):
+    today = run_day(current)
+    first = date.fromisoformat(HISTORY)
+    if today < first:
+        raise ValueError("Current E55C run predates initial seed")
+    earliest = max(first, today - timedelta(days=RETENTION_DAYS))
+    stop = today
+    while stop >= earliest:
+        start = max(earliest, stop - timedelta(days=WINDOW_DAYS - 1))
+        yield start, stop
+        stop = start - timedelta(days=1)
+
+def window_runs(start, stop, get=api):
+    """Retrieve a bounded, complete UTC-date slice below GitHub's 1000 cap."""
+    if start > stop or (stop - start).days >= WINDOW_DAYS:
+        raise ValueError("Invalid E55C history window")
+    rows = []
+    seen = set()
+    total = None
+    for page in range(1, 11):
+        data = read_api(get, f"actions/workflows/{WORKFLOW}/runs?branch=main&event=schedule&created={start.isoformat()}..{stop.isoformat()}&per_page=100&page={page}")
+        count = data["total_count"]
+        if type(count) is not int or count < 0 or count > 1000 or (total is not None and count != total):
+            raise ValueError("E55C history changed or exceeds API window")
+        total = count
+        batch = data["workflow_runs"]
+        if len(batch) > 100:
+            raise ValueError("Unexpected E55C page size")
+        for run in batch:
+            if run["id"] in seen or not start <= run_day(run) <= stop:
+                raise ValueError("E55C history duplicate or outside requested dates")
+            seen.add(run["id"])
+            rows.append(run)
+        if len(seen) == total:
+            return rows
+        if len(batch) < 100 or len(seen) > total:
+            raise ValueError("Incomplete E55C history")
+    raise ValueError("E55C history incomplete; refusing to rewind")
+
 def previous_runs(current, get=api):
-    """Enumerate all relevant scheduled history since the reviewed seed."""
+    """Search recent retained history, newest first; stop on first valid parent."""
     if not origin(current):
         raise ValueError("Untrusted E55C scheduled run")
     seen = set()
-    rows = []
-    for page in range(1, 11):
-        data = read_api(get, f"actions/workflows/{WORKFLOW}/runs?branch=main&event=schedule&created=%3E%3D{HISTORY}&per_page=100&page={page}")
-        if data["total_count"] > 1000:
-            raise ValueError("E55C history exceeds API window; refusing to rewind")
-        batch = data["workflow_runs"]
-        for run in batch:
+    for index, (start, stop) in enumerate(history_windows(current)):
+        rows = window_runs(start, stop, get)
+        if index == 0 and not any(run["id"] == current["id"] for run in rows):
+            raise ValueError("Current E55C run missing from history")
+        candidates = []
+        for run in rows:
             if run["id"] in seen:
-                raise ValueError("E55C paginated history changed")
+                raise ValueError("E55C history duplicate between windows")
             seen.add(run["id"])
             if run["run_number"] < current["run_number"] and run["display_title"] == TITLE:
                 if not origin(run) or run["status"] != "completed":
                     raise ValueError("Earlier E55C run origin or status invalid")
-                rows.append(run)
-        if len(batch) < 100:
-            if len(seen) != data["total_count"]:
-                raise ValueError("Incomplete E55C history")
-            if current["id"] not in seen:
-                raise ValueError("Current E55C run missing from history")
-            return sorted(rows, key=lambda x: x["run_number"], reverse=True)
-    raise ValueError("E55C history incomplete; refusing to rewind")
+                candidates.append(run)
+        yield from sorted(candidates, key=lambda x: x["run_number"], reverse=True)
 
 def choose_previous(runs, get=api):
     """Skip explicit failed jobs only; an invalid successful ZIP must fail closed."""
@@ -157,6 +196,8 @@ def restore_latest(current, out, get=api):
         receipt = restore_scheduled(selected, out, get)
         receipt["selection"] = "latest_successful_scheduled"
     else:
+        if run_day(current) > date.fromisoformat(HISTORY) + timedelta(days=RETENTION_DAYS):
+            raise ValueError("No retained E55C success; refusing to rewind to initial seed")
         receipt = restore("e55c", out, get)
         if receipt["artifactId"] != SEED:
             raise ValueError("Unexpected E55C initial seed")
@@ -171,6 +212,8 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     current = read_api(api, f"actions/runs/{args.run_id}")
-    if current["id"] != args.run_id:
+    if (current["id"] != args.run_id or current["head_sha"] != os.environ.get("GITHUB_SHA")
+            or os.environ.get("GITHUB_RUN_ID") != str(args.run_id)
+            or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"):
         raise ValueError("E55C current run identity mismatch")
     print(json.dumps(restore_latest(current, args.out), sort_keys=True))
