@@ -1,0 +1,156 @@
+{
+  "schemaVersion": 1,
+  "sourceRun": 46195606781,
+  "sourceHead": "2f3346d6a4d4602d80a95f5f8e817917c7dedbb5",
+  "reviewParent": "03f9c133fc26fe8ec415c51936679e9455fb1e73",
+  "scope": "Independent post-run review; supplier calls forbidden; no tariff admission or Production deployment",
+  "verifiedBefore": 112,
+  "acceptedNonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "candidates": [
+    {
+      "sourceId": "FR:electroverse_overlay",
+      "artifactId": 15283152726,
+      "jobId": 141136461836,
+      "zipSha256": "feb47d195248fc6377a29d40e3f8040fdfb3f603debb62c1b864664c5ad3e3c9",
+      "fileCount": 489,
+      "setSha256": "d2247aa4e3ff21f5bb6fb98cec5a97829c60546db564c80e3bc6f2069c14881c",
+      "review": "84,309 retained offers; 318 tiles; no duplicate identity or missing provenance; optional status rejected provenance mismatch, no filtering on missing status"
+    },
+    {
+      "sourceId": "FR:plenitude_official",
+      "artifactId": 15283757455,
+      "jobId": 141136461837,
+      "zipSha256": "971956f57e14aa99c1c80104b7025f4337b512337368b96f5e1670cf02be4710",
+      "fileCount": 2,
+      "setSha256": "6815c93f1b876eb5bc880ddc57f9cb4e9d4d612da69dddcb9da3647392422380",
+      "review": "AC 0.45 EUR/kWh; DC 0.55 EUR/kWh; 60 minute grace and 75 kW class distinction, expired promotion excluded, owned direct vs roaming/B2B separated"
+    }
+  ],
+  "remaining": [
+    {
+      "sourceId": "FR:atlante_direct",
+      "category": "internal_eligibility",
+      "observation": "0 attempts, erroneous user-managed secret requirement; historical FR/IT run 37171980316 extracted and published; registry already declares userManagedSecretRequired=false",
+      "nextAction": "Restore provider-authorized guest/public configuration path; confirm provenance/permission before using any credential. Historical bootstrap used third-party APK; do not execute or extract credentials until provider-authorized method confirmed. Preserve strict direct-only France/Italy, never apply unconfirmed ChargeBack."
+    },
+    {
+      "sourceId": "FR:alize_toulouse",
+      "category": "semantic_review",
+      "observation": "HTTP 200; 15 phrase checks and 2 numeric checks missing",
+      "nextAction": "Inspect official page structure and actual current rates, qualify changed predicates; no removal of tariff evidence guards."
+    },
+    {
+      "sourceId": "FR:sigeif",
+      "category": "source_unavailable",
+      "observation": "source index 2, three HTTP 404; other checks continue",
+      "nextAction": "Identify official replacement for Izivia Bois-Colombes; validate exact scope before replacing URL; retain last good."
+    },
+    {
+      "sourceId": "GL:suc_tracker",
+      "category": "diagnostic_gap",
+      "observation": "update.py refresh frame line 19; source generation/transport/validation needs exact typed predicate",
+      "nextAction": "Instrument source validation and generation comparison; independent SuC only, not Tesla catalog. No blind retry."
+    },
+    {
+      "sourceId": "FR:etotem_official",
+      "category": "semantic_review",
+      "observation": "etotem_official.py line 124 require; marketing volume correction did not resolve semantic guard",
+      "nextAction": "Review current consumer membership/commission conditions; record predicate IDs; preserve prices and distinguish plan types."
+    },
+    {
+      "sourceId": "FR:electric55_official",
+      "category": "semantic_review",
+      "observation": "electric55_official.py require_tokens line 67; call at 102",
+      "nextAction": "Check official ad-hoc tutorial wording and exact applicable payment conditions; keep guards."
+    },
+    {
+      "sourceId": "FR:zunder_official",
+      "category": "semantic_review",
+      "observation": "zunder_official.py line 102; historical reference prices guard",
+      "nextAction": "Compare current official FR price grid with last good, exact station tariffs only when evidence supports."
+    },
+    {
+      "sourceId": "GB:ubitricity_pcpr",
+      "category": "identity_conflict",
+      "observation": "one cross-location duplicate public EVSE GB*UBI*E10015979 at station indices 359 and 6280",
+      "nextAction": "Resolve authoritative current location or quarantine both conflicting mappings; no GPS-only attribution or removal of duplicate protection."
+    },
+    {
+      "sourceId": "FR:waat_monta_public",
+      "category": "rate_limit",
+      "observation": "10 HTTP 429 on detail/children",
+      "nextAction": "Qualify resumable per-unit checkpoint and bounded provider-compliant retry; no full repeat."
+    },
+    {
+      "sourceId": "GB:connected_kerb_app",
+      "category": "source_unavailable",
+      "observation": "122 guest lookup HTTP 404",
+      "nextAction": "Reconcile exact preserved operator inventory and guest endpoint mapping; classify removed vs stale IDs; no substitution without proof."
+    },
+    {
+      "sourceId": "FR:delmonicos_watch",
+      "category": "semantic_review",
+      "observation": "source_context_changed_review_required",
+      "nextAction": "Review official source context and whether historical price applies; watch only, no automatic price."
+    },
+    {
+      "sourceId": "ES:fixed_tariff_core",
+      "category": "semantic_review",
+      "observation": "Wenea and Zunder failed missing_or_ambiguous_value; Repsol, Eranovum and ACCIONA unchanged",
+      "nextAction": "Review changed sources individually; preserve last good and separate candidate from accepted tariff."
+    },
+    {
+      "sourceId": "FR:fixed_tariff_core",
+      "category": "semantic_review",
+      "observation": "STATIONS-E changed; Lidl and eborn unchanged",
+      "nextAction": "Audit exact old/new STATIONS-E rate and semantics; no automatic tariff admission."
+    },
+    {
+      "sourceId": "FR:shell_recharge_official",
+      "category": "diagnostic_gap",
+      "observation": "shell_official.py validator line 47, compound completeness/price/channel condition, exact predicate not emitted",
+      "nextAction": "Add typed per-predicate diagnostic for official sample completeness, prices, channels and renderer; verify offline before bounded retry."
+    },
+    {
+      "sourceId": "CH:avia_guest",
+      "category": "source_unavailable",
+      "observation": "172 map locations, 591 unique priced EVSE; one detail HTTP 404 at station UUID 419ba664-5dc1-59bb-a3be-9a9cd7578fa3 unit 0",
+      "nextAction": "Resolve exact detail identity or prove removal; preserve 591 candidate units only for audit; no broad retry."
+    },
+    {
+      "sourceId": "FR:bump_tariffs",
+      "category": "external_hold",
+      "observation": "prior supplier rate limit, no qualified targeted resume; 0 attempts",
+      "nextAction": "Implement/test targeted checkpoint and backoff with provider limit respected before any new collection."
+    },
+    {
+      "sourceId": "GB:evyve_pcpr",
+      "category": "external_hold",
+      "observation": "provider credential scope blocked; 0 attempts",
+      "nextAction": "Hold until provider-authorized scope changes; no bypass."
+    },
+    {
+      "sourceId": "UK:validated_open_feeds",
+      "category": "external_hold",
+      "observation": "feed index 7 prior HTTP 403; 0 attempts",
+      "nextAction": "Hold until access is restored by provider or an authorized replacement is documented."
+    },
+    {
+      "sourceId": "CH:easy_closeouts",
+      "category": "external_hold",
+      "observation": "SOC unit 3 index 26 prior HTTP 429; 0 attempts",
+      "nextAction": "Qualify targeted resume respecting supplier limit; no concurrent full collection."
+    }
+  ],
+  "nextRun": {
+    "status": "NO_GO_PENDING_QUALIFICATION",
+    "mode": "single consolidated bounded run of independently qualified eligible sources only",
+    "maxParallel": 2,
+    "attempts": 1,
+    "excluded": "both reviewed candidates; REVE continues independently; blocked sources unless cause resolved",
+    "prerequisites": "register 114 technical + 2 REVE nonblocking, exact immutable receipts, source-specific evidence and offline tests, no concurrent run, preserve typed diagnostics, no Production promotion"
+  }
+}

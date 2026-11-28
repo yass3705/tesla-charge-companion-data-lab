@@ -1,0 +1,44 @@
+name: V9 G2 independent residual receipt closeout
+run-name: V9 G2 closeout - two reviewed receipts, no provider calls
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-receipt-closeout-46195606781.json]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: v9-g2-residual-receipt-closeout
+  cancel-in-progress: false
+jobs:
+  closeout:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Materialize reviewed receipts and evidence (GitHub only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -m py_compile scripts/v9_g2_residual_receipt_closeout.py
+          python scripts/v9_g2_residual_receipt_closeout.py
+          python scripts/public_safety_check.py .
+      - name: Commit only exact reviewed receipts, register and memory
+        run: |
+          git add v9_rebuild/sources.json memory/CURRENT.md memory/V9_REBUILD_PROGRESS.md memory/HISTORY.md \
+            docs/v9-rebuild/evidence/renewal-20261128/FR_electroverse_overlay.json \
+            docs/v9-rebuild/evidence/renewal-20261128/FR_plenitude_official.json \
+            docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/residual-final-46195606781.json
+          test "$(git diff --cached --name-only | wc -l)" -eq 7
+          test -z "$(git diff --name-only)"
+          git diff --cached --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'G2: close two independently verified residual transfers [46195606781]'
+          git push origin HEAD:refs/heads/rebuild/v9-20261020
