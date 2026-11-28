@@ -55,6 +55,84 @@ def eranovum_extract(t):
       "from150KwEurPerKwh":sanity(find_one(s,[r"partir\s+de\s+150\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 150"))
     }
 
+def wenea_current(t):
+    if not re.search(r"estaciones propias de Wenea ofrecen tarifas uniformes",t,re.I) or not re.search(r"colaboraci[oó]n con otras compa[nñ][ií]as pueden tener variaciones",t,re.I):
+        raise ValueError("Wenea own-network scope not confirmed")
+    labels=(r"AC\s*·\s*hasta\s*43\s*kW",r"DC\s*·\s*hasta\s*149\s*kW",r"HPC\s*·\s*desde\s*150\s*kW")
+    amount=r"([0-9]+[,.][0-9]+)\s*€\s*/\s*kWh"
+    blocks=re.split(r"("+ "|".join(labels)+r")",t,flags=re.I)
+    observed={}
+    for label,body in zip(blocks[1::2],blocks[2::2]):
+        i=next(i for i,pat in enumerate(labels) if re.fullmatch(pat,label,re.I))
+        # Two cards (desktop and mobile) are permitted only if identical.
+        m=re.search(amount+r"\s*Con Wenea Everyday\s*"+amount,body,re.I)
+        if not m:
+            raise ValueError("Wenea current band lacks scoped prices")
+        pair=[sanity(num(v)) for v in m.groups()]
+        if i in observed and observed[i]!=pair:
+            raise ValueError("Wenea duplicate band conflict")
+        observed[i]=pair
+    if set(observed)!={0,1,2}:
+        raise ValueError("Wenea power classes incomplete")
+    subs=fetch("https://wenea.com/suscripciones/")
+    for marker in (r"25\s*%\s*de descuento",r"puntos adheridos",r"estaci[oó]n compatible"):
+        if not re.search(marker,subs,re.I):
+            raise ValueError("Wenea subscription eligibility missing")
+    everyday=section(subs,r"Wenea Everyday\s+Carg[oa]",r"Wenea MyStation")
+    mystation=section(subs,r"Wenea MyStation\s+Suelo",r"Cuotas habituales")
+    def fee(body,unit):
+        return sanity(find_one(body,[r"([0-9]+[,.][0-9]+)\s*€\s*/\s*"+unit],"Wenea subscription"),0.01,500)
+    p={"acUpTo43KwEurPerKwh":observed[0][0],"dcUpTo149KwEurPerKwh":observed[1][0],"hpcFrom150KwEurPerKwh":observed[2][0]}
+    return {"schemaVersion":"2.0.0","sourceType":"official_cpo_country_power_band_tariff","publicTariffs":p,
+        "subscriptionTariffs":{"weneaEverydayMonthlyEur":fee(everyday,"mes"),"weneaEverydayAnnualEur":fee(everyday,"año"),
+          "discountPercent":25,"eligibleStationsOnly":True,"displayedRoundedEurPerKwh":dict(zip(("ac","dc","hpc"),[observed[i][1] for i in range(3)])),
+          "myStation":{"monthlyEur":fee(mystation,"mes"),"annualEur":fee(mystation,"año"),"chosenEligibleStationEurPerKwh":sanity(find_one(mystation,[amount],"MyStation energy")),"otherEligibleStationsDiscountPercent":25}},
+        "exceptions":{"partnerOperatedStationsMayVary":True},
+        "rule":"Own-network Spain EVSE only with positive class and ownership evidence. AC <=43 kW, DC <=149 kW, HPC >=150 kW; do not infer missing class or partner price. Subscription requires selected plan and confirmed eligible station, use exact applicable price, not rounded marketing example. No automatic runtime admission.",
+        "runtimeAdmission":"requires_cli_qualification"}
+
+def zunder_hourly(text):
+    if not re.search(r"sea cual sea la potencia del cargador",text,re.I):
+        raise ValueError("Zunder power-independent scope missing")
+    body=section(text,r"Horario\s+Sin plan\s+Easy\s+Pro\s+Laborables",r"€\s*/\s*kWh\s*,?\s*IVA incluido")
+    price=r"([0-9]+[,.][0-9]+)"
+    row=re.compile(r"(\d{2}:\d{2})\s*[–-]\s*(\d{2}:\d{2})\s+"+price+r"\s+"+price+r"\s+"+price)
+    weekdays=[{"start":m[0],"end":m[1],**dict(zip(("direct","easy","pro"),[sanity(num(v)) for v in m[2:]]))} for m in row.findall(body)]
+    if not weekdays or weekdays[0]["start"]!="00:00" or weekdays[-1]["end"]!="24:00" or any(x["end"]!=y["start"] for x,y in zip(weekdays,weekdays[1:])):
+        raise ValueError("Zunder time coverage incomplete")
+    def minute(v):
+        h,m=map(int,v.split(":"))
+        if not (0<=h<=24 and 0<=m<60 and (h!=24 or m==0)):
+            raise ValueError("Zunder invalid time")
+        return h*60+m
+    if any(minute(x["start"])>=minute(x["end"]) for x in weekdays):
+        raise ValueError("Zunder time coverage overlap")
+    weekend=re.findall(r"Fines de semana y festivos\s+Todo el d[ií]a\s+"+price+r"\s+"+price+r"\s+"+price,body,re.I)
+    if len(weekend)!=1:
+        raise ValueError("Zunder weekend tariff missing or ambiguous")
+    return {"timeBasis":"station_local","effectiveDates":None,"powerIndependent":True,"weekday":weekdays,
+        "weekendAndHoliday":dict(zip(("direct","easy","pro"),[sanity(num(v)) for v in weekend[0]])),
+        "holidayJurisdiction":"not_specified","sessionBoundaryBilling":"not_specified"}
+
+def zunder_current(t):
+    body=section(t,r"Ver todas las tarifas por pa[ií]s\s*\(potencia, ubicaci[oó]n e impuestos\)",r"Francia\s+IVA\s+20")
+    if not re.search(r"Espa[nñ]a\s+IVA\s+21",body,re.I) or not re.search(r"convenio municipal o acuerdos con socios",body,re.I):
+        raise ValueError("Zunder Spain tariff scope missing")
+    schedule=zunder_hourly(body)
+    subs=fetch("https://www.zunder.com/suscripciones/")
+    subbody=section(subs,r"Ver precios por hora\s*\(Espa[nñ]a\)",r"Sin permanencia")
+    if zunder_hourly(subbody)!=schedule:
+        raise ValueError("Zunder driver/subscription schedule disagreement")
+    for marker in (r"1[,.]99\s*€\s*/\s*mes",r"11[,.]99\s*€\s*/\s*mes",r"1\s*%\s*de saldo",r"3\s*%\s*de saldo",r"5\s*%\s*de saldo"):
+        if not re.search(marker,subs,re.I):
+            raise ValueError("Zunder subscription terms missing")
+    municipal=sanity(find_one(body,[r"Convenios municipales.*?desde\s+([0-9]+[,.][0-9]+)\s*€\s*/\s*kWh"],"Zunder municipal from"))
+    return {"schemaVersion":"2.0.0","sourceType":"official_cpo_country_time_band_tariff","publicTariffs":{},
+        "timeBandTariffs":schedule,"subscriptionTariffs":{"easyMonthlyEur":1.99,"proMonthlyEur":11.99,"futureChargeCreditPercent":{"none":1,"easy":3,"pro":5}},
+        "exceptions":{"municipalAgreementFromEurPerKwh":municipal,"municipalOrPartnerSpecificTariff":True,"exactStationPriceRequired":True},
+        "rule":"Published Spain own-network reference only, independent of charger power. Require confirmed station applicability, station-local time, holiday scope and session-boundary billing. Exclude municipal/partner exceptions unless exact station price is proven. Never substitute historic fixed prices or infer effective dates. Loyalty separate. No automatic runtime admission.",
+        "runtimeAdmission":"requires_cli_qualification"}
+
 configs=[
   {
     "name":"Repsol","path":"data/operator_direct/repsol_official_spain.json",
@@ -72,25 +150,10 @@ configs=[
     "extract":eranovum_extract,
     "apply":lambda d,v:d["publicTariffs"].update(v)
   },
-  {
-    "name":"Wenea","path":"data/operator_direct/wenea_official_spain.json",
-    "url":"https://wenea.com/tarifas-de-carga/",
-    "extract":lambda t:{
-      "ac7_4To22KwEurPerKwh":sanity(find_one(t,[r"AC\s*[·\-]?\s*7[,.]4\s*kW\s*[–-]\s*22\s*kW.*?([0-9]+[,.][0-9]+)\s*€/kWh"],"wenea ac")),
-      "dc50To150KwEurPerKwh":sanity(find_one(t,[r"DC\s*[·\-]?\s*50\s*kW\s*[–-]\s*150\s*kW.*?([0-9]+[,.][0-9]+)\s*€/kWh"],"wenea dc")),
-      "hpc151To400KwEurPerKwh":sanity(find_one(t,[r"HPC\s*[·\-]?\s*151\s*kW\s*[–-]\s*400\s*kW.*?([0-9]+[,.][0-9]+)\s*€/kWh"],"wenea hpc"))
-    },
-    "apply":lambda d,v:d["publicTariffs"].update(v)
-  },
-  {
-    "name":"Zunder","path":"data/operator_direct/zunder_official_spain.json",
-    "url":"https://www.zunder.com/usuario-ve/",
-    "extract":lambda t:{
-      "standardAcUpTo50KwEurPerKwh":sanity(find_one(t,[r"Carga\s+AC\s*[·\-]?\s*hasta\s*50\s*kW\s*([0-9]+[,.][0-9]+)\s*€/kWh"],"zunder ac")),
-      "standardFastOver50KwEurPerKwh":sanity(find_one(t,[r"Carga\s+r[aá]pida\s*[·\-]?\s*m[aá]s\s+de\s+50\s*kW\s*([0-9]+[,.][0-9]+)\s*€/kWh"],"zunder fast"))
-    },
-    "apply":lambda d,v:d["publicTariffs"].update(v)
-  },
+  {"name":"Wenea","path":"data/operator_direct/wenea_official_spain.json",
+    "url":"https://wenea.com/tarifas-de-carga/","extract":wenea_current,"apply":lambda d,v:d.update(v)},
+  {"name":"Zunder","path":"data/operator_direct/zunder_official_spain.json",
+    "url":"https://www.zunder.com/usuario-ve/","extract":zunder_current,"apply":lambda d,v:d.update(v)},
   {
     "name":"ACCIONA","path":"data/operator_direct/acciona_official_spain.json",
     "url":"https://recarga.acciona.com/es",

@@ -17,28 +17,50 @@ SCRIPT = Path("scripts/refresh_fixed_tariffs_spain_core.py")
 DATA = tuple(Path("data/operator_direct") / f"{name}_official_spain.json" for name in
              ("repsol", "eranovum", "wenea", "zunder", "acciona"))
 REPORT = Path("reports/fixed-tariff-refresh-spain-latest.json")
+REVIEW = Path("docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/spain-core-reviewed-delta-20261129.json")
 
 
 def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
     seeds = seeds or {path: ROOT / path for path in DATA}
     report = json.loads((out / REPORT).read_text(encoding="utf-8"))
     rows = record_fixed_core_report(report, len(DATA))
-    if (not isinstance(rows, list) or len(rows) != len(DATA)
-            or {row.get("operator"): row.get("status") for row in rows}
-            != {"Repsol": "unchanged", "Eranovum": "unchanged", "Wenea": "unchanged",
-                "Zunder": "unchanged", "ACCIONA": "unchanged"}):
+    expected_operators = ["Repsol","Eranovum","Wenea","Zunder","ACCIONA"]
+    if (not isinstance(rows,list) or len(rows)!=len(DATA)
+            or [r.get("operator") for r in rows]!=expected_operators
+            or [r.get("path") for r in rows]!=[str(p) for p in DATA]):
         raise ValueError("Spain core source failed or tariff changed")
-    for index, path in enumerate(DATA):
-        before = json.loads(seeds[path].read_text(encoding="utf-8"))
-        after = json.loads((out / path).read_text(encoding="utf-8"))
-        for key in ("refresh", "verifiedAt"):
-            before.pop(key, None)
-            after.pop(key, None)
-        if before != after:
-            raise ValueError("Spain core archived tariff changed\n" + emit_contract("fixed_core_seed_changed", sourceIndex=index))
-    history = out / "data/tariff_history"
-    if history.exists() and list(history.glob("*.jsonl")):
-        raise ValueError("Spain core created a price-change history\n" + emit_contract("fixed_core_history_created"))
+    review=json.loads((ROOT / REVIEW).read_text(encoding="utf-8"))
+    if review.get("reviewStatus")!="candidate_collection_only" or set(review["patches"])!={"Wenea","Zunder"}:
+        raise ValueError("Spain core reviewed evidence invalid")
+    expected_history={}
+    for index,(path,row) in enumerate(zip(DATA,rows)):
+        before_raw=json.loads(seeds[path].read_text(encoding="utf-8"))
+        before=json.loads(json.dumps(before_raw))
+        after=json.loads((out / path).read_text(encoding="utf-8"))
+        for key in ("refresh","verifiedAt"):
+            before.pop(key,None)
+            after.pop(key,None)
+        op=row["operator"]
+        if op in review["patches"]:
+            patch=review["patches"][op]
+            expected=json.loads(json.dumps(before))
+            expected.update(patch)
+            if row.get("status")!="changed" or row.get("values")!=patch or after!=expected or before==after:
+                raise ValueError("Spain core tariff changed outside reviewed evidence")
+            expected_history[path.stem+".jsonl"]=before_raw
+        elif row.get("status")!="unchanged" or before!=after:
+            raise ValueError("Spain core tariff changed outside reviewed evidence\n"+emit_contract("fixed_core_seed_changed",sourceIndex=index))
+    history=out / "data/tariff_history"
+    actual={p.name:p for p in history.iterdir()} if history.exists() else {}
+    if set(actual)!=set(expected_history):
+        raise ValueError("Spain core price-change history invalid")
+    for name,before in expected_history.items():
+        lines=actual[name].read_text(encoding="utf-8").splitlines()
+        if len(lines)!=1:
+            raise ValueError("Spain core price-change history invalid")
+        entry=json.loads(lines[0])
+        if entry!={"archivedAt":report.get("generatedAt"),"previous":before}:
+            raise ValueError("Spain core price-change history invalid")
     return report
 
 
