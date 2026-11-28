@@ -5,6 +5,7 @@ A different matrix job may fail. Its artifacts are never accepted here and the
 whole run's actual conclusion is retained. No collection or settings mutation.
 """
 import argparse, hashlib, json, stat, subprocess, sys, tempfile, zipfile
+from importlib import import_module
 from functools import partial
 from pathlib import Path
 from datetime import datetime, timedelta
@@ -55,7 +56,7 @@ from v9_rebuild.ionity import validate_output as ionity
 from v9_rebuild.electroverse import validate_state as electroverse
 from v9_rebuild import fx, swiss_ebs_closeout, swiss_move, swiss_cpi
 from v9_rebuild import electra_residual_audit, france_treated_audit, france_fixed_core, france_fixed_secondary, greenspot, morocco_inventory
-from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS
+from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS, pinned_parent
 REPO='yass3705/tesla-charge-companion-data-lab'
 def verify_full_tariff_renewal(state, started_at, completed_at):
     """Every currently mapped location must have been checked in this run.
@@ -184,8 +185,38 @@ def manifest_evidence(folder, *, manifest_path):
     manifest = json.loads(manifest_path.read_bytes())
     return validate(folder / safe_relative(manifest["outputFile"]), manifest_path)
 
+# Archive verification uses the same complete-output contract as acquisition.
+# Only these reviewed modules expose this one-argument, raising interface.
+OUTPUT_MODULES = frozenset({
+    "uk_ubitricity", "uk_open_feeds", "suc_tracker", "freshmile_inventory",
+    "chargezy_te63", "waat_monta_public", "waat_monta_sharded", "loadmotion_france",
+    "avia_picoty_extract", "electric55_chain", "delmonicos_watch", "france_fixed_watch",
+    "bfc_fixed_watch", "reve_stream", "reve_national", "swiss_ecarup_finalizer",
+    "swiss_plenitude_closeout", "swiss_powerup", "swiss_powerup_closeout", "swisscharge",
+    "swiss_avia_guest", "swiss_easy_closeouts", "electroverse_overlay",
+})
+
+
+def isolated_evidence(folder, *, source):
+    from v9_rebuild.orchestrator import read_sources, validate_isolated_script_output
+    spec = next(row for row in read_sources() if row["id"] == source)
+    if not validate_isolated_script_output(spec, folder / safe_relative(spec["output_file"])):
+        raise ValueError("Invalid isolated source output")
+
+
 _registry_root = Path(__file__).resolve().parents[1]
 for _spec in json.loads((_registry_root / 'v9_rebuild/sources.json').read_bytes())['sources']:
+    module = _spec["module"]
+    if module in OUTPUT_MODULES:
+        VALIDATORS[_spec["id"]] = import_module("v9_rebuild." + module).validate_output
+    elif module == "electroverse_status":
+        from v9_rebuild.electroverse_status import validate_complete
+        VALIDATORS[_spec["id"]] = validate_complete
+    elif module == "bump_inventory_family":
+        from v9_rebuild.bump_inventory import validate_output
+        VALIDATORS[_spec["id"]] = validate_output
+    elif module == "isolated_script":
+        VALIDATORS[_spec["id"]] = partial(isolated_evidence, source=_spec["id"])
     if _spec['module'] == 'swiss_move':
         VALIDATORS[_spec['id']] = partial(swiss_move.validate_output, method=_spec['method'])
     if _spec['module'] == 'swiss_cpi':
@@ -277,6 +308,9 @@ def verify(run_id,source,artifact_name,head,out,*,reuse_archive=False):
         'actionsEnabledAfter':enabled,'activeWorkflowIdsAfter':active,'artifactId':artifact['id'],'artifactZipSha256':digest,
         'artifactSetSha256':object_sha,'technicalValidation':'PASS','files':files,
         'scope':'One successful source job and downloaded immutable artifact; downstream import separately verified'}
+    parent_input = pinned_parent(source, head)
+    if parent_input:
+        report.update(acquisitionKind="pinned_national_replay", nationalParent=parent_input)
     if renewal is not None:report['renewalCompleteness']=renewal
     for name,value in [('run.json',run),('job.json',job),('artifact.json',artifact),('receipt.json',report)]:
         (out/name).write_text(json.dumps(value,indent=2)+'\n')

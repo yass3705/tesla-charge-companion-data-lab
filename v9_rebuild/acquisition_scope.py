@@ -14,3 +14,23 @@ ARCHIVED_REPLAYS = frozenset({
     "MA:kilowatt_reconcile",
     "MA:kilowatt_tariff_overlay",
 })
+
+# The job definition at this immutable head pins and verifies both the
+# downloaded GitHub ZIP and its uncompressed OICP response before execution.
+SWISS_REPLAY_HEAD = "69c7d4a5a87a6ae2f72f454b2e2f2d3ad8e4dfac"
+SWISS_NATIONAL_PARENT = {
+    "runId": 44909322062,
+    "artifactId": 14709390954,
+    "zipSha256": "8519deb75ac74e3da6ad2aaf0275184f827a0d0365736761b8cb217f4232d377",
+    "responseSha256": "8aa2d9e61412c8d034307617f34dd47119e24ae51eeffc128ea75dbc5635334c",
+}
+SWISS_REPLAY_SOURCES = frozenset({
+    "CH:fastned_official", "CH:ewo_ecarup", "CH:tae_matterhorn",
+    "CH:plenitude_official", "CH:shell_evpass", "CH:cci_move", "CH:soc_move", "CH:mmn_move",
+})
+
+
+def pinned_parent(source, head):
+    if head == SWISS_REPLAY_HEAD and source in SWISS_REPLAY_SOURCES:
+        return SWISS_NATIONAL_PARENT
+    return None

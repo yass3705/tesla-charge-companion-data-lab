@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS
+from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS, SWISS_NATIONAL_PARENT, pinned_parent
 from scripts.check_v9_neutralized_main import reviewed_scheduled_source
 
 G1_COMMIT = "15657f4a89c98e5e7c1d119c91c6cb55a891a913"
@@ -53,11 +53,23 @@ def main() -> None:
             errors.append(f"verified handoff evidence unavailable: {spec['id']}")
             continue
         if claim.startswith("verified_source_job_"):
-            if spec["id"] in ARCHIVED_REPLAYS:
+            parent = pinned_parent(spec["id"], evidence.get("runHeadSha"))
+            if parent:
+                scope_verified = (evidence.get("acquisitionKind") == "pinned_national_replay"
+                                  and evidence.get("nationalParent") == parent
+                                  and spec.get("live") == "pending")
+            elif spec["id"] in ARCHIVED_REPLAYS:
                 scope_verified = (evidence.get("acquisitionKind") == "archived_replay"
                                   and spec.get("live") == "not_applicable_archived_replay")
+            elif evidence.get("acquisitionKind") == "pinned_national_replay":
+                # Receipts of the original November 21 national replay.
+                scope_verified = (evidence.get("runId") == 44910057641
+                                  and evidence.get("parentAcquisitionRun") == SWISS_NATIONAL_PARENT["runId"]
+                                  and evidence.get("parentArtifact") == SWISS_NATIONAL_PARENT["artifactId"]
+                                  and evidence.get("parentInputSha256") == SWISS_NATIONAL_PARENT["responseSha256"]
+                                  and spec.get("live") == claim)
             else:
-                scope_verified = spec.get("live") == claim and evidence.get("acquisitionKind") != "archived_replay"
+                scope_verified = spec.get("live") == claim and evidence.get("acquisitionKind") not in {"archived_replay", "pinned_national_replay"}
             if (claim != f"verified_source_job_{evidence.get('runId')}_{evidence.get('jobId')}"
                     or not scope_verified or evidence.get("sourceId") != spec["id"]
                     or evidence.get("jobStatus") != "completed" or evidence.get("jobConclusion") != "success"

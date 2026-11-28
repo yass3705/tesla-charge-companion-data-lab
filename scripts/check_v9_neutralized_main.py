@@ -16,23 +16,26 @@ DIRECT_INSTALLED = "56b4a615d82d24f95095e42be7f9a2965ca432b3"
 REVE_INSTALLED = "7d5e23ba1ce4037d09bcc94524ca3e48ab0e1a98"
 EXTENDED_INSTALLED = "157f7e86f77c69221854e0532eb5d6048228f254"
 FX_INSTALLED = "669c53ce877ff1d042061c4722793f38476ae6c5"
+DRIVECO_INSTALLED = "bb1ea0c78d5a4672e8d34240ebf003b098781e3a"
 SCHEDULE_PATH = ".github/workflows/v9-scheduled.yml"
 BACKUP = "migration/v9/main-workflow-backup-20261026/"
 
 
 def reviewed_scheduled_source(source, head, workflow_id, event):
     if workflow_id != 425938005 or head not in {
-        SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED
+        SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED
     }:
         return False
+    if source == "FR:driveco_evse":
+        return head == DRIVECO_INSTALLED and event == "schedule"
     if source == "GL:fx":
-        return head == FX_INSTALLED and event == "schedule"
+        return head in {FX_INSTALLED, DRIVECO_INSTALLED} and event == "schedule"
     if source == "FR:ionity_direct_family":
         return event in {"workflow_dispatch", "schedule"}
-    if event != "schedule" or head not in {DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED}:
+    if event != "schedule" or head not in {DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED}:
         return False
     cadence = ROOT / "docs/v9-rebuild/evidence/restoration-20261121/direct-cadences.json"
-    if head in {EXTENDED_INSTALLED, FX_INSTALLED}:
+    if head in {EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED}:
         cadence = cadence.with_name("direct-cadences-extended.json")
     return any(row["source"] == source for row in json.loads(cadence.read_bytes())["sources"])
 
@@ -43,7 +46,7 @@ def git(*args: str) -> str:
 
 def check() -> dict:
     current = git("rev-parse", "origin/main")
-    if current not in (PILOT_REMOVED, SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED):
+    if current not in (PILOT_REMOVED, SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED):
         raise ValueError("Data Lab origin/main changed since the reviewed pilot teardown")
     if git("rev-list", "--parents", "-n", "1", NEUTRALIZED).split() != [NEUTRALIZED, BASE]:
         raise ValueError("Neutralization is not based on the reviewed main SHA")
@@ -53,11 +56,13 @@ def check() -> dict:
            if path.endswith((".yml", ".yaml"))]
     active = [path for path in git("ls-tree", "-r", "--name-only", current, ".github/workflows").splitlines()
               if path.endswith((".yml", ".yaml"))]
-    allowed = [SCHEDULE_PATH] if current in (SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED) else []
+    allowed = [SCHEDULE_PATH] if current in (SCHEDULE_INSTALLED, IMPORT_INSTALLED, DIRECT_INSTALLED, REVE_INSTALLED, EXTENDED_INSTALLED, FX_INSTALLED, DRIVECO_INSTALLED) else []
     if active != allowed or len(old) != 1207:
         raise ValueError("Unexpected active or archived workflow set")
     if allowed:
         approved = ROOT / "docs/v9-rebuild/evidence/restoration-20261121/v9-scheduled.yml.reviewed"
+        if current == DRIVECO_INSTALLED:
+            approved = ROOT / "docs/v9-rebuild/evidence/renewal-20261128/v9-scheduled-driveco.yml.reviewed"
         if current == IMPORT_INSTALLED:
             approved = approved.with_name("v9-scheduled-import.yml.reviewed")
         if current == DIRECT_INSTALLED:
