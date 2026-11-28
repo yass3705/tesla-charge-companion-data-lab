@@ -93,6 +93,26 @@
       "artifact": 15279296329,
       "exactFrame": "v9_rebuild/uk_connected_kerb_app.py:51",
       "reason": "guest lookup incomplete; preserve last-good; now emit each failure with typed HTTP/budget/response reason and index"
+    },
+    "diagnosticsUnitTests": {
+      "status": "PASS",
+      "count": 7,
+      "gitBlobs": {
+        "v9_rebuild/failure_diagnostics.py": "0142935488cab946ef4b00b477ec9e99b7e77a63",
+        "tests/test_v9_failure_diagnostics.py": "47b18ae9530271d0ea7236e986c36cbef6d95b38"
+      },
+      "command": "python -m unittest discover -s tests -p test_v9_failure_diagnostics.py -v",
+      "environment": "local offline, both reconstructed Git blobs verified"
+    },
+    "overlay": {
+      "status": "candidate_patch_pending_integration_tests",
+      "rootCauses": [
+        "Python adapter required complete status and imposed a global 72-hour window despite existing JS optional-status policy",
+        "Python audit validator checked obsolete fields no longer emitted by JS",
+        "orchestrator required status artifact as well as validated tariff artifact"
+      ],
+      "correction": "Require exact tariff artifact, optional status checked for compatibility and completeness; record selection and never filter stale/absent/incompatible status; enforce actual JS audit fields and counts, preserve original mapping and fault guard",
+      "dependency": "FR:electroverse_daily receipt 15278009181 or exact verified full receipt; status optional"
     }
   }
 }

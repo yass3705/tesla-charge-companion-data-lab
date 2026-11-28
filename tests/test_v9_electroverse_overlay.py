@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from tests.test_v9_electroverse_status import fixture, part
 from tests.test_v9_electroverse import save
-from v9_rebuild.electroverse_overlay import OUT, REPORT, run, validate_output
+from v9_rebuild.electroverse_overlay import OUT, REPORT, STATUS_SELECTION, run, validate_output, select_optional_status
 from v9_rebuild.electroverse import CACHE, MAPPING, ROOT, shard_index, stage_state
 from v9_rebuild.electroverse_status import cache_fingerprint, part_path, validate_complete
 from v9_rebuild.orchestrator import artifact_digest, sha256, validated_dependency
@@ -94,7 +94,7 @@ class ElectroverseOverlayTests(unittest.TestCase):
                 result = subprocess.run(command, **kwargs)
                 if Path(command[1]).name == "audit_electroverse_status_gate_postbuild.mjs":
                     report = json.loads((corrupt / REPORT).read_text())
-                    report["invalidPublishedSourceRefs"] = 1
+                    report["confirmedFaultsStillPublished"] = 1
                     save(corrupt / REPORT, report)
                 return result
             with self.assertRaisesRegex(ValueError, "status gate"):
@@ -102,18 +102,28 @@ class ElectroverseOverlayTests(unittest.TestCase):
             altered = json.loads((source / CACHE / "manifest.json").read_text())
             altered["generatedAt"] = "2026-10-01T00:00:00Z"
             save(source / CACHE / "manifest.json", altered)
-            with self.assertRaisesRegex(ValueError, "different provenance"):
-                run(base / "wrong-cache", source=source, status_source=status)
+            wrong = base / "wrong-cache"
+            run(wrong, source=source, status_source=status)
+            self.assertFalse(validate_output(wrong)["statusGate"]["statusEvidence"] == "validated_optional_historical_snapshot")
+            self.assertEqual(json.loads((wrong / STATUS_SELECTION).read_text())["reason"], "optional_status_provenance_mismatch")
+            self.assertGreater(sum(tile["count"] for tile in validate_output(wrong)["tiles"]), 0)
+            missing = base / "missing-status"
+            run(missing, source=source)
+            self.assertFalse(json.loads((missing / REPORT).read_text())["optionalSnapshotValidated"])
+            self.assertGreater(sum(tile["count"] for tile in validate_output(missing)["tiles"]), 0)
 
-    def test_rejects_partial_status_before_staging(self):
+    def test_partial_status_is_not_a_tariff_gate(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
-            source, status, out = base / "source", base / "status", base / "out"
+            source, status = base / "source", base / "status"
             fixture(source, [])
             fixture(status, [])
-            with self.assertRaises(Exception):
-                run(out, source=source, status_source=status)
-            self.assertFalse(out.exists())
+            self.assertEqual(select_optional_status(source, status),
+                             {"selected": False, "reason": "optional_status_incomplete_or_invalid"})
+            self.assertEqual(select_optional_status(source, None),
+                             {"selected": False, "reason": "optional_status_missing"})
+            self.assertEqual(select_optional_status(source, None, rejected=True),
+                             {"selected": False, "reason": "optional_status_bundle_invalid"})
 
     def test_tile_and_audit_integrity(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -126,8 +136,9 @@ class ElectroverseOverlayTests(unittest.TestCase):
             manifest = {"country": "FR", "dataset": "electroverse-france-evse-national-overlay", "tileCount": 1,
                         "tiles": [{"file": tile.name, "count": 1, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}]}
             save(out / OUT / "manifest.json", manifest)
-            save(out / REPORT, {"offers": 1, "invalidPublishedSourceRefs": 0,
-                                  "missingProvenanceOffers": 0, "statusPkConflicts": 0})
+            save(out / REPORT, {"offers": 1, "offersWithExplicitSourcePks": 1, "confirmedFaultsStillPublished": 0,
+                                  "missingProvenanceOffers": 0, "duplicateOfferIdentities": 0, "optionalSnapshotValidated": False})
+            save(out / STATUS_SELECTION, {"selected": False, "reason": "optional_status_missing"})
             self.assertEqual(validate_output(out), manifest)
             (out / tile).write_bytes(data + b"corruption")
             with self.assertRaisesRegex(ValueError, "integrity"):

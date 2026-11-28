@@ -9,7 +9,6 @@ import hashlib
 import json
 import shutil
 import subprocess
-from datetime import datetime, timezone
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT, stage_state, validate_state
@@ -18,6 +17,7 @@ from v9_rebuild.electroverse_status import STATUS, cache_fingerprint, validate_c
 
 OUT = Path("data/platforms/electroverse/france-evse")
 REPORT = Path("reports/electroverse/status-gate-postbuild.json")
+STATUS_SELECTION = Path("reports/electroverse/overlay-status-input-selection.json")
 VALIDATED = Path("data/platforms/electroverse/validated-mappings")
 DIRECT = (
     Path("data/operator_direct/driveco_evse_tariffs.json"),
@@ -62,31 +62,65 @@ def validate_output(out: Path) -> dict:
             raise ValueError("Overlay tile offer count mismatch")
         total_rows += len(payload["emspOffers"])
     report = json.loads((out / REPORT).read_text(encoding="utf-8"))
-    if any(report.get(field) != 0 for field in ("invalidPublishedSourceRefs", "missingProvenanceOffers", "statusPkConflicts")):
+    # The current JS audit verifies optional fault evidence, provenance, and
+    # unique offer identities; the retired AVAILABLE/CHARGING gate fields do not
+    # exist in its schema.
+    if any(report.get(field) != 0 for field in ("confirmedFaultsStillPublished", "missingProvenanceOffers", "duplicateOfferIdentities")):
         raise ValueError("Overlay status gate failed")
-    if report.get("offers") != total_rows:
+    if report.get("offers") != total_rows or report.get("offersWithExplicitSourcePks") != total_rows:
         raise ValueError("Overlay audit count differs from tiles")
+    gate = manifest.get("statusGate") or {}
+    selection = json.loads((out / STATUS_SELECTION).read_text(encoding="utf-8"))
+    snapshot_validated = gate.get("statusEvidence") == "validated_optional_historical_snapshot"
+    if (type(report.get("optionalSnapshotValidated")) is not bool
+            or report["optionalSnapshotValidated"] != snapshot_validated
+            or selection.get("selected") is not snapshot_validated):
+        raise ValueError("Overlay optional status selection disagrees with audit")
     return manifest
 
 
-def run(out: Path, *, source: Path = ROOT, status_source: Path, runner=subprocess.run) -> None:
+def select_optional_status(source: Path, status_source: Path | None, *, rejected: bool = False) -> dict:
+    """Only compatible, verified status may screen faults; never gate prices."""
+    if rejected:
+        return {"selected": False, "reason": "optional_status_bundle_invalid"}
+    if status_source is None:
+        return {"selected": False, "reason": "optional_status_missing"}
+    try:
+        validate_complete(status_source, require_fresh_parts=False)
+        manifest = json.loads((status_source / STATUS / "manifest.json").read_text(encoding="utf-8"))
+        if cache_fingerprint(source) != manifest["sourceFingerprint"]:
+            return {"selected": False, "reason": "optional_status_provenance_mismatch"}
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError, gzip.BadGzipFile):
+        return {"selected": False, "reason": "optional_status_incomplete_or_invalid"}
+    # Even old complete evidence is acceptable as historical input: the JS
+    # per-location timestamped fault screen rejects stale fault observations.
+    return {"selected": True, "reason": "compatible_historical_status",
+            "sourceFingerprint": manifest["sourceFingerprint"], "generatedAt": manifest.get("generatedAt")}
+
+
+def run(out: Path, *, source: Path = ROOT, status_source: Path | None = None,
+        status_input_rejected: bool = False, runner=subprocess.run) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Overlay output must be outside checkout")
-    validate_complete(status_source, require_fresh_parts=False)
     validate_state(source)
-    status_manifest = json.loads((status_source / STATUS / "manifest.json").read_text(encoding="utf-8"))
-    generated = datetime.fromisoformat(status_manifest["generatedAt"].replace("Z", "+00:00"))
-    if not 0 <= (datetime.now(timezone.utc) - generated).total_seconds() <= 72 * 3600:
-        raise ValueError("National status ledger is outside the existing 72-hour overlay window")
+    selection = select_optional_status(source, status_source, rejected=status_input_rejected)
     out.mkdir(parents=True, exist_ok=True)
     stage_state(source, out)
-    copy_input(status_source, out, STATUS)
+    # A previous build in the same workspace must not leak its old status into
+    # a new tariff generation. Never alter source inputs.
+    status_target = out / STATUS
+    if status_target.is_symlink():
+        raise ValueError("Unsafe staged status directory")
+    if status_target.exists():
+        shutil.rmtree(status_target)
+    if selection["selected"]:
+        copy_input(status_source, out, STATUS)
     copy_input(ROOT, out, VALIDATED)
     for relative in DIRECT:
         copy_input(ROOT, out, relative)
-    if cache_fingerprint(out) != status_manifest["sourceFingerprint"]:
-        raise ValueError("Status ledger and tariff cache have different provenance")
+    (out / STATUS_SELECTION).parent.mkdir(parents=True, exist_ok=True)
+    (out / STATUS_SELECTION).write_text(json.dumps(selection, sort_keys=True) + "\n", encoding="utf-8")
     for script in ("build_electroverse_france_evse_overlay.mjs", "audit_electroverse_status_gate_postbuild.mjs"):
         completed = runner(["node", str(ROOT / "scripts" / script)], cwd=out,
                            capture_output=True, text=True, check=False, timeout=1200)
@@ -99,9 +133,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--source", type=Path, default=ROOT)
-    parser.add_argument("--status-source", type=Path, required=True)
+    parser.add_argument("--status-source", type=Path)
+    parser.add_argument("--status-input-rejected", action="store_true")
     args = parser.parse_args()
-    run(args.out, source=args.source, status_source=args.status_source)
+    run(args.out, source=args.source, status_source=args.status_source,
+        status_input_rejected=args.status_input_rejected)
 
 
 if __name__ == "__main__":

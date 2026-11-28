@@ -1014,14 +1014,20 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                 status_bundle = dependencies / "FR_electroverse_status"
                 tariff_bundles = [(source, dependencies / source.replace(":", "_")) for source in ("FR:electroverse_daily", "FR:electroverse_full")]
                 present_tariffs = [(source, path) for source, path in tariff_bundles if path.is_dir()]
-                if not status_bundle.is_dir() or len(present_tariffs) != 1:
+                if len(present_tariffs) != 1:
                     return {"source": source_id, "status": "failed", "reason": "validated_dependency_missing", "attempts": 0}
                 try:
                     tariff_id, tariff_bundle = present_tariffs[0]
                     tariff_input = validated_dependency(tariff_bundle, tariff_id, "electroverse")
-                    status_input = validated_dependency(status_bundle, "FR:electroverse_status", "electroverse_status")
                 except (OSError, ValueError, KeyError, TypeError, RuntimeError, gzip.BadGzipFile):
                     return {"source": source_id, "status": "failed", "reason": "validated_dependency_invalid", "attempts": 0}
+                status_args = []
+                if status_bundle.exists():
+                    try:
+                        status_input = validated_dependency(status_bundle, "FR:electroverse_status", "electroverse_status")
+                        status_args = ["--status-source", str(status_input)]
+                    except (OSError, ValueError, KeyError, TypeError, RuntimeError, gzip.BadGzipFile):
+                        status_args = ["--status-input-rejected"]
             if waat_monta_dependency:
                 dependency = out_root / "input_dependencies/FR_waat_inventory"
                 if not dependency.is_dir():
@@ -1108,7 +1114,7 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                        if operator_module else [sys.executable, str(root / "v9_rebuild/nl_dotnl.py"), "--out", str(staged)]
                        if nl_module else [sys.executable, str(root / "v9_rebuild/electroverse.py"), "--out", str(staged), "--mode", spec["mode"]]
                        if electroverse_module else [sys.executable, str(root / "v9_rebuild/electroverse_status.py"), "--out", str(staged)]
-                       if status_module else [sys.executable, str(root / "v9_rebuild/electroverse_overlay.py"), "--out", str(staged), "--source", str(tariff_input), "--status-source", str(status_input)]
+                       if status_module else [sys.executable, str(root / "v9_rebuild/electroverse_overlay.py"), "--out", str(staged), "--source", str(tariff_input), *status_args]
                        if overlay_module else [sys.executable, str(root / "v9_rebuild/belib.py"), "--out", str(staged)]
                        if belib_module else [sys.executable, str(root / "v9_rebuild/ionity.py"), "--out", str(staged)]
                        if ionity_module else [sys.executable, str(root / "v9_rebuild/fastned.py"), "--out", str(staged)]
