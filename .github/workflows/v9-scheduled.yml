@@ -12,6 +12,12 @@ on:
     - cron: '17 6 * * *'
     - cron: '19 4 * * 3'
     - cron: '49 2 * * *'
+    - cron: '47 4 * * 1'
+    - cron: '47 3 * * 4'
+    - cron: '37 2 * * *'
+    - cron: '17 4 * * *'
+    - cron: '41 3 * * 3'
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -241,18 +247,26 @@ jobs:
 
   reviewed-renewal:
     name: reviewed-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","49 2 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","49 2 * * *","47 4 * * 1","47 3 * * 4","37 2 * * *","17 4 * * *","41 3 * * 3","17 3 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || (github.event.schedule == '49 2 * * *' && '[{"source":"FR:bfc_fixed_watch","slug":"FR_bfc_fixed_watch","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || (github.event.schedule == '49 2 * * *' && '[{"source":"FR:bfc_fixed_watch","slug":"FR_bfc_fixed_watch","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '47 4 * * 1' && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"fc06c7f02a86ebc3a791c138ff9560b3a28ce8c5","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"FR:fixed_tariff_secondary","slug":"FR_fixed_tariff_secondary","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '41 3 * * 3' && '[{"source":"FR:zewatt","slug":"FR_zewatt","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ matrix.ref }}
           persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        if: matrix.toolchain == 'yes'
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: matrix.toolchain == 'yes'
+        with:
+          node-version: '22'
       - name: Collect and verify the historical method
         env:
           SOURCE_ID: ${{ matrix.source }}
