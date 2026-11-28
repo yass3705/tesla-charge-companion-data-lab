@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 WAAT sharded pinned-inventory transfer
+run-name: V9 E55C last-good offline qualification
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -31,7 +31,7 @@ jobs:
           python - <<'PY'
           import json
           from pathlib import Path
-          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"WAAT sharded exact inventory transfer with isolated validated checkpoint","sourceCodeBase":"54e72020057708d2246c55a649fe85938041cdaa","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","waatInventoryArtifact":15265344986,"previousPublicRun":46173509095}
+          assert json.loads(Path('migration/v9/github-handoff-official-request.json').read_text()) == {"purpose":"E55C scheduled latest-good selection offline qualification","sourceCodeBase":"7cd33f9154e676ea2e265599d91bf6d3c35f3454","mainSha":"8fa39e56048fe6131e99b531559653a756ce9608","seedArtifact":15273375355}
           PY
           git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "8fa39e56048fe6131e99b531559653a756ce9608"
@@ -39,86 +39,39 @@ jobs:
       - name: Test existing source contracts
         env:
           PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
-        run: python -m unittest discover -s tests -p 'test_v9_waat*.py' && python -m unittest discover -s tests -p 'test_v9_electric55_chain.py'
+        run: python -m unittest discover -s tests -p 'test_v9_electric55_chain.py' && python -m unittest discover -s tests -p 'test_v9_electric55_latest.py'
       - name: Verify both exact immutable packages off supplier network
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/restore-proof"
           python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/waat-seed" | tee "$RUNNER_TEMP/restore-proof/waat.json"
           python scripts/restore_v9_reviewed_seeds.py e55c "$RUNNER_TEMP/e55c-seed" | tee "$RUNNER_TEMP/restore-proof/e55c.json"
+      - name: Verify scheduled restore using real seed bytes and simulated scheduled metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee "$RUNNER_TEMP/restore-proof/scheduled-replay.json"
+          import hashlib, json, os
+          from pathlib import Path
+          from scripts.restore_v9_electric55_latest import restore_scheduled, REPO_ID, NAME, SEED
+          from scripts.restore_v9_reviewed_seeds import api
+          raw = api(f"actions/artifacts/{SEED}/zip")
+          art = {"id": SEED, "size_in_bytes": 369529, "digest": "sha256:76367027b2b5706ad8ca3d979461e89165e764a7aeb916fe735b2fbc60378597"}
+          proof = restore_scheduled(({"id": 46168460992}, {"id": 141051757556}, art), Path(os.environ["RUNNER_TEMP"])/"scheduled-replay", lambda path: raw)
+          assert proof["finalSha256"] == "82fe764ce1c3f9c97d7f63c2aef86853b2439062bd072e75e38de39319aa6981"
+          proof["mode"] = "offline_simulated_scheduled_metadata_real_seed_bytes"
+          print(json.dumps(proof, sort_keys=True))
+          PY
       - name: Public repository safety scan
         run: python scripts/public_safety_check.py .
       - name: Retain restore proofs
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tcc-v9-reviewed-seed-restore
+          name: tcc-v9-e55c-last-good-offline
           path: ${{ runner.temp }}/restore-proof
           if-no-files-found: warn
-          retention-days: 30
-  waat-sharded:
-    needs: preflight
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - name: Install historical browser driver
-        run: npm install --no-save --package-lock=false playwright-core@1.55.0
-      - name: Restore exact verified inventory
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/restore_v9_reviewed_seeds.py waat "$RUNNER_TEMP/v9/input_dependencies/FR_waat_inventory"
-      - name: Execute the preserved four-shard method once
-        run: python -m v9_rebuild.orchestrator --source FR:waat_monta_sharded --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
-      - name: Retain validated collection
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-waat-monta-sharded
-          path: |
-            ${{ runner.temp }}/v9/manifest.json
-            ${{ runner.temp }}/v9/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure only
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-waat-monta-sharded-failure
-          path: |
-            ${{ runner.temp }}/v9/manifest.json
-            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Validate retained checkpoint without promoting it
-        id: checkpoint
-        if: failure()
-        run: |
-          python - <<'PY'
-          import os
-          from pathlib import Path
-          from v9_rebuild.waat_monta_sharded import validate_checkpoint, shard_path
-          root = Path(os.environ["RUNNER_TEMP"]) / "v9/checkpoints/FR_waat_monta_sharded"
-          present = root.is_dir() and any((root / shard_path(i)).is_file() for i in range(4))
-          if present:
-              validate_checkpoint(root)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("verified=" + str(present).lower(), file=out)
-          PY
-      - name: Retain verified partial checkpoint, not a collection
-        if: failure() && steps.checkpoint.outputs.verified == 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-waat-monta-sharded-checkpoint
-          path: ${{ runner.temp }}/v9/checkpoints/FR_waat_monta_sharded
-          if-no-files-found: error
           retention-days: 30
