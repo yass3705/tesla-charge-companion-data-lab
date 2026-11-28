@@ -5,6 +5,13 @@ on:
     - cron: '37 3 * * *'
     - cron: '53 8 * * *'
     - cron: '27 * * * *'
+    - cron: '17 4 * * 2,5'
+    - cron: '17 10 * * *'
+    - cron: '41 5 * * 3'
+    - cron: '17 6 * * 3'
+    - cron: '17 6 * * *'
+    - cron: '19 4 * * 3'
+    - cron: '49 2 * * *'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -229,4 +236,45 @@ jobs:
             ${{ runner.temp }}/fx/manifest.json
             ${{ runner.temp }}/fx/objects
           if-no-files-found: error
+          retention-days: 30
+
+
+  reviewed-renewal:
+    name: reviewed-renewal (${{ matrix.source }})
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","49 2 * * *"]'), github.event.schedule)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || (github.event.schedule == '49 2 * * *' && '[{"source":"FR:bfc_fixed_watch","slug":"FR_bfc_fixed_watch","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || '[]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Collect and verify the historical method
+        env:
+          SOURCE_ID: ${{ matrix.source }}
+          PYTHON_BIN: ${{ matrix.python }}
+        run: >-
+          "$PYTHON_BIN" -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Retain validated source package
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized technical failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+          if-no-files-found: warn
           retention-days: 30
