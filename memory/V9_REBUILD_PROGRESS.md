@@ -2101,3 +2101,13 @@ L’utilisateur autorise désormais l’activation progressive permanente des ca
 Sur la branche Production `333dbe7`, une comparaison locale Firefox d’Amsterdam 100 km a donné 55,127 s puis 52,135 s. Les 64 019 résultats et les signatures des montants, du classement, de la carte et de la page sont identiques. Les cinq tests de politique nationale/classement/portée passent. Cette mesure isolée laisse la limite de performance ouverte. Le brouillon de recette du 28 novembre reste la référence.
 
 Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plenitude depuis le reçu suisse et contrôler le premier job DRIVECO planifié avec son manifeste et son artefact.
+
+### 28 novembre — Contrats réutilisés et reprise d’une source planifiée
+
+Le pilote borné 46151305850 livre trois transmissions vérifiées individuellement après téléchargement (Plenitude closeout depuis son parent suisse signé, BFC watch, La Borne Bleue). Le run global a échoué. Delmonicos, France fixed watch et TE63 ont des diagnostics signés, conservés hors promotion. 46 transferts restent à vérifier. Le contrôle local sur la réponse OICP constate deux identifiants CH*ECU revendiqués par plusieurs opérateurs. L’enrichissement propriétaire et ses descendants restent bloqués sur cette ambiguïté. Aucun nouvel audit Electroverse.
+
+Le restaurateur des dépendances accepte désormais un parent planifié sur main si son événement, son workflow, sa source, sa version et son reçu sont vérifiés. L’artefact FX 15262654180 a été restauré réellement dans un répertoire isolé après contrôle du ZIP, du manifeste et des fichiers. Les anciens reçus restent utilisables exclusivement sur leur branche d’origine.
+
+Sur le Mac, un observateur ponctuel en lecture seule est enregistré auprès de launchd pour le premier job DRIVECO de la PR 347. Avant son créneau du 29 novembre à 08 h 53 UTC, le contrôle retourne awaiting_schedule. Le Mac doit être allumé avec la session utilisateur accessible. Résultat privé dans le cache nov28-followup/driveco-observer/outcome.json. Le dernier ZIP DRIVECO validé reste disponible localement et son SHA a été recontrôlé. L’observateur ne déclenche aucun workflow et ne publie aucun résultat.
+
+Production 19c90bb : mesure locale Amsterdam 100 km à 51,432 s, mêmes signatures des 64 019 résultats, cinq contrôles de classement/portée réussis. Performance G8 encore ouverte. Le brouillon de recette utilisateur est conservé.

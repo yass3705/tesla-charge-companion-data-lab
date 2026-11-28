@@ -2512,3 +2512,5 @@ L’utilisateur autorise désormais l’activation progressive permanente des ca
 Sur la branche Production `333dbe7`, une comparaison locale Firefox d’Amsterdam 100 km a donné 55,127 s puis 52,135 s. Les 64 019 résultats et les signatures des montants, du classement, de la carte et de la page sont identiques. Les cinq tests de politique nationale/classement/portée passent. Cette mesure isolée laisse la limite de performance ouverte. Le brouillon de recette du 28 novembre reste la référence.
 
 Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plenitude depuis le reçu suisse et contrôler le premier job DRIVECO planifié avec son manifeste et son artefact.
+
+28 novembre — PR 347 fusionnée sur autorisation. Premier DRIVECO planifié en attente du 29 novembre, contrôle ponctuel enregistré sur le Mac. Douze transmissions supplémentaires vérifiées sur deux pilotes, 46 restantes. Parent FX planifié restauré réellement. Amsterdam local 51,432 s à couverture et montants identiques. Voir le journal de reconstruction et les reçus dans docs/v9-rebuild/evidence/renewal-20261128/.

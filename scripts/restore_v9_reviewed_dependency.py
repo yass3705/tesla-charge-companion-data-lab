@@ -12,9 +12,21 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts.check_v9_neutralized_main import reviewed_scheduled_source
 from v9_rebuild.orchestrator import safe_relative, validated_dependency
 
 REPO = "yass3705/tesla-charge-companion-data-lab"
+
+
+def reviewed_origin(source_id, receipt, parent):
+    if (parent["id"] != receipt["runId"] or parent["head_sha"] != receipt["runHeadSha"]
+            or parent["head_branch"] != receipt.get("runBranch", "rebuild/v9-20261020")):
+        return False
+    if parent["head_branch"] == "rebuild/v9-20261020":
+        return True
+    return (parent["head_branch"] == "main" and receipt.get("jobConclusion") == "success"
+            and reviewed_scheduled_source(source_id, parent["head_sha"],
+                                         receipt.get("workflowId"), receipt.get("event")))
 
 
 def restore(source_id, out):
@@ -27,8 +39,7 @@ def restore(source_id, out):
     api = lambda path: subprocess.check_output(["gh", "api", path])
     metadata = json.loads(api(endpoint))
     parent = metadata["workflow_run"]
-    if (metadata["expired"] or parent["head_branch"] != "rebuild/v9-20261020"
-            or parent["id"] != receipt["runId"] or parent["head_sha"] != receipt["runHeadSha"]
+    if (metadata["expired"] or not reviewed_origin(source_id, receipt, parent)
             or metadata["digest"] != "sha256:" + receipt["artifactZipSha256"]):
         raise ValueError("Dependency GitHub origin or digest changed")
     out = out.resolve()
