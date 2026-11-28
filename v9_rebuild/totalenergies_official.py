@@ -55,7 +55,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script), "--out", str(out / "out/totalenergies")],
                        cwd=out, capture_output=True, text=True, timeout=900, check=False)
     if completed.returncode:
-        raise historical_failure("Historical TotalEnergies official method failed", completed)
+        raise historical_failure("Historical TotalEnergies official method failed", completed, source_file=SCRIPT.name)
     for old, new in ((TEMP, OUTPUT), (TEMP_REPORT, REPORT)):
         destination = out / new
         destination.parent.mkdir(parents=True, exist_ok=True)

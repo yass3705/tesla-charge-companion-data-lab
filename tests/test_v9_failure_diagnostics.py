@@ -20,3 +20,22 @@ class FailureDiagnostics(unittest.TestCase):
         result=process_failure(subprocess.CompletedProcess([],2,stdout='{"offset":0,"nextOffset":"secret","locations":true}\nnot json',stderr='private header'))
         self.assertEqual(result['progress'],[{'offset':0}]);self.assertIsNone(result['exceptionType'])
         self.assertEqual(result['httpStatuses'],[]);self.assertFalse(result['rawLogsStored'])
+
+    def test_nested_known_source_frame_is_retained_without_raw_error(self):
+        from v9_rebuild.failure_diagnostics import historical_failure
+        marker = "private-example-text-not-for-artifacts"
+        inner = subprocess.CompletedProcess([], 1, stdout="",
+            stderr='Traceback (most recent call last):\n  File "/private/source/etotem_official.py", line 52, in fetch\n'
+                   '  File "/private/other/unrelated.py", line 99, in unrelated\n'
+                   'urllib.error.HTTPError: HTTP Error 404: ' + marker)
+        wrapped = historical_failure("Historical official method failed", inner,
+                                     source_file="etotem_official.py")
+        outer = process_failure(subprocess.CompletedProcess([], 1, stdout="",
+                                stderr="RuntimeError: " + str(wrapped)))
+        self.assertEqual(outer["httpStatuses"], [404])
+        self.assertEqual(outer["frames"], [
+            {"file": "etotem_official.py", "line": 52, "function": "fetch"}])
+        self.assertNotIn(marker, str(wrapped))
+        self.assertNotIn("/private", str(wrapped))
+        self.assertNotIn("unrelated.py", str(wrapped))
+        self.assertFalse(outer["rawLogsStored"])

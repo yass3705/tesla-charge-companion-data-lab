@@ -58,7 +58,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script), "--out", str(out / "out/shell_recharge")],
                        cwd=out, capture_output=True, text=True, timeout=1800, check=False)
     if completed.returncode:
-        raise historical_failure("Historical Shell official method failed", completed)
+        raise historical_failure("Historical Shell official method failed", completed, source_file=SCRIPT.name)
     for old, new in ((TEMP, OUTPUT), (TEMP_REPORT, REPORT)):
         destination = out / new
         destination.parent.mkdir(parents=True, exist_ok=True)

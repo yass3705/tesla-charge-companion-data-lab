@@ -1,0 +1,193 @@
+{
+  "runId": 46162765462,
+  "runHeadSha": "58cda381d7d3a80a6c447097cde8adb5eb4c2571",
+  "runConclusion": "failure",
+  "preflight": {
+    "jobId": 141033576304,
+    "artifactId": 15270347258,
+    "jobConclusion": "success",
+    "g0": "PASS",
+    "g2": "FAIL_EXPECTED_31_OPEN",
+    "publicSafety": "PASS"
+  },
+  "failed": [
+    {
+      "source": "FR:alize_toulouse",
+      "jobId": 141034074813,
+      "artifactId": 15269633508,
+      "artifactZipSha256": "2c537a91ca046709c376ecf84cdeb91e82269ef01dd8d9f4b1ea4943741eda84",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "exceptionType": "RuntimeError",
+        "processExitCode": 1,
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 157,
+            "function": "<module>"
+          },
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 114,
+            "function": "main"
+          },
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 84,
+            "function": "validate_source"
+          }
+        ],
+        "rawLogsStored": false
+      },
+      "diagnosis": "historical evidence validation failed",
+      "promoted": false
+    },
+    {
+      "source": "FR:sigeif",
+      "jobId": 141034074807,
+      "artifactId": 15270443338,
+      "artifactZipSha256": "12f272b687a92f3f70844efba908acc3ab7c027808279d86c9d6dce1b556a7ce",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "exceptionType": "RuntimeError",
+        "processExitCode": 1,
+        "httpStatuses": [
+          404
+        ],
+        "frames": [
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 157,
+            "function": "<module>"
+          },
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 111,
+            "function": "main"
+          },
+          {
+            "file": "operator_manifest_runner.py",
+            "line": 63,
+            "function": "fetch"
+          }
+        ],
+        "rawLogsStored": false
+      },
+      "diagnosis": "HTTP 404; specific URL not recorded",
+      "promoted": false
+    },
+    {
+      "source": "GL:suc_tracker",
+      "jobId": 141034074782,
+      "artifactId": 15270641706,
+      "artifactZipSha256": "152be5a73d668c1a96cd1eedd8a3891e95cc221fb23ab519ac08dc127fea27cd",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "exceptionType": "RuntimeError",
+        "processExitCode": 1,
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "suc_tracker.py",
+            "line": 74,
+            "function": "<module>"
+          },
+          {
+            "file": "suc_tracker.py",
+            "line": 70,
+            "function": "main"
+          },
+          {
+            "file": "suc_tracker.py",
+            "line": 61,
+            "function": "run"
+          }
+        ],
+        "rawLogsStored": false
+      },
+      "diagnosis": "nested collector failure",
+      "promoted": false
+    },
+    {
+      "source": "FR:fixed_tariff_core",
+      "jobId": 141034074814,
+      "artifactId": 15270473197,
+      "artifactZipSha256": "94b7f3bb544fbf4ecd92d9e6e8fcb3a5cd3a89faeb3d4ff833ff16bd9d",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "exceptionType": "ValueError",
+        "processExitCode": 1,
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "france_fixed_core.py",
+            "line": 67,
+            "function": "<module>"
+          },
+          {
+            "file": "france_fixed_core.py",
+            "line": 63,
+            "function": "main"
+          },
+          {
+            "file": "france_fixed_core.py",
+            "line": 56,
+            "function": "run"
+          },
+          {
+            "file": "france_fixed_core.py",
+            "line": 29,
+            "function": "validate_output"
+          }
+        ],
+        "rawLogsStored": false
+      },
+      "diagnosis": "fixed tariff report contract rejected; reason not established",
+      "promoted": false
+    },
+    {
+      "source": "ES:fixed_tariff_core",
+      "jobId": 141034074751,
+      "artifactId": 15269793460,
+      "artifactZipSha256": "018a77b2287ae7f9a8c3f0e41ba9e51f96d0150cdf4d2e7117707a6a48c1cbe9",
+      "zipAndCrcVerified": true,
+      "reason": "collector_exit_nonzero",
+      "attempts": 1,
+      "process": {
+        "exceptionType": "RuntimeError",
+        "processExitCode": 1,
+        "httpStatuses": [],
+        "frames": [
+          {
+            "file": "spain_fixed_core.py",
+            "line": 67,
+            "function": "<module>"
+          },
+          {
+            "file": "spain_fixed_core.py",
+            "line": 63,
+            "function": "main"
+          },
+          {
+            "file": "spain_fixed_core.py",
+            "line": 55,
+            "function": "run"
+          }
+        ],
+        "rawLogsStored": false
+      },
+      "diagnosis": "nested collector failure",
+      "promoted": false
+    }
+  ],
+  "decision": "Preserve last-good; do not infer price change or replace a missing source. Inspect exact cause before changing any method."
+}

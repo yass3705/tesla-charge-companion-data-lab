@@ -31,9 +31,19 @@ def process_failure(completed) -> dict:
             'rawLogsStored': False}
 
 
-def historical_failure(label, completed):
-    """Carry only numeric HTTP evidence across the subprocess boundary."""
+def historical_failure(label, completed, *, source_file=None):
+    """Carry numeric HTTP evidence and optional bounded source-frame coordinates."""
     diagnostic = process_failure(completed)
     statuses = sorted(set(diagnostic["httpStatuses"]))
     suffix = " ".join(f"HTTP Error {code}:" for code in statuses)
-    return RuntimeError(f"{label} (exit {completed.returncode}) {suffix}".rstrip())
+    message = f"{label} (exit {completed.returncode}) {suffix}".rstrip()
+    # Only the caller's known script filename, numeric line and restricted
+    # function identifier cross this boundary, never the source error text.
+    if source_file and re.fullmatch(r"[a-z0-9_]{1,80}\.py", source_file):
+        for frame in diagnostic["frames"]:
+            if (frame["file"] == source_file
+                    and 0 < frame["line"] < 1000000
+                    and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,80}|<module>", frame["function"])):
+                message += '\n  File "scripts/{}", line {}, in {}'.format(
+                    source_file, frame["line"], frame["function"])
+    return RuntimeError(message)

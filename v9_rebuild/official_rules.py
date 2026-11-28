@@ -186,7 +186,7 @@ def run(out: Path, source: str, *, runner=subprocess.run) -> None:
     result = runner([sys.executable, str(ROOT / f"scripts/{source}_official.py"), "--out", str(out / temp)],
                     cwd=out, capture_output=True, text=True, timeout=900, check=False)
     if result.returncode:
-        raise historical_failure(f"Historical {source} official method failed", result)
+        raise historical_failure(f"Historical {source} official method failed", result, source_file=f"{source}_official.py")
     (out / output).parent.mkdir(parents=True, exist_ok=True)
     (out / report).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(out / temp / output.name, out / output)

@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: V9 G2 isolated independent transfers - lot 2
+run-name: V9 G2 official transfers and diagnostic retries - lot 3
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -28,7 +28,7 @@ jobs:
           import json
           from pathlib import Path
           req = json.loads(Path('migration/v9/github-handoff-official-request.json').read_text())
-          assert req == {"purpose":"Bounded G2 transfer validation of six additional preserved independent methods","mainSha":"b6a4652130b68a2e1565aa4ac3bfdb0045d9b386","sourceCodeBase":"eacf9a4d3c0c83599417041cc3c17dec71218c5c","sources":["FR:alize_toulouse","FR:sigeif","GL:suc_tracker","FR:qwello_saone_et_loire","FR:fixed_tariff_core","ES:fixed_tariff_core"],"workersPerSource":1,"attempts":1,"maxParallel":2}
+          assert req == {"purpose":"G2 lot 3: two independent official methods and four bounded diagnostic retries with nested source frames","mainSha":"b6a4652130b68a2e1565aa4ac3bfdb0045d9b386","sourceCodeBase":"301329d041bd721e07eec7dba5063d5cd146b93d","sources":["FR:shell_recharge_official","FR:totalenergies_official","FR:etotem_official","FR:electric55_official","FR:plenitude_official","FR:zunder_official"],"workersPerSource":1,"attempts":1,"maxParallel":2}
           PY
           git fetch --no-tags --filter=blob:none --depth=40 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "b6a4652130b68a2e1565aa4ac3bfdb0045d9b386"
@@ -48,18 +48,20 @@ jobs:
           p = Path(os.environ["RUNNER_TEMP"]) / "g2-preflight"
           g0, g2 = (json.loads((p / f"{name}.json").read_text()) for name in ("g0", "g2"))
           assert g0["status"] == "PASS" and g0["archivedWorkflows"] == 1207 and g0["activeMainWorkflows"] == 1
-          assert g2["status"] == "fail" and g2["registered_source_instances"] == 135 and len(g2["github_handoff_unverified"]) == 31
-          assert set(["FR:alize_toulouse","FR:sigeif","GL:suc_tracker","FR:qwello_saone_et_loire","FR:fixed_tariff_core","ES:fixed_tariff_core"]) <= set(g2["github_handoff_unverified"])
+          assert g2["status"] == "fail" and g2["registered_source_instances"] == 135 and len(g2["github_handoff_unverified"]) == 30
+          assert set(["FR:shell_recharge_official","FR:totalenergies_official","FR:etotem_official","FR:electric55_official","FR:plenitude_official","FR:zunder_official"]) <= set(g2["github_handoff_unverified"])
           expected = {
               "active workflow set differs from the two approved read-only workflows",
               "workflow write/trigger risk: v9-scheduled.yml",
               "workflow write/trigger risk: v9-tariff-restoration-pilot.yml",
-              "GitHub artifact handoffs remain unverified: 31",
+              "GitHub artifact handoffs remain unverified: 30",
               "execution registry remains explicitly partial",
           }
           print(json.dumps(g2, ensure_ascii=False))
           assert set(g2["errors"]) == expected, "Unexpected G2 blocker: do not acquire"
           PY
+      - name: Test sanitized nested diagnostics and preserved official contracts offline
+        run: python -m unittest discover -s tests -p test_v9_failure_diagnostics.py && python -m unittest discover -s tests -p test_v9_official_rules.py
       - name: Public repository safety scan
         run: python scripts/public_safety_check.py .
       - name: Retain the preflight evidence
@@ -74,12 +76,12 @@ jobs:
     needs: preflight
     if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        source: ["FR:alize_toulouse","FR:sigeif","GL:suc_tracker","FR:qwello_saone_et_loire","FR:fixed_tariff_core","ES:fixed_tariff_core"]
+        source: ["FR:shell_recharge_official","FR:totalenergies_official","FR:etotem_official","FR:electric55_official","FR:plenitude_official","FR:zunder_official"]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -87,9 +89,9 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.11'
-      - name: Ensure the preserved Qwello PDF extractor is available
-        if: matrix.source == 'FR:qwello_saone_et_loire'
-        run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+      - name: Install the historical Shell browser dependency
+        if: matrix.source == 'FR:shell_recharge_official'
+        run: python -m pip install --disable-pip-version-check selenium
       - name: Renew the preserved source once and validate its contract
         env:
           SOURCE_ID: ${{ matrix.source }}
