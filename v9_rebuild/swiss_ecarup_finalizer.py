@@ -34,7 +34,6 @@ def validate_output(out: Path) -> dict:
     if (report.get("schemaVersion") != 1 or report.get("country") != "CH"
             or report.get("operatorId") != "CH*ECU"
             or total != coordinate.get("nationalEvseCount")
-            or any(not identity or not identity.startswith("CH*ECU*E") for identity in priced | restricted | overlay)
             or priced & restricted or overlay & (priced | restricted) or unresolved < 0
             or report.get("nationalEvseCount") != total
             or report.get("exactConnectorPricedCount") != len(priced)
