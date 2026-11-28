@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import contract_line, historical_failure
 
 SCRIPT = Path("scripts/refresh_fixed_tariffs_france_delmonicos.py")
 DATA = Path("data/operator_direct/delmonicos_direct_france_20261001.json")
@@ -27,15 +28,36 @@ def validate_output(out: Path, seed: Path = ROOT / DATA) -> dict:
     new.pop("refresh", None)
     entries = report.get("sources")
     mapped = (after.get("directMapped") or {}).get("stations") or []
-    if (old != new or after.get("country") != "FR" or not isinstance(entries, list)
-            or len(entries) != 2 or {item.get("url") for item in entries} != set(before["refresh"]["sourceHashes"])
-            or any(item.get("status") != "unchanged" for item in entries)
-            or after.get("refresh", {}).get("lastResult") != "validated"
-            or any((station.get("directTariff") or {}).get("energyEurPerKwh")
-                   != report.get("delmonicosOrneTariffEurPerKwh") for station in mapped)
-            or report.get("resolvedStations") != len((after.get("directMapped") or {}).get("stations") or [])
-               + len((after.get("migratedFreshmileHomecourt") or {}).get("stations") or [])):
-        raise ValueError("Delmonicos source changed or preserved tariff altered")
+    diagnostics = []
+    def fail(code, **fields):
+        diagnostics.append(contract_line(code, **fields))
+    if old != new:
+        fail("delmonicos_seed_changed")
+    if after.get("country") != "FR":
+        fail("delmonicos_country")
+    if not isinstance(entries, list):
+        fail("delmonicos_sources_schema")
+    else:
+        if len(entries) != 2:
+            fail("delmonicos_sources_count", expected=2, observed=len(entries))
+        if {item.get("url") for item in entries} != set(before["refresh"]["sourceHashes"]):
+            fail("delmonicos_source_keys")
+        source_keys = list(before["refresh"]["sourceHashes"])
+        for index, item in enumerate(entries):
+            if item.get("status") != "unchanged":
+                url = item.get("url")
+                source_index = source_keys.index(url) if url in source_keys else index
+                fail("delmonicos_source_status", sourceIndex=source_index, status=item.get("status"))
+    if after.get("refresh", {}).get("lastResult") != "validated":
+        fail("delmonicos_last_result", status=after.get("refresh", {}).get("lastResult"))
+    for index, station in enumerate(mapped):
+        if (station.get("directTariff") or {}).get("energyEurPerKwh") != report.get("delmonicosOrneTariffEurPerKwh"):
+            fail("delmonicos_tariff_mismatch", stationIndex=index)
+    expected_resolved = len(mapped) + len((after.get("migratedFreshmileHomecourt") or {}).get("stations") or [])
+    if report.get("resolvedStations") != expected_resolved:
+        fail("delmonicos_resolved_count", expected=expected_resolved, observed=report.get("resolvedStations"))
+    if diagnostics:
+        raise ValueError("Delmonicos source changed or preserved tariff altered\n" + "\n".join(diagnostics))
     return after
 
 
@@ -49,7 +71,7 @@ def run(out: Path, *, seed: Path = ROOT / DATA, runner=subprocess.run) -> None:
     result = runner([sys.executable, str(out / SCRIPT)], cwd=out, capture_output=True,
                     text=True, timeout=300, check=False)
     if result.returncode:
-        raise RuntimeError("Historical Delmonicos watch failed")
+        raise historical_failure("Historical Delmonicos watch failed", result, source_file=SCRIPT.name)
     validate_output(out, seed)
 
 

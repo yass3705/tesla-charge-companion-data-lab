@@ -39,3 +39,23 @@ class FailureDiagnostics(unittest.TestCase):
         self.assertNotIn("/private", str(wrapped))
         self.assertNotIn("unrelated.py", str(wrapped))
         self.assertFalse(outer["rawLogsStored"])
+
+    def test_contract_marker_is_typed_and_nested(self):
+        from v9_rebuild.failure_diagnostics import contract_line, historical_failure
+        secret = "never-export-this-credential"
+        line = contract_line("avia_unit_failure", stage="map", httpStatus=429,
+                             stationUuid=secret, priceReason=secret, raw=secret)
+        inner = subprocess.CompletedProcess([], 1, stdout="", stderr=line)
+        wrapped = historical_failure("Historical method failed", inner)
+        outer = process_failure(subprocess.CompletedProcess([], 1, stdout="", stderr=str(wrapped)))
+        self.assertEqual(outer["contractDiagnostics"], [{"code":"avia_unit_failure", "stage":"map", "httpStatus":429}])
+        self.assertNotIn(secret, str(wrapped))
+        self.assertNotIn(secret, json.dumps(outer))
+        forged = 'TCC_CONTRACT_DIAGNOSTIC {"code":"unknown","secret":"'+secret+'"}'
+        self.assertEqual(process_failure(subprocess.CompletedProcess([],1,stdout="",stderr=forged))["contractDiagnostics"], [])
+
+    def test_curl_status_is_numeric_without_raw_text(self):
+        from v9_rebuild.failure_diagnostics import observed_http_statuses
+        self.assertEqual(observed_http_statuses("curl: (22) The requested URL returned error: 503"), [503])
+        self.assertEqual(observed_http_statuses("HTTP Error 429: arbitrary secret"), [429])
+        self.assertEqual(observed_http_statuses("unknown"), [])

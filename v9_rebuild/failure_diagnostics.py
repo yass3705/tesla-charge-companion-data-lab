@@ -6,11 +6,86 @@ from pathlib import PurePath
 
 PROGRESS_FIELDS = {'page', 'offset', 'locations', 'nextOffset', 'runningLocations', 'runningEvses'}
 
+# Only exact, reviewed codes and typed fields may pass through nested errors.
+# No source text, arbitrary exception message, URL, account or credential.
+CONTRACT_FIELDS = {
+    "delmonicos_seed_changed": (),
+    "delmonicos_country": (),
+    "delmonicos_sources_schema": (),
+    "delmonicos_sources_count": ("expected", "observed"),
+    "delmonicos_source_keys": (),
+    "delmonicos_source_status": ("sourceIndex", "status"),
+    "delmonicos_last_result": ("status",),
+    "delmonicos_tariff_mismatch": ("stationIndex",),
+    "delmonicos_resolved_count": ("expected", "observed"),
+    "avia_missing_credential": (),
+    "avia_unit_failure": ("stage", "unitIndex", "httpStatus", "priceReason", "observed", "evseId", "stationUuid", "bbox", "locationStatus"),
+    "avia_recovery": ("retryPass", "previousFailures", "remainingFailures", "stationUuid"),
+    "avia_summary": ("mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"),
+}
+STATUS_VALUES = {"unchanged", "baseline_established", "source_context_changed_review_required", "fetch_failed_keep_last_valid", "validated", "unknown"}
+NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"}
+DIAG_PREFIX = "TCC_CONTRACT_DIAGNOSTIC "
+
+def safe_contract_row(row):
+    if not isinstance(row, dict):
+        return None
+    code = row.get("code")
+    if not isinstance(code, str) or code not in CONTRACT_FIELDS:
+        return None
+    out = {"code": code}
+    for key in CONTRACT_FIELDS[code]:
+        value = row.get(key)
+        if key in NUMERIC_FIELDS and type(value) is int and 0 <= value <= 1000000000:
+            out[key] = value
+        elif key == "httpStatus" and type(value) is int and 100 <= value <= 599:
+            out[key] = value
+        elif key == "status" and isinstance(value, str) and value in STATUS_VALUES:
+            out[key] = value
+        elif key == "stage" and isinstance(value, str) and value in {"map", "detail", "simulate", "price"}:
+            out[key] = value
+        elif key == "priceReason" and isinstance(value, str) and value in {"unexpected_simulated_location_count", "missing_price_per_kwh"}:
+            out[key] = value
+        elif key == "locationStatus" and isinstance(value, str) and value in {"AVAILABLE", "NOT_AVAILABLE"}:
+            out[key] = value
+        elif key == "evseId" and isinstance(value, str) and re.fullmatch(r"CH\*AVI\*[A-Za-z0-9*_-]{1,60}", value):
+            out[key] = value
+        elif key == "stationUuid" and isinstance(value, str) and re.fullmatch(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}", value):
+            out[key] = value
+        elif key == "bbox" and isinstance(value, list) and len(value) == 4 and all(type(v) in (float, int) and -180 <= v <= 180 for v in value):
+            out[key] = value
+    return out
+
+def contract_line(code, **fields):
+    row = safe_contract_row({"code": code, **fields})
+    if row is None:
+        raise ValueError("Unregistered diagnostic code")
+    return DIAG_PREFIX + json.dumps(row, sort_keys=True, separators=(",", ":"))
+
+def contract_rows(stderr):
+    rows = []
+    for line in stderr.splitlines():
+        # A first marker can be preceded by an exception class/message;
+        # nested helper emits each marker on a distinct subsequent line.
+        if not line.startswith(DIAG_PREFIX):
+            continue
+        try:
+            row = safe_contract_row(json.loads(line[len(DIAG_PREFIX):]))
+        except (ValueError, TypeError):
+            continue
+        if row is not None:
+            rows.append(row)
+    return rows
+
+def observed_http_statuses(text):
+    # Numeric statuses only, from known urllib/curl diagnostic patterns.
+    return [int(x) for x in re.findall(r"HTTP Error ([1-5][0-9]{2})(?=[:\s]|$)|curl: \(22\) The requested URL returned error: ([1-5][0-9]{2})(?=[:\s]|$)", str(text)) for x in x if x]
+
 def process_failure(completed) -> dict:
     stderr = str(getattr(completed, 'stderr', None) or '')
     stdout = str(getattr(completed, 'stdout', None) or '')
     exceptions = re.findall(r'^([A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)):', stderr, re.M)
-    statuses = [int(x) for x in re.findall(r'HTTP Error ([1-5][0-9]{2})(?=[:\s])', stderr)]
+    statuses = observed_http_statuses(stderr)
     frames = [{'file': PurePath(path).name, 'line': int(line), 'function': function}
               for path, line, function in re.findall(
                   r'File "([^"\n]+\.py)", line ([0-9]+), in ([A-Za-z_][A-Za-z0-9_]*|<module>)', stderr)]
@@ -28,7 +103,7 @@ def process_failure(completed) -> dict:
     return {'schemaVersion': 1, 'processExitCode': completed.returncode,
             'exceptionType': exceptions[-1] if exceptions else None,
             'httpStatuses': statuses, 'frames': frames[-12:], 'progress': progress,
-            'rawLogsStored': False}
+            'rawLogsStored': False, 'contractDiagnostics': contract_rows(stderr)}
 
 
 def historical_failure(label, completed, *, source_file=None):
@@ -46,4 +121,6 @@ def historical_failure(label, completed, *, source_file=None):
                     and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,80}|<module>", frame["function"])):
                 message += '\n  File "scripts/{}", line {}, in {}'.format(
                     source_file, frame["line"], frame["function"])
+    for row in diagnostic['contractDiagnostics']:
+        message += '\n' + contract_line(row['code'], **{k: v for k, v in row.items() if k != 'code'})
     return RuntimeError(message)

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.orchestrator import ROOT
+from v9_rebuild.failure_diagnostics import contract_line, historical_failure, observed_http_statuses
 
 COLLECT = Path("scripts/collect_avia_switzerland_guest.py")
 RECONCILE = Path("scripts/reconcile_avia_switzerland_guest.py")
@@ -54,6 +55,36 @@ def validate_output(out: Path) -> dict:
     return report
 
 
+def failed_guest_diagnostics(result, output: Path) -> list[str]:
+    rows = []
+    stderr = str(getattr(result, "stderr", None) or "")
+    if getattr(result, "returncode", None) == 2 and "Missing AVIA_APIM_SUBSCRIPTION_KEY" in stderr.splitlines():
+        rows.append(contract_line("avia_missing_credential"))
+    if not output.is_file():
+        return rows
+    try:
+        data = json.loads(output.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return rows
+    if not isinstance(data, dict):
+        return rows
+    counts = data.get("counts") or {}
+    if isinstance(counts, dict):
+        rows.append(contract_line("avia_summary", **{k: counts.get(k) for k in ("mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors")}))
+    for key in ("mapErrors", "failures"):
+        for index, unit in enumerate(data.get(key) or []):
+            if not isinstance(unit, dict):
+                continue
+            err = unit.get("error")
+            statuses = observed_http_statuses(err) if isinstance(err, str) else []
+            price = err if isinstance(err, dict) else {}
+            fields = {"stage": unit.get("stage"), "unitIndex": index, "httpStatus": statuses[-1] if statuses else None, "priceReason": price.get("reason"), "observed": price.get("count"), "evseId": unit.get("evseId"), "stationUuid": unit.get("locationId"), "bbox": unit.get("bbox"), "locationStatus": unit.get("locationStatus")}
+            rows.append(contract_line("avia_unit_failure", **fields))
+    for unit in data.get("recovery") or []:
+        if isinstance(unit, dict):
+            rows.append(contract_line("avia_recovery", retryPass=unit.get("pass"), previousFailures=unit.get("previousFailures"), remainingFailures=unit.get("remainingFailures"), stationUuid=unit.get("locationId")))
+    return rows
+
 def run(out: Path, national: Path, *, runner=subprocess.run) -> None:
     out, national = out.resolve(), national.resolve()
     if out == ROOT or ROOT in out.parents or not national.is_file():
@@ -73,7 +104,9 @@ def run(out: Path, national: Path, *, runner=subprocess.run) -> None:
     environment = dict(os.environ, AVIA_OUT=str(OUTPUT))
     result = runner([sys.executable, str(out / COLLECT)], cwd=out, env=environment, capture_output=True, text=True, timeout=3000)
     if result.returncode:
-        raise RuntimeError("Historical AVIA guest collector failed")
+        error = historical_failure("Historical AVIA guest collector failed", result, source_file=COLLECT.name)
+        details = failed_guest_diagnostics(result, out / OUTPUT)
+        raise RuntimeError(str(error) + ("\n" + "\n".join(details) if details else ""))
     bootstrap = """import gzip, io, runpy, urllib.request
 from pathlib import Path
 source=Path('data/national/switzerland_oicp_source.json.gz')
@@ -86,7 +119,7 @@ runpy.run_path('scripts/reconcile_avia_switzerland_guest.py', run_name='__main__
 """
     reconciled = subprocess.run([sys.executable, "-c", bootstrap], cwd=out, capture_output=True, text=True, timeout=300)
     if reconciled.returncode:
-        raise RuntimeError("Historical AVIA national reconciliation failed")
+        raise historical_failure("Historical AVIA national reconciliation failed", reconciled, source_file=RECONCILE.name)
     validate_output(out)
 
 
