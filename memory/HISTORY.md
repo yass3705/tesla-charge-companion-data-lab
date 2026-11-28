@@ -2522,3 +2522,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 28 novembre — CH:ecarup_owner : transfert GitHub 46152929602 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_owner.json.
 
 28 novembre — CH:ecarup_coordinate : transfert GitHub 46153169403 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_coordinate.json.
+
+28 novembre — CH:ecarup_finalization : transfert GitHub 46153277584 vérifié sur le parent national du 21 novembre. Le renouvellement fournisseur reste distinct. Reçu : docs/v9-rebuild/evidence/renewal-20261128/CH_ecarup_finalization.json.
