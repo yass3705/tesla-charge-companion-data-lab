@@ -207,11 +207,13 @@ Conserver la règle : **429 → attendre 60 secondes → nouvelle tentative ; no
 
 ### Complément utilisateur du 26/10/2026 — performance et carte (G7/G8)
 
-Le rayon demandé dans l’interface est limité explicitement à **100 km**. Ne jamais le réduire silencieusement. La recette de performance commence à 100 km et, si nécessaire, répète les mesures par paliers de 10 km ; chaque rayon est mesuré, sans supposer qu’un rayon donné est fluide.
+Le rayon demandé dans l’interface est limité explicitement à **100 km**. La recette vérifie l’intégralité de la couverture à ce rayon. Pour une campagne de charge à 100 km, mesurer les paliers utiles par pas de 10 km lorsque nécessaire.
+
+**Décision utilisateur du 28/11/2026.** La latence d’une recherche à 100 km dans une zone très dense comme Amsterdam relève d’un essai de charge. Elle est exclue des critères bloquants de G7 et G8. Les optimisations réalisées et leurs preuves de non-régression sont conservées. Les travaux supplémentaires sur ce scénario sont suspendus et inscrits au [backlog post-finalisation](https://github.com/yass3705/tesla-charge-companion-production/blob/rebuild/v9-20261020/docs/v9-rebuild/POST_FINALIZATION_BACKLOG.md). Les exigences de performance des usages courants restent applicables sur ordinateur et mobile. Le rayon, le nombre de stations accessibles, la précision des tarifs et l’exactitude du classement sont conservés.
 
 La recherche spatiale, les calculs, la liste et la carte doivent traiter les résultats progressivement : toutes les stations correspondantes restent accessibles par pagination, zoom ou déplacement, sans charger simultanément des milliers de fiches ou marqueurs. Le regroupement dépend du zoom et de la densité ; les meilleures offres calculables ont priorité visuelle. Un plafond de 500 stations affichées est strictement transitoire et ne satisfait pas G7/G8.
 
-Les données sources, jointures EVSE et tarifs canoniques sont conservés intégralement. Aucune optimisation d’affichage ne supprime ces données ni ne confond offre calculable, offre brute et tarif incalculable. Ce travail s’inscrit dans la recette G7/G8 et ne retarde pas les priorités G0–G9.
+Les données sources, jointures EVSE et tarifs canoniques sont conservés intégralement. Aucune optimisation d’affichage ne supprime ces données ni ne confond offre calculable, offre brute et tarif incalculable. Ces contrôles de non-régression restent applicables à la recette G7/G8.
 
 ### G7 — Interface TCC V9
 
@@ -219,11 +221,11 @@ Les données sources, jointures EVSE et tarifs canoniques sont conservés intég
 
 Respecter les exclusions déjà approuvées des garages/non-public et les distinctions entre borne publique, réseau et canal. Un regroupement physique ne transfère aucun prix d'un EVSE à un autre.
 
-**Porte PASS :** tests fonctionnels de carte/filtres/tri, prix/puissance par prise, calcul, absence de frais cachés, états indisponibles, responsive, accessibilité et performance ; données issues de la chaîne réelle ou snapshot identifié, pas de valeurs d'interface codées en dur.
+**Porte PASS :** tests fonctionnels de carte/filtres/tri, prix/puissance par prise, calcul, absence de frais cachés, états indisponibles, responsive, accessibilité et performance sur les usages courants ; données issues de la chaîne réelle ou snapshot identifié, pas de valeurs d'interface codées en dur.
 
 ### G8 — Recette technique de bout en bout et préproduction
 
-**Travail :** vérifier collecte/artefacts → import Production → normalisation → jointures → calcul → UI avec une préproduction séparée du site public. Tests de non-régression, sécurité des workflows, intégrité, provenance, performances et restauration. Corriger les écarts avant une mise à disposition déclarée « prête ».
+**Travail :** vérifier collecte/artefacts → import Production → normalisation → jointures → calcul → UI avec une préproduction séparée du site public. Tests de non-régression, sécurité des workflows, intégrité, provenance, performances sur les usages courants et restauration. Corriger les écarts avant une mise à disposition déclarée « prête ».
 
 **Porte PASS :** tests d'intégration réellement exécutés, preuves par famille représentative, blocages critiques résolus, rollback disponible, URL de préproduction vérifiée. Une fixture ou simulation seule ne constitue pas une preuve de transfert GitHub ou de déploiement réel.
 

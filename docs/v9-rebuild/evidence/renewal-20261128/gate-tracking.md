@@ -9,6 +9,6 @@
 | G4 | Ouverte | Import IONITY planifié démontré par le run 46143979010. Import récurrent à démontrer pour les autres familles qualifiées, avec restauration last-good. |
 | G5 | Ouverte | Journal France Electroverse clos pour le périmètre accepté. Vérifier la provenance et la portée des autres apports au prochain snapshot. |
 | G6 | Ouverte | Règles et contrôles existants conservés, dont le périmètre Electroverse audité. Rejouer les scénarios tarifaires sur les données nouvellement importées. |
-| G7 | Ouverte | Candidat local Firefox contrôlé sur neuf pays. L’amélioration du classement dense doit être confirmée dans le prochain candidat. |
-| G8 | Ouverte | L’URL de recette et son rollback sont conservés. La prochaine recette doit associer acquisitions renouvelées, import, intégrité, Firefox et performances. |
+| G7 | Ouverte | Candidat local Firefox contrôlé sur neuf pays. Confirmer les parcours fonctionnels et les performances des usages courants sur le prochain candidat. La latence du test de charge à 100 km est suivie après finalisation. |
+| G8 | Ouverte | L’URL de recette et son rollback sont conservés. La prochaine recette doit démontrer les acquisitions renouvelées, l’import, l’intégrité, la restauration et le fonctionnement à distance sur ordinateur et mobile, y compris la performance des recherches courantes. |
 | G9 | Réservée à l’utilisateur | La recette utilisateur du brouillon actuel se poursuit. La publication publique exige une décision séparée. |
