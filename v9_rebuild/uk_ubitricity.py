@@ -45,19 +45,64 @@ def validate_output(out: Path) -> dict:
             or not isinstance(evidence.get("tariffs"), dict)
             or audit.get("pricedConnectors", -1) + audit.get("unpricedConnectors", -1) != audit.get("connectors")):
         raise ValueError("Ubitricity UK PCPR technical contract invalid")
+    # Reconstruct independently from the unchanged raw inventory. Every
+    # cross-location EVSE occurrence must be absent, every other one retained.
+    occurrence = {}
+    raw_locations = raw["locations"]
+    for li,loc in enumerate(raw_locations):
+        for evse in loc.get("evses",[]):
+            eid=evse.get("evse_id")
+            if not isinstance(eid,str) or not eid.strip():
+                raise ValueError("Ubitricity raw EVSE identity invalid")
+            occurrence.setdefault(eid,set()).add(li)
+    conflicts={eid for eid,indexes in occurrence.items() if len(indexes)>1}
+    expected_quarantine=[]
+    expected_identities=set()
+    raw_connector_count=0
+    for li,loc in enumerate(raw_locations):
+        local=set()
+        staged_loc=sources[0]["locations"][li]
+        if staged_loc.get("id") != loc.get("id"):
+            raise ValueError("Ubitricity location order changed")
+        expected_evses=[]
+        for ei,evse in enumerate(loc.get("evses",[])):
+            eid=evse["evse_id"]
+            connectors=evse.get("connectors",[])
+            raw_connector_count+=len(connectors)
+            for conn in connectors:
+                cid=conn.get("id")
+                key=(eid,str(cid))
+                if cid is None or not str(cid).strip() or key in local:
+                    raise ValueError("Ubitricity raw connector identity invalid")
+                local.add(key)
+            if eid in conflicts:
+                expected_quarantine.append({"stationIndex":li,"evseIndex":ei,"publicEvseId":eid,"connectorCount":len(connectors)})
+            else:
+                expected_evses.append(eid)
+                expected_identities.update((loc["id"],eid,str(conn["id"])) for conn in connectors)
+        if [e.get("evse_id") for e in staged_loc.get("evses",[])]!=expected_evses:
+            raise ValueError("Ubitricity quarantine changed unrelated EVSE scope")
+    removed=sum(row["connectorCount"] for row in expected_quarantine)
+    if (audit.get("quarantinedEvseOccurrences",[])!=expected_quarantine
+            or audit.get("quarantinedConnectors",0)!=removed
+            or audit.get("rawConnectors",raw_connector_count)!=raw_connector_count
+            or audit.get("connectors")!=raw_connector_count-removed):
+        raise ValueError("Ubitricity quarantine audit invalid")
     identities = set()
+    global_identities=set()
     priced = 0
     for location in sources[0]["locations"]:
         if (location.get("country_code"), location.get("party_id"), location.get("operator", {}).get("name")) != ("GB", "UBI", "Ubitricity"):
             raise ValueError("Ubitricity UK location outside validated scope")
         for evse in location.get("evses", []):
             for connector in evse.get("connectors", []):
-                key = (location.get("id"), evse.get("evse_id"), connector.get("id"))
-                if not all(key) or key in identities:
+                key = (location.get("id"), evse.get("evse_id"), str(connector.get("id")))
+                if not all(key) or connector.get("id") is None or key in identities or key[1:] in global_identities:
                     raise ValueError("Ubitricity UK connector identity invalid")
                 identities.add(key)
+                global_identities.add(key[1:])
                 priced += "validatedV9Offer" in connector
-    if len(identities) != audit["connectors"] or priced != audit["pricedConnectors"]:
+    if identities != expected_identities or len(identities) != audit["connectors"] or priced != audit["pricedConnectors"]:
         raise ValueError("Ubitricity UK exact connector counts invalid")
     return staged
 

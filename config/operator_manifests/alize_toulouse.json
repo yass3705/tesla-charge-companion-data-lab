@@ -10,25 +10,50 @@
       "key": "tariffs",
       "url": "https://toulouse.alizecharge.com/offres-et-tarifs/",
       "requiredPhrases": [
-        "Tarifs publics pour les utilisateurs Alizé Liberté",
-        "Stations Normales (<22kW)",
-        "0,40€/kWh",
-        "0,10€/min entre 07h - 22h au-delà de 2h de session",
-        "Stations Ultra-Rapides (<90kW)",
-        "0,49€/kWh",
-        "0,48€/min au-delà de 45mins",
-        "Hubs Ultra-Rapides (>90kW)",
-        "0,55€/kWh",
-        "0,65€/min au-delà de 30mins",
-        "Abonnement de 4€/mois",
-        "0,32€/kWh",
-        "0,075€/min entre 07h - 22h",
-        "0,45€/kWh",
-        "0,50€/kWh",
+        "Station normale longue durée",
+        "Tarif abonné",
+        "Tarif public",
+        "Station rapides",
+        "Station Ultra rapides",
+        "à partir de 9h le dimanche",
+        "station Musée Aéroscopia",
+        "après 6 h de session",
         "Commandez (12€) et activez votre badge",
-        "Nous vous invitons à contacter votre opérateur afin de connaitre les tarifs appliqués"
+        "sans badge ni appli",
+        "carte bancaire sans contact",
+        "Hors surcoût éventuel de votre opérateur de mobilité autre qu’Alizé"
       ],
-      "requiredNumbers": [0.32, 0.4, 0.45, 0.48, 0.49, 0.5, 0.55, 0.65, 0.075, 0.1, 2, 3, 4, 12, 30, 45, 90]
+      "requiredNumbers": [
+        0.35,
+        0.4,
+        0.005,
+        0.01,
+        0.075,
+        0.1,
+        0.45,
+        0.49,
+        0.48,
+        0.5,
+        0.55,
+        0.65,
+        2,
+        3,
+        6,
+        12,
+        30,
+        45,
+        90,
+        1.5,
+        4.5,
+        3.7
+      ],
+      "requiredRegex": [
+        "station normale longue duree\\s*\\(\\s*<\\s*22\\s*kw\\s*\\)\\s*cout au kwh\\s*0,35\\s*€\\s*/\\s*kwh\\s*0,40\\s*€\\s*/\\s*kwh\\s*cout a la minute\\s*entre 7h et 22h\\s*\\*?\\s*\\+\\s*0,005\\s*€\\s*/\\s*min\\s*\\+\\s*0,01\\s*€\\s*/\\s*min",
+        "station normale\\s*\\(\\s*<\\s*22\\s*kw\\s*\\)\\s*cout au kwh\\s*0,35\\s*€\\s*/\\s*kwh\\s*0,40\\s*€\\s*/\\s*kwh\\s*cout a la minute\\s*entre 7h et 22h\\s*\\*?\\s*\\+\\s*0,075\\s*€\\s*/\\s*min\\s*au-dela de 3h de session\\s*\\+\\s*0,10\\s*€\\s*/\\s*min\\s*au-dela de 2h de session",
+        "station rapides\\s*\\(\\s*<\\s*90\\s*kw\\s*\\)\\s*cout au kwh\\s*0,45\\s*€?\\s*/\\s*kwh\\s*a partir de 0,49\\s*(?:€\\s*/\\s*)?kwh\\s*cout a la minute\\s*\\+\\s*0,48\\s*€\\s*/\\s*min\\s*au-dela de 45\\s*min de session\\s*\\+\\s*0,48\\s*€\\s*/\\s*min\\s*au dela de 45\\s*min de session",
+        "station ultra rapides\\s*\\(\\s*>\\s*90\\s*kw\\s*\\)\\s*cout au kwh\\s*0,50\\s*€?\\s*/\\s*kwh\\s*0,55\\s*€?\\s*/\\s*kwh\\s*cout a la minute\\s*\\+\\s*0,65\\s*€\\s*/\\s*min\\s*au-dela de 30\\s*min de session\\s*\\+\\s*0,65\\s*€\\s*/\\s*min\\s*au dela de 30\\s*min de session",
+        "1,50\\s*€\\s*/\\s*h.{0,80}plafond de facturation\\s*4,50\\s*€"
+      ]
     }
   ],
   "facts": {
@@ -36,34 +61,47 @@
       "localPublicNetwork": true,
       "geography": "Toulouse and nearby participating network",
       "singleFlatTariff": false,
-      "tariffDependsOnPowerAndSubscription": true
+      "tariffDependsOnPowerAndSubscription": true,
+      "exactStationClassRequired": true,
+      "powerBoundary90KwUnspecified": true
     },
     "operatorDirect": {
       "alizeLibertePublic": {
-        "monthlyFeeEur": 0.0,
+        "monthlyFeeEur": null,
         "normalBelow22Kw": {
           "eurPerKwh": 0.4,
           "connectionSurchargeEurPerMinute": 0.1,
           "surchargeAfterMinutes": 120,
-          "surchargeWindow": "07:00-22:00"
+          "surchargeWindow": "07:00-22:00",
+          "connectionSurchargeException": {
+            "station": "Musée Aéroscopia",
+            "surchargeAfterMinutes": 360
+          }
         },
         "ultraRapidBelow90Kw": {
-          "eurPerKwh": 0.49,
+          "eurPerKwh": null,
           "connectionSurchargeEurPerMinute": 0.48,
           "surchargeAfterMinutes": 45,
-          "connectors": ["CCS", "CHAdeMO"]
+          "fromEurPerKwh": 0.49,
+          "exactStationPriceRequired": true
         },
         "hubAbove90Kw": {
           "eurPerKwh": 0.55,
           "connectionSurchargeEurPerMinute": 0.65,
-          "surchargeAfterMinutes": 30,
-          "connectors": ["CCS"]
+          "surchargeAfterMinutes": 30
+        },
+        "normalLongDurationBelow22Kw": {
+          "eurPerKwh": 0.4,
+          "connectionSurchargeEurPerMinute": 0.01,
+          "surchargeWindow": "07:00-22:00",
+          "surchargeAfterMinutes": null,
+          "exactStationClassRequired": true
         }
       },
       "preferredSubscription": {
-        "monthlyFeeEur": 4.0,
+        "monthlyFeeEur": null,
         "normalBelow22Kw": {
-          "eurPerKwh": 0.32,
+          "eurPerKwh": 0.35,
           "connectionSurchargeEurPerMinute": 0.075,
           "surchargeAfterMinutes": 180,
           "weekdayAndSaturdayWindow": "07:00-22:00",
@@ -72,18 +110,29 @@
         "ultraRapidBelow90Kw": {
           "eurPerKwh": 0.45,
           "connectionSurchargeEurPerMinute": 0.48,
-          "surchargeAfterMinutes": 45,
-          "connectors": ["CCS", "CHAdeMO"]
+          "surchargeAfterMinutes": 45
         },
         "hubAbove90Kw": {
           "eurPerKwh": 0.5,
           "connectionSurchargeEurPerMinute": 0.65,
-          "surchargeAfterMinutes": 30,
-          "connectors": ["CCS"]
+          "surchargeAfterMinutes": 30
+        },
+        "normalLongDurationBelow22Kw": {
+          "eurPerKwh": 0.35,
+          "connectionSurchargeEurPerMinute": 0.005,
+          "weekdayAndSaturdayWindow": "07:00-22:00",
+          "sundayWindowStarts": "09:00",
+          "surchargeAfterMinutes": null,
+          "exactStationClassRequired": true
         }
       },
-      "badgePriceEur": 12.0,
-      "accessMethods": ["Alizé app", "Alizé badge", "QR card payment", "contactless bank card on ultra-rapid stations"]
+      "badgePriceEur": 12,
+      "accessMethods": [
+        "Alizé app",
+        "Alizé badge",
+        "QR card payment",
+        "contactless bank card on ultra-rapid stations"
+      ]
     },
     "twoWheelers": {
       "powerKw": 3.7,
@@ -95,18 +144,17 @@
       "thirdPartyProviderSetsCustomerPrice": true,
       "mustRemainSeparateFromAlizeToulouseDirectTariff": true,
       "outgoingAlizePartnerAccess": true
-    }
+    },
+    "runtimeAdmission": "requires_cli_qualification"
   },
   "notes": [
-    "The public Alizé Liberté tariff and the 4 EUR/month preferred offer are distinct direct layers.",
-    "Connection-time components are modeled as time-based surcharges after the published thresholds, not as energy prices.",
-    "Third-party mobility operators may apply their own customer tariff and are therefore kept separate from Alizé Toulouse direct pricing."
+    "Current official table separates long-duration from ordinary normal stations; do not infer class from connector power alone.",
+    "Published public rapid price is a minimum, not an exact tariff. Monthly subscription amounts and long-duration threshold not reconfirmed.",
+    "Musée Aéroscopia has a six-hour public connection surcharge exception; mobility-provider retail prices remain separate."
   ],
   "summaryLines": [
-    "Alizé Liberté public: 0.40 EUR/kWh normal, 0.49 below 90 kW, 0.55 above 90 kW, with connection-time surcharges.",
-    "Preferred offer: 4 EUR/month; 0.32 / 0.45 / 0.50 EUR/kWh by class with the published time surcharges.",
-    "Badge: 12 EUR; QR and contactless access supported where published.",
-    "Two-wheelers 3.7 kW: 1.50 EUR/hour capped at 4.50 EUR.",
-    "Third-party eMSP pricing stays separate."
+    "Normal: 0.40 public / 0.35 subscriber EUR/kWh; new long-duration class has separate daytime minute fees.",
+    "Rapid public: from 0.49 EUR/kWh, exact station lookup required; ultra-rapid public 0.55 EUR/kWh.",
+    "Subscriber monthly fee not reconfirmed; no exact price assumption at 90 kW or unknown class."
   ]
 }

@@ -114,7 +114,7 @@ def rules_for(week):
              'days':None if len(days)==7 else days,'ocpiDurationBands':[]}
             for (a,b,v),days in groups.items()]
 
-def validate_connector_identities(locations):
+def validate_connector_identities(locations, *, allow_cross_location_quarantine=False):
     """Detect every invalid identity before expensive public price lookups.
 
     Coordinates refer to the unchanged raw provider order; no arbitrary IDs
@@ -129,6 +129,7 @@ def validate_connector_identities(locations):
             if bad:
                 invalid = True
                 emit_contract("ubitricity_identity_failure", stationIndex=li, reasonKind=reason)
+        local_identities = set()
         for ei, evse in enumerate(location.get("evses", [])):
             eid = evse.get("evse_id")
             for ci, connector in enumerate(evse.get("connectors", [])):
@@ -141,21 +142,51 @@ def validate_connector_identities(locations):
                     continue
                 key = (eid, str(cid))
                 previous = identities.get(key)
+                within = key in local_identities
                 if previous is not None:
-                    invalid = True
+                    if within or not allow_cross_location_quarantine:
+                        invalid = True
                     emit_contract("ubitricity_identity_failure", **fields,
                                   previousStationIndex=previous[0], previousEvseIndex=previous[1],
                                   previousConnectorIndex=previous[2],
-                                  reasonKind="duplicate_within_location" if previous[0] == li else "duplicate_across_locations")
+                                  reasonKind="duplicate_within_location" if within else "duplicate_across_locations")
                 else:
                     identities[key] = (li, ei, ci)
+                local_identities.add(key)
     if invalid:
         raise ValueError("duplicate or missing connector identity, non-public or unknown timezone")
 
 
+def quarantine_cross_location_evses(locations):
+    """Exclude every occurrence of an ambiguous EVSE, never choose a location."""
+    validate_connector_identities(locations, allow_cross_location_quarantine=True)
+    by_id=defaultdict(set)
+    for li,location in enumerate(locations):
+        for ei,evse in enumerate(location.get("evses",[])):
+            eid=evse.get("evse_id")
+            if not isinstance(eid,str) or not eid.strip():
+                raise ValueError("missing EVSE identity")
+            by_id[eid].add(li)
+    conflicts={eid for eid,indexes in by_id.items() if len(indexes)>1}
+    filtered=copy.deepcopy(locations)
+    quarantined=[]
+    for li,location in enumerate(filtered):
+        retained=[]
+        for ei,evse in enumerate(location.get("evses",[])):
+            eid=evse["evse_id"]
+            if eid in conflicts:
+                quarantined.append({"stationIndex":li,"evseIndex":ei,"publicEvseId":eid,
+                                    "connectorCount":len(evse.get("connectors",[]))})
+            else:
+                retained.append(evse)
+        location["evses"]=retained
+    validate_connector_identities(filtered)
+    return filtered,quarantined
+
+
 def main():
     raw=json.load(gzip.open(ROOT/'data/national/uk_ubitricity_pcpr.json.gz','rt'))
-    validate_connector_identities(raw['locations'])
+    filtered,quarantined=quarantine_cross_location_evses(raw["locations"])
     by_key={}; refs=defaultdict(list); seen=set()
     for t in raw['tariffs']:
         k=(t.get('country_code'),t.get('party_id'),str(t['id']))
@@ -166,7 +197,7 @@ def main():
         k=(l['country_code'],l['party_id'],str(l['id']))
         if k in seen: raise ValueError('duplicate location identity')
         seen.add(k)
-        for e in l.get('evses',[]):
+        for e in filtered[len(seen)-1].get('evses',[]):
             for c in e.get('connectors',[]):
                 ids=c.get('tariff_ids',[])
                 if len(ids)==1: refs[(l['country_code'],l['party_id'],str(ids[0]))].append((str(l['id']),e.get('evse_id'),str(c['id'])))
@@ -194,7 +225,7 @@ def main():
             valid[key]=week; evidence[tid]=samples
         except (ValueError,KeyError,TypeError,OSError) as ex:
             rejected[tid]=str(ex) if isinstance(ex,(ValueError,KeyError,TypeError)) else 'public PAYG validation unavailable'
-    locations=copy.deepcopy(raw['locations']); priced=0; exclusions=Counter(); ids=set(); affected=set()
+    locations=filtered; priced=0; exclusions=Counter(); ids=set(); affected=set()
     for l in locations:
         if l.get('time_zone')!='Europe/London' or l.get('publish') is not True: raise ValueError('non-public or unknown timezone')
         for e in l.get('evses',[]):
@@ -223,6 +254,8 @@ def main():
     source={'id':'ubitricity-pcpr-payg','name':'Ubitricity','pricingScope':'cpo_direct_pcpr_verified','locations':locations,'tariffs':[]}
     report={'collectedAt':raw['collectedAt'],'validatedAt':now.isoformat(),'locations':len(locations),'connectors':len(ids),
             'pricedConnectors':priced,'unpricedConnectors':len(ids)-priced,'affectedLocations':len(affected),
+            'quarantinedEvseOccurrences':quarantined,'quarantinedConnectors':sum(row['connectorCount'] for row in quarantined),
+            'rawConnectors':sum(len(e.get('connectors',[])) for l in raw['locations'] for e in l.get('evses',[])),
             'validTariffIds':[k[2] for k in valid],'rejectedTariffs':rejected,'exclusionReasons':dict(exclusions),
             'paygPresentationDifferences':payg_differences,
             'countries':dict(Counter(l['country'] for l in locations)), 'otherCountriesAccessible':False,

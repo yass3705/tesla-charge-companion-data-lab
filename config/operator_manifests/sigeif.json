@@ -17,7 +17,9 @@
         "Les opérateurs de mobilité",
         "applicable depuis le 1er octobre 2024"
       ],
-      "requiredNumbers": [2024]
+      "requiredNumbers": [
+        2024
+      ]
     },
     {
       "key": "networkPowerClasses",
@@ -28,19 +30,52 @@
         "entre 22 et 50 kW",
         "supérieure à 50 kW"
       ],
-      "requiredNumbers": [22, 50, 2024]
+      "requiredNumbers": [
+        22,
+        50,
+        2024
+      ]
     },
     {
-      "key": "boisColombesSample",
-      "url": "https://izivia.com/carte-bornes-electriques-izivia/bornes-de-recharge-bois-colombes/rue-du-g%C3%A9n%C3%A9ral-leclerc/5fc641ceee64d546238afed1/",
+      "key": "ownerTariffGuide",
+      "url": "https://www.sigeif.fr/sites/default/files/2025-10/GUIDE%20D%27UTILISATION%20IRVE%202025%20OCTOBRE_0.pdf",
       "requiredPhrases": [
-        "SIGEIF - 45, Rue du Général Leclerc - Bois-Colombes",
-        "Borne normale 7kW ou 22 kW : 0,39€/kWh",
-        "0€/min pendant 3h puis 0,05€/min",
-        "entre 20h-8h : max 4€",
-        "Service de réservation (pour 30 min) : bornes normales pour 1€"
+        "Grille tarifaire",
+        "Borne douce",
+        "Borne semi-rapide",
+        "Borne rapide",
+        "Borne très rapide",
+        "Plafond de nuit"
       ],
-      "requiredNumbers": [7, 22, 0.39, 3, 0.05, 20, 8, 4, 30, 1]
+      "requiredNumbers": [
+        7,
+        22,
+        24,
+        50,
+        100,
+        0.39,
+        0.45,
+        0.49,
+        0.05,
+        0.2,
+        0.3,
+        3,
+        2,
+        1,
+        4,
+        20,
+        8
+      ],
+      "requiredRegex": [
+        "apres\\s*3\\s*heures\\s*:\\s*\\+\\s*0,05\\s*€\\s*/\\s*min",
+        "plafond de nuit\\s*:\\s*4\\s*€",
+        "de\\s*20\\s*h\\s*a\\s*8\\s*h",
+        "apres\\s*2\\s*heures\\s*:\\s*\\+\\s*0,2\\s*€\\s*/\\s*min",
+        "apres\\s*1\\s*heure\\s*:\\s*\\+\\s*0,3\\s*€\\s*/\\s*min",
+        "0,39\\s*€\\s*/\\s*kwh",
+        "0,45\\s*€\\s*/\\s*kwh",
+        "0,49\\s*€\\s*/\\s*kwh"
+      ]
     },
     {
       "key": "officialStaticDataset",
@@ -60,7 +95,9 @@
       "operatorSince": "2024-01",
       "technicalOperator": "IZIVIA",
       "singleNetworkGridClaimedByOwner": true,
-      "exactTariffFullyMachineVerifiedForAllPowerClasses": false
+      "exactTariffFullyMachineVerifiedForAllPowerClasses": false,
+      "ownerGuideReviewedAllDocumentedStationClasses": true,
+      "exactStationClassRequired": true
     },
     "operatorDirect": {
       "normal7Or22Kw": {
@@ -69,24 +106,33 @@
           "freeMinutes": 180,
           "eurPerMinuteAfter": 0.05,
           "nightWindow": "20:00-08:00",
-          "nightCapEur": 4.0
+          "nightCapEur": 4
         },
-        "sampleStationsVerified": [
-          "45 Rue du Général Leclerc, 92270 Bois-Colombes"
-        ]
-      },
-      "rapid22To50Kw": {
-        "powerClassOfficiallyConfirmed": true,
-        "currentExactTariffMachineVerified": false
-      },
-      "above50Kw": {
-        "powerClassOfficiallyConfirmed": true,
-        "currentExactTariffMachineVerified": false
+        "evidenceSource": "ownerTariffGuide"
       },
       "reservation": {
-        "normalStationMinutes": 30,
-        "eur": 1.0,
-        "verifiedOnSampleIziviaPages": true
+        "normalStationMinutes": null,
+        "eur": null,
+        "verifiedOnSampleIziviaPages": false,
+        "status": "not_reconfirmed_in_current_linked_guide"
+      },
+      "semiRapid24Kw": {
+        "eurPerKwh": 0.45,
+        "connectionOrParkingFee": {
+          "freeMinutes": 120,
+          "eurPerMinuteAfter": 0.2,
+          "nightCapEur": null
+        },
+        "evidenceSource": "ownerTariffGuide"
+      },
+      "rapid50Or100Kw": {
+        "eurPerKwh": 0.49,
+        "connectionOrParkingFee": {
+          "freeMinutes": 60,
+          "eurPerMinuteAfter": 0.3,
+          "nightCapEur": null
+        },
+        "evidenceSource": "ownerTariffGuide"
       }
     },
     "access": {
@@ -106,26 +152,23 @@
     "billing": {
       "energyUnit": "kWh",
       "normalClassParkingOrConnectionTimeUnit": "minute",
-      "startedEnergyOrMinuteIsDueOnVerifiedIziviaStationPages": true
+      "startedEnergyOrMinuteIsDueOnVerifiedIziviaStationPages": null
     },
     "technicalSources": {
       "officialStaticIrveDataset": true,
       "continuousDeployment": true,
       "documentedPublicLiveTariffApiFound": false
-    }
+    },
+    "runtimeAdmission": "requires_cli_qualification"
   },
   "notes": [
-    "The SIGEIF owner page states that its current grid applies network-wide and has been in force since 1 October 2024; only values independently visible on a current official IZIVIA station page are encoded as exact tariffs in this conservative model.",
-    "The normal 7/22 kW tariff is currently confirmed on the official Bois-Colombes station page: 0.39 EUR/kWh plus 0.05 EUR/min after 3 hours, with a 4 EUR cap in the 20:00-08:00 window.",
-    "Exact current prices for 22-50 kW and >50 kW classes remain intentionally unset until they are machine-verified from a stable current official source.",
-    "Third-party mobility-provider retail prices must not overwrite SIGEIF direct pricing."
+    "Owner current network page links the October 2025 user guide, whose grid was visually reviewed. Old IZIVIA sample and separate tariff PDF returned 404.",
+    "Owner station classes, not individual connector maximum, determine applicable tariff; no automatic class mapping.",
+    "Reservation and rounding not reconfirmed by the linked guide; no exact claim. Roaming separate."
   ],
   "summaryLines": [
-    "SIGEIF is a regional public network operated by IZIVIA since January 2024; the owner says one tariff grid applies network-wide.",
-    "Verified direct normal 7/22 kW price: 0.39 EUR/kWh on the current Bois-Colombes official IZIVIA station page.",
-    "Verified occupancy/parking component on that station: free for 3h, then 0.05 EUR/min; between 20:00 and 08:00 the fee is capped at 4 EUR.",
-    "No subscription or dedicated card is required: IZIVIA app, Paynow bank-card ad hoc, or Pass IZIVIA are supported.",
-    "Incoming roaming providers are supported; they may set a different retail price, so roaming remains separate.",
-    "Rapid 22-50 kW and >50 kW power classes are official, but their exact current tariffs remain unverified in the automated workflow."
+    "Official owner guide: 7/22 kW station class 0.39 EUR/kWh; 24 kW station class 0.45; 50/100 kW station class 0.49.",
+    "Parking fee after 3/2/1 hours: 0.05/0.20/0.30 EUR/min respectively; 4 EUR night cap only normal class.",
+    "Exact station class and fee semantics must be qualified before runtime admission."
   ]
 }

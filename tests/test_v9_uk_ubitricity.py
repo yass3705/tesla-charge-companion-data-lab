@@ -77,6 +77,33 @@ class UbitricityMigrationTests(unittest.TestCase):
             self.assertTrue(any(r.get("reasonKind") == "missing_evse_id" and r.get("stationIndex") == 2 for r in rows))
             validate_connector_identities([location])
 
+    def test_cross_location_conflict_quarantines_all_occurrences(self):
+        import copy
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)/"out"
+            fixture=Path(tmp)/"fixture.json"
+            payload=fixture_payload()
+            for suffix in ("one","two"):
+                loc=copy.deepcopy(payload["locations"][0])
+                loc["id"]="fixture-conflict-"+suffix
+                loc["evses"][0]["evse_id"]="GB*UBI*E10015979"
+                payload["locations"].append(loc)
+            fixture.write_text(json.dumps(payload))
+            with mock.patch.dict(os.environ,{"UBITRICITY_PCPR_TOKEN":"fixture-token"}):
+                run(out,fixture=fixture)
+            staged=validate_output(out)
+            self.assertEqual([len(l["evses"]) for l in staged["sources"][0]["locations"]],[1,0,0])
+            audit_path=out/"reports/uk/ubitricity-pcpr-validation-latest.json"
+            audit=json.loads(audit_path.read_text())
+            self.assertEqual(audit["rawConnectors"],3)
+            self.assertEqual(audit["quarantinedConnectors"],2)
+            self.assertEqual(audit["pricedConnectors"],1)
+            self.assertEqual(len(audit["quarantinedEvseOccurrences"]),2)
+            audit["quarantinedEvseOccurrences"].pop()
+            audit_path.write_text(json.dumps(audit))
+            with self.assertRaisesRegex(ValueError,"quarantine audit"):
+                validate_output(out)
+
     def test_corrupt_output_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "out"

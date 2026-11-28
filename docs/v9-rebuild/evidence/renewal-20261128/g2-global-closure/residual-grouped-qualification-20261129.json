@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "parent": "42c462effc3c8c457f748a5ecc61c84c5be17171",
+  "sourceRun": 46195606781,
+  "reviewDate": "2026-11-29",
+  "sources": [
+    {
+      "sourceId": "FR:alize_toulouse",
+      "url": "https://toulouse.alizecharge.com/offres-et-tarifs/",
+      "action": "reviewed current row-bound table, long-duration class, subscription fee not reconfirmed, rapid public minimum, Aéroscopia exception, no exact 90 kW classification; runtime gated"
+    },
+    {
+      "sourceId": "FR:sigeif",
+      "url": "https://www.sigeif.fr/sites/default/files/2025-10/GUIDE%20D%27UTILISATION%20IRVE%202025%20OCTOBRE_0.pdf",
+      "ownerPage": "https://sigeif.fr/index.php/comment-et-ou-recharger-votre-vehicule-electrique",
+      "action": "replace obsolete sample by currently linked official guide p2, PDF extraction via pdftotext, exact class not connector power, reserve/rounding unconfirmed; runtime gated"
+    },
+    {
+      "sourceId": "GB:ubitricity_pcpr",
+      "action": "quarantine every occurrence of cross-location duplicate public EVSE, retain raw unchanged, no public price lookup on excluded EVSE, independent exact raw-to-stage reconciliation, missing or within-location duplicate remains blocking",
+      "observedConflict": "GB*UBI*E10015979"
+    }
+  ],
+  "qualification": "offline pending",
+  "limitations": [
+    "PDF extraction fixture not live HTTP validation; requires pdftotext on runner.",
+    "No automatic runtime admission for changed class structures.",
+    "No retry for other 404/429/403 or credential blocks yet."
+  ],
+  "publication": false,
+  "technicalVerified": 114,
+  "blocking": 19
+}

@@ -12,6 +12,7 @@ import hashlib
 import html
 import json
 import re
+import subprocess
 import time
 import unicodedata
 import urllib.error
@@ -42,23 +43,40 @@ def html_text(raw: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(s)).strip()
 
 
+SIGEIF_GUIDE = "https://www.sigeif.fr/sites/default/files/2025-10/GUIDE%20D%27UTILISATION%20IRVE%202025%20OCTOBRE_0.pdf"
+
+
+def reviewed_pdf_text(raw: bytes) -> str:
+    """Parse only the reviewed owner guide's tariff page, without shell or files."""
+    if not raw.startswith(b"%PDF-") or len(raw) > 20_000_000:
+        raise ValueError("Invalid reviewed PDF envelope")
+    result = subprocess.run(["pdftotext", "-f", "2", "-l", "2", "-layout", "-", "-"],
+                            input=raw, capture_output=True, timeout=30, check=False)
+    if result.returncode or not result.stdout or len(result.stdout) > 500_000:
+        raise ValueError("Reviewed PDF text extraction failed")
+    return result.stdout.decode("utf-8", errors="strict")
+
+
 def fetch(url: str, attempts: int = 3, source_index: int = 0) -> tuple[int, str, str]:
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
             req = urllib.request.Request(url, headers={
                 "User-Agent": UA,
-                "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+                "Accept": "application/pdf" if url == SIGEIF_GUIDE else "text/html,application/xhtml+xml,*/*;q=0.8",
                 "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.6",
                 "Cache-Control": "no-cache",
             })
             with urllib.request.urlopen(req, timeout=45) as resp:
-                raw = resp.read()
-                charset = resp.headers.get_content_charset() or "utf-8"
-                decoded = raw.decode(charset, errors="replace")
+                raw = resp.read(20_000_001) if url == SIGEIF_GUIDE else resp.read()
+                if url == SIGEIF_GUIDE:
+                    text = reviewed_pdf_text(raw)
+                else:
+                    charset = resp.headers.get_content_charset() or "utf-8"
+                    text = html_text(raw.decode(charset, errors="replace"))
                 status = int(getattr(resp, "status", 200))
                 emit_contract("manifest_http", sourceIndex=source_index, httpStatus=status, retryPass=attempt, phase="response")
-                return status, html_text(decoded), hashlib.sha256(raw).hexdigest()
+                return status, text, hashlib.sha256(raw).hexdigest()
         except Exception as exc:  # noqa: BLE001 - surfaced after bounded retries
             last = exc
             emit_contract("manifest_http", sourceIndex=source_index, httpStatus=getattr(exc, "code", None), retryPass=attempt, phase="retry" if attempt < attempts else "failed", delaySeconds=attempt * 2 if attempt < attempts else 0)
