@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 SOURCE_URL = 'https://suc-tracker.eu/data/europe.json'
 
@@ -44,17 +45,49 @@ def write(path, value):
             os.unlink(tmp)
 
 
+def response_marker(status, headers, data=None):
+    """Only finite public-safe status, byte count and fixed categories; no raw headers/body."""
+    value = str(headers.get("Content-Type", "") if headers is not None else "").split(";",1)[0].strip().lower()
+    declared = ("json" if value == "application/json" or value.endswith("+json") else
+                "html" if value in ("text/html", "application/xhtml+xml") else
+                "text" if value.startswith("text/") else "gzip" if value in ("application/gzip","application/x-gzip")
+                else "other" if value else "unknown")
+    if data is None:
+        kind = "not_read"
+    else:
+        prefix = data[:256].lstrip().lower()
+        kind = ("empty" if not data else "gzip" if data.startswith(b"\x1f\x8b") else
+                "html" if prefix.startswith((b"<!doctype html", b"<html", b"<head", b"<body")) else
+                "json" if prefix.startswith((b"{",b"[")) else "other")
+    row = {"code":"suc_response","declaredType":declared,"bodyClass":kind}
+    if type(status) is int and 100 <= status <= 599:
+        row["httpStatus"] = status
+    if data is not None:
+        row["responseBytes"] = len(data)
+    return "TCC_CONTRACT_DIAGNOSTIC " + json.dumps(row,sort_keys=True,separators=(",",":"))
+
+
 def fetch_source(path):
     req = Request(SOURCE_URL, headers={'User-Agent': 'TCC-SuC-comparison/1.0', 'Accept': 'application/json'})
-    with urlopen(req, timeout=60) as response:
-        data = response.read(20_000_001)
+    try:
+        with urlopen(req, timeout=60) as response:
+            status = getattr(response, "status", None)
+            headers = getattr(response, "headers", None)
+            data = response.read(20_000_001)
+    except HTTPError as exc:
+        # Never retry access denial or throttling here; do not read response body.
+        raise RuntimeError("SuC HTTP request rejected\n" + response_marker(exc.code, exc.headers)) from None
+    marker = response_marker(status, headers, data)
     if len(data) > 20_000_000:
-        raise suc_contract_error(5, 'SuC payload exceeds 20 MB')
+        raise ValueError(str(suc_contract_error(5, 'SuC payload exceeds 20 MB')) + "\n" + marker)
     try:
         payload = json.loads(data)
     except (ValueError, UnicodeError):
-        raise suc_contract_error(10, 'Invalid SuC JSON response') from None
-    validate_source(payload)
+        raise ValueError(str(suc_contract_error(10, 'Invalid SuC JSON response')) + "\n" + marker) from None
+    try:
+        validate_source(payload)
+    except ValueError as exc:
+        raise ValueError(str(exc) + "\n" + marker) from None
     write(path, payload)
     return payload
 

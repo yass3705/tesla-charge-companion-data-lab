@@ -15,6 +15,8 @@ CONTRACT_FIELDS = {
     "manifest_source_failure": ("sourceIndex", "reasonKind", "httpStatus"),
     "shell_sample_failure": ("stationIndex", "reasonKind", "httpStatus"),
     "shell_contract_rule": ("ruleIndex", "matched"),
+    "shell_review_price": ("observedPriceMicros", "archivedPriceMicros", "sampleCount"),
+    "suc_response": ("httpStatus", "responseBytes", "declaredType", "bodyClass"),
     "suc_contract_rule": ("ruleIndex", "matched"),
     "bump_request_failure": ("sourceIndex", "phase", "tileKey", "httpStatus", "reasonKind"),
     "waat_request_failure": ("stationIndex", "unitIndex", "phase", "httpStatus", "reasonKind"),
@@ -46,7 +48,7 @@ CONTRACT_FIELDS = {
     "avia_summary": ("mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors"),
 }
 STATUS_VALUES = {"unchanged", "baseline_established", "source_context_changed_review_required", "fetch_failed_keep_last_valid", "validated", "unknown", "changed", "failed_keep_last_valid"}
-NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors", "ruleIndex", "elapsedSeconds", "exitCode", "delaySeconds", "evseIndex", "connectorIndex", "previousStationIndex", "previousEvseIndex", "previousConnectorIndex"}
+NUMERIC_FIELDS = {"sourceIndex", "stationIndex", "unitIndex", "expected", "observed", "retryPass", "previousFailures", "remainingFailures", "mapLocations", "pricedConnectors", "uniquePricedEvses", "failures", "mapErrors", "ruleIndex", "elapsedSeconds", "exitCode", "delaySeconds", "evseIndex", "connectorIndex", "previousStationIndex", "previousEvseIndex", "previousConnectorIndex", "observedPriceMicros", "archivedPriceMicros", "sampleCount", "responseBytes"}
 DIAG_PREFIX = "TCC_CONTRACT_DIAGNOSTIC "
 
 def safe_contract_row(row):
@@ -61,6 +63,8 @@ def safe_contract_row(row):
         if key in NUMERIC_FIELDS and type(value) is int and 0 <= value <= 1000000000:
             out[key] = value
         elif key == "httpStatus" and type(value) is int and 100 <= value <= 599:
+            out[key] = value
+        elif key in ("declaredType", "bodyClass") and isinstance(value, str) and value in {"json", "html", "text", "gzip", "empty", "other", "unknown", "not_read"}:
             out[key] = value
         elif key == "matched" and type(value) is bool:
             out[key] = value

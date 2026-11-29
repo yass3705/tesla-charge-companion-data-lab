@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal, InvalidOperation
 import json
 import shutil
 import subprocess
@@ -59,6 +60,24 @@ def validate_output(out: Path) -> dict:
             matched = False
         if not matched:
             failed.append(emit_contract("shell_contract_rule", ruleIndex=index, matched=False))
+    # A changed price is review evidence, not permission to change the tariff.
+    # Only emit it when the five samples, evidence and all other gates pass.
+    if len(failed) == 1 and not rules[7]():
+        def micros(value):
+            if type(value) not in (int, float):
+                return None
+            try:
+                amount = Decimal(str(value)) * 1000000
+                if amount.is_finite() and 0 <= amount <= 10000000 and amount == amount.to_integral_value():
+                    return int(amount)
+            except (InvalidOperation, ValueError):
+                pass
+            return None
+        observed = micros(direct.get("representativeCurrentEurPerKwh"))
+        previous = micros(archived["operatorDirect"]["fastShellRechargeWithShellApp"]["representativeCurrentEurPerKwh"])
+        if observed is not None and previous is not None:
+            failed.append(emit_contract("shell_review_price", observedPriceMicros=observed,
+                                        archivedPriceMicros=previous, sampleCount=len(checks)))
     if failed:
         raise ValueError("Shell official sample completeness, price or channel contract invalid\n" + "\n".join(failed))
     return payload

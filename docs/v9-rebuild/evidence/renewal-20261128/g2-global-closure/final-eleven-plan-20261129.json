@@ -1,0 +1,449 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Final eleven G2 residual dossiers: two bounded diagnostic-enriched transfers, nine protected holds",
+  "baseSha": "67ea96e95364b6eb9766779adf360d3ae95b3eee",
+  "mainSha": "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb",
+  "productionSha": "5f036910a19e450780308f4aaf1cc9d1466ff6d4",
+  "registered": 135,
+  "verified": 122,
+  "blocking": 11,
+  "acceptedNonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "attempts": 1,
+  "maxParallel": 2,
+  "priorResidualRun": 46202294882,
+  "closeoutRun": 46249137682,
+  "sourceRows": [
+    {
+      "sourceId": "FR:atlante_direct",
+      "module": "isolated_script",
+      "mode": "diagnostic_only",
+      "reason": "authorized_runtime_configuration_unconfirmed",
+      "historicalIncidents": [],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Existing run blocked before any collection; no authorized runtime configuration demonstrated. No credential extraction or substitute endpoint; retain historical last-good.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286640530,
+        "status": "documented_block_not_retried",
+        "collectorReason": "authorized_runtime_configuration_unconfirmed",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "FR:bump_tariffs",
+      "module": "bump_tariffs",
+      "mode": "diagnostic_only",
+      "reason": "supplier_rate_limit_no_qualified_targeted_resume",
+      "historicalIncidents": [
+        {
+          "runId": 43589681840,
+          "jobId": 132431555108,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        },
+        {
+          "runId": 43589225728,
+          "jobId": 132430202681,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Prior rate limit; existing checkpoint remedy not qualified; no repeat.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286067814,
+        "status": "documented_block_not_retried",
+        "collectorReason": "supplier_rate_limit_no_qualified_targeted_resume",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "GL:suc_tracker",
+      "module": "suc_tracker",
+      "mode": "bounded_candidate",
+      "reason": "preserve_http_status_and_response_class_no_bypass",
+      "historicalIncidents": [
+        {
+          "runId": 46162765462,
+          "jobId": 141034074782,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46151804051,
+          "jobId": 140999844553,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_failure_diagnostics.py",
+        "test_v9_shell_official.py",
+        "test_v9_suc_tracker.py",
+        "test_v9_final_eleven_diagnostics.py"
+      ],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": null,
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286216426,
+        "status": "collection_failed",
+        "collectorReason": "collector_exit_nonzero",
+        "attempts": 1
+      }
+    },
+    {
+      "sourceId": "GB:evyve_pcpr",
+      "module": "uk_evyve",
+      "mode": "diagnostic_only",
+      "reason": "documented_provider_credential_scope_block",
+      "historicalIncidents": [
+        {
+          "runId": 43597937731,
+          "jobId": 132456340140,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Run the preserved Direct collection outside checkout"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Provider scope unresolved; wait for authorized scope.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286920333,
+        "status": "documented_block_not_retried",
+        "collectorReason": "documented_provider_credential_scope_block",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "FR:waat_monta_public",
+      "module": "waat_monta_public",
+      "mode": "diagnostic_only",
+      "reason": "http_429_no_verified_resumable_public_checkpoint",
+      "historicalIncidents": [
+        {
+          "runId": 46173509095,
+          "jobId": 141067553024,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Execute the preserved public source once"
+          ]
+        },
+        {
+          "runId": 46172960297,
+          "jobId": 141065257176,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Test existing source contracts"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "10 detail/children HTTP 429; prior run retained diagnostic only, not a verified public per-unit checkpoint. Browser-shard checkpoint is a distinct source, not interchangeable. Qualify per-unit resume and backoff before retry.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15285898663,
+        "status": "documented_block_not_retried",
+        "collectorReason": "http_429_no_verified_resumable_public_checkpoint",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "GB:connected_kerb_app",
+      "module": "uk_connected_kerb_app",
+      "mode": "diagnostic_only",
+      "reason": "http_404_exact_guest_identity_unresolved",
+      "historicalIncidents": [],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 3900,
+      "qualificationRun": null,
+      "holdDetails": "122 guest 404 against pinned operator snapshot. No authoritative classification as removed/stale IDs or verified successful detail payloads from failed run. Preserve baseline and last-good; do not treat 404 as no tariff or use search price.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286237830,
+        "status": "documented_block_not_retried",
+        "collectorReason": "http_404_exact_guest_identity_unresolved",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "FR:delmonicos_watch",
+      "module": "delmonicos_watch",
+      "mode": "diagnostic_only",
+      "reason": "source_context_changed_review_required",
+      "historicalIncidents": [
+        {
+          "runId": 46177503762,
+          "jobId": 141079943716,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 46151305850,
+          "jobId": 140998334667,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Watch detected changed semantic context; no reviewed replacement for historical claim in the existing contract. Keep watch-only, last-good provenance; no automated price admission.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286002369,
+        "status": "documented_block_not_retried",
+        "collectorReason": "source_context_changed_review_required",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "FR:shell_recharge_official",
+      "module": "shell_official",
+      "mode": "bounded_candidate",
+      "reason": "preserve_exact_changed_representative_price_for_review",
+      "historicalIncidents": [
+        {
+          "runId": 46164064879,
+          "jobId": 141038048909,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        },
+        {
+          "runId": 44905026998,
+          "jobId": 136848657630,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew and validate the preserved official method"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [
+        "test_v9_failure_diagnostics.py",
+        "test_v9_shell_official.py",
+        "test_v9_suc_tracker.py",
+        "test_v9_final_eleven_diagnostics.py"
+      ],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": null,
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286486599,
+        "status": "collection_failed",
+        "collectorReason": "collector_exit_nonzero",
+        "attempts": 1
+      }
+    },
+    {
+      "sourceId": "UK:validated_open_feeds",
+      "module": "uk_open_feeds",
+      "mode": "diagnostic_only",
+      "reason": "prior_feed_index_7_http_403_no_authorized_access_change",
+      "historicalIncidents": [
+        {
+          "runId": 46168460992,
+          "jobId": 141051757505,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Prior feed index 7 denied access; no provider-authorized access change.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15285819763,
+        "status": "documented_block_not_retried",
+        "collectorReason": "prior_feed_index_7_http_403_no_authorized_access_change",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "CH:avia_guest",
+      "module": "swiss_avia_guest",
+      "mode": "diagnostic_only",
+      "reason": "http_404_exact_station_detail_unresolved",
+      "historicalIncidents": [
+        {
+          "runId": 46177503762,
+          "jobId": 141079943736,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 3400,
+      "qualificationRun": null,
+      "holdDetails": "One detail 404; 591 unique priced EVSE reported but prior failed output not a verified immutable checkpoint. No safe targeted resume from counts alone; do not repeat broad map scan.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286092248,
+        "status": "documented_block_not_retried",
+        "collectorReason": "http_404_exact_station_detail_unresolved",
+        "attempts": 0
+      }
+    },
+    {
+      "sourceId": "CH:easy_closeouts",
+      "module": "swiss_easy_closeouts",
+      "mode": "diagnostic_only",
+      "reason": "prior_soc_unit_http_429_no_qualified_targeted_resume",
+      "historicalIncidents": [
+        {
+          "runId": 46168460992,
+          "jobId": 141051757511,
+          "conclusion": "failure",
+          "failedSteps": [
+            "Renew the preserved source once and validate its contract"
+          ]
+        }
+      ],
+      "dependencies": [],
+      "suites": [],
+      "timeoutSeconds": 2400,
+      "qualificationRun": null,
+      "holdDetails": "Prior SOC unit 3 index 26 HTTP 429; no qualified targeted resume.",
+      "priorResidual": {
+        "runId": 46202294882,
+        "artifactId": 15286033737,
+        "status": "documented_block_not_retried",
+        "collectorReason": "prior_soc_unit_http_429_no_qualified_targeted_resume",
+        "attempts": 0
+      }
+    }
+  ],
+  "qualifiedSourceIds": [
+    "FR:shell_recharge_official",
+    "GL:suc_tracker"
+  ],
+  "diagnosticOnlySourceIds": [
+    "FR:atlante_direct",
+    "FR:bump_tariffs",
+    "GB:evyve_pcpr",
+    "FR:waat_monta_public",
+    "GB:connected_kerb_app",
+    "FR:delmonicos_watch",
+    "UK:validated_open_feeds",
+    "CH:avia_guest",
+    "CH:easy_closeouts"
+  ],
+  "offlineSuites": [
+    "test_v9_failure_diagnostics.py",
+    "test_v9_shell_official.py",
+    "test_v9_suc_tracker.py",
+    "test_v9_final_eleven_diagnostics.py"
+  ],
+  "priorHistoricalIncidentIndex": "docs/v9-rebuild/evidence/renewal-20261128/g2-global-closure/historical-incident-index-46183000798.json",
+  "unassignedHistoricalIncidents": [
+    {
+      "runId": 46167408470,
+      "jobId": 141047903393,
+      "name": "preflight",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Test preserved chain contracts offline"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45900594719,
+      "jobId": 140185125183,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Verify pins, runtime tests and safety"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45897460524,
+      "jobId": 140174787001,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Compare real archive calculations and mixed exact connector lanes"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45868606202,
+      "jobId": 140077846284,
+      "name": "runtime",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Exercise actual runtime requests and verified gate"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45691838639,
+      "jobId": 139479016144,
+      "name": "tariff-schema",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Simulate V6 identity and separate tariff decisions"
+      ],
+      "sourceIds": []
+    },
+    {
+      "runId": 45185800834,
+      "jobId": 137731415737,
+      "name": "import / import",
+      "conclusion": "failure",
+      "failedSteps": [
+        "Check the producer and download its immutable collection"
+      ],
+      "sourceIds": []
+    }
+  ],
+  "notes": [
+    "User requested launch of final eleven; only two have a new qualified diagnostic remedy. No automatic tariff admission for Shell price delta; valid SuC schema and generation still required.",
+    "No new endpoint search, access bypass or credential extraction. Nine diagnostic-only sources remain open; no invented checkpoint and no full retry of rate limited/404/403 providers.",
+    "No REVE, no main/Production/cadence change. Each candidate immutable and independent review before register change."
+  ]
+}
