@@ -154,5 +154,25 @@ def main(out):
     result={"runId":int(os.environ["GITHUB_RUN_ID"]),"status":"seven_source_review_complete","supplierCalls":0,"publication":False,"registryIncrement":0,"rows":rows}
     write(out/"result.json",result)
     print(json.dumps({**result,"rows":[{k:v for k,v in x.items() if k!="files"} for x in rows]},ensure_ascii=False))
+def project_only(receipt_path,out):
+    out=out.resolve()
+    need(out!=ROOT and ROOT not in out.parents and not out.exists(),"projection_output_must_be_new_off_checkout")
+    r=read(receipt_path)
+    try:
+        data,summary=derive_atlante(r,out/"candidate")
+        need(summary["sourceDependency"]=="FR:atlante_fr_it" and not summary["freshAcquisition"],"projection_provenance")
+        write(out/"result.json",summary)
+        print(json.dumps(summary,ensure_ascii=False))
+    except Exception:
+        import shutil
+        shutil.rmtree(out,ignore_errors=True)
+        raise
+
 if __name__=="__main__":
-    ap=argparse.ArgumentParser();ap.add_argument("--out",type=Path,required=True);a=ap.parse_args();main(a.out)
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--out",type=Path,required=True)
+    ap.add_argument("--atlante-receipt",type=Path,help="Project a reviewed FR/IT source-job receipt only; no supplier calls")
+    a=ap.parse_args()
+    if a.atlante_receipt:project_only(a.atlante_receipt,a.out)
+    else:main(a.out)
+
