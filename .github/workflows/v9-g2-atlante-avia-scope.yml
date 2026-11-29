@@ -1,0 +1,63 @@
+name: V9 G2 Atlante bridge and AVIA national scope
+run-name: V9 G2 - Atlante parent integration and AVIA current scope
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-atlante-avia-scope-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  atlante:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_atlante_parent_projection.py scripts/v9_g2_atlante_avia_scope.py
+      - name: Verify the actual parent bundle bridge and rejection gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_g2_atlante_avia_scope.py atlante --out "$RUNNER_TEMP/atlante-bridge"
+      - run: python scripts/public_safety_check.py "$RUNNER_TEMP/atlante-bridge"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-atlante-parent-bridge
+          path: ${{ runner.temp }}/atlante-bridge
+          if-no-files-found: error
+          retention-days: 30
+  avia:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/public_safety_check.py .
+          PYTHONPATH="$PWD/scripts:$PWD" python -m unittest discover -s tests -p test_v9_swiss_avia_guest.py
+      - name: Review current Swiss national scope and one authorized AVIA collection
+        env:
+          AVIA_APIM_SUBSCRIPTION_KEY: ${{ secrets.AVIA_APIM_SUBSCRIPTION_KEY }}
+        run: python scripts/v9_g2_atlante_avia_scope.py avia --out "$RUNNER_TEMP/avia-scope"
+      - run: python scripts/public_safety_check.py "$RUNNER_TEMP/avia-scope"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-avia-current-scope
+          path: ${{ runner.temp }}/avia-scope
+          if-no-files-found: error
+          retention-days: 30

@@ -203,6 +203,21 @@ jobs:
             ${{ runner.temp }}/tcc-v9-artifacts/objects
           if-no-files-found: warn
           retention-days: 30
+      - name: Project Atlante France from the completed FR/IT parent
+        if: success() && inputs.source == 'FR:atlante_fr_it'
+        run: |
+          python scripts/v9_atlante_parent_projection.py --parent "$RUNNER_TEMP/tcc-v9-artifacts" --out "$RUNNER_TEMP/tcc-v9-atlante-derived" --parent-run "$GITHUB_RUN_ID"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/tcc-v9-atlante-derived"
+      - name: Preserve separately validated derived Atlante France artifact
+        if: success() && inputs.source == 'FR:atlante_fr_it'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tcc-v9-derived-FR_atlante_direct
+          path: |
+            ${{ runner.temp }}/tcc-v9-atlante-derived/manifest.json
+            ${{ runner.temp }}/tcc-v9-atlante-derived/objects
+          if-no-files-found: error
+          retention-days: 30
       - name: Preserve failure manifest separately
         if: failure()
         uses: actions/upload-artifact@v4
