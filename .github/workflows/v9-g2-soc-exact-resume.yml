@@ -1,0 +1,83 @@
+name: V9 G2 SOC exact checkpoint resume
+run-name: V9 G2 - SOC remaining units only
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-soc-exact-resume-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  resume:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Validate branch and safety
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
+          git merge-base --is-ancestor 1de14de61e3c2910b82b93116f0a3d5bb88cd594 HEAD
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_soc_exact_resume.py
+      - name: Isolated checkpoint and historical regression
+        run: |
+          set -euo pipefail
+          python_bin="$(command -v python)"
+          sudo -n unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" PYTHONPATH="$5" "$6" -m unittest discover -s tests -p test_v9_waat_soc_checkpoint.py
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$GITHUB_WORKSPACE/scripts:$GITHUB_WORKSPACE" "$python_bin"
+          sudo -n unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" PYTHONPATH="$5" "$6" -m unittest discover -s tests -p test_v9_swiss_easy_closeouts.py
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$GITHUB_WORKSPACE/scripts:$GITHUB_WORKSPACE" "$python_bin"
+      - name: Verify live checkpoint and resume missing units
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python scripts/v9_g2_soc_exact_resume.py --out "$RUNNER_TEMP/soc-resume"
+      - name: Preserve safe artifacts only
+        id: safety
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/soc-resume"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/soc-resume"
+          echo "safe=true" >> "$GITHUB_OUTPUT"
+      - if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-soc-resume-result
+          path: |
+            ${{ runner.temp }}/soc-resume/result.json
+            ${{ runner.temp }}/soc-resume/archive-qualification.json
+          if-no-files-found: error
+          retention-days: 30
+      - if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-soc-resume-candidate
+          path: ${{ runner.temp }}/soc-resume/candidate/
+          if-no-files-found: ignore
+          retention-days: 30
+      - if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-soc-resume-checkpoint
+          path: ${{ runner.temp }}/soc-resume/checkpoint/
+          if-no-files-found: ignore
+          retention-days: 30
