@@ -134,6 +134,7 @@ def main():
     if args.checkpoint and args.operator!="CH*SOC":raise ValueError("SOC checkpoint restricted scope")
     if args.checkpoint:
         from soc_exact_checkpoint import SocCheckpoint, digest, sha_bytes
+        from soc_tariff_public_projection import project_soc_tariffs
         if args.checkpoint.resolve().is_relative_to(Path.cwd().resolve()):
             raise ValueError("SOC checkpoint must be separate from output workspace")
 
@@ -150,7 +151,7 @@ def main():
         binding=digest({"operator":args.operator,"stations":stations,
                         "providerCustomer":args.provider_customer_tariffs,"brandRestricted":args.brand_restricted_tariffs,
                         "collectorSha":sha_bytes(Path(__file__).read_bytes()),
-                        "checkpointCodeSha":sha_bytes(Path(__file__).with_name("soc_exact_checkpoint.py").read_bytes())})
+                        "projectionCodeSha":sha_bytes(Path(__file__).with_name("soc_tariff_public_projection.py").read_bytes()),"checkpointCodeSha":sha_bytes(Path(__file__).with_name("soc_exact_checkpoint.py").read_bytes())})
         checkpoint=SocCheckpoint(args.checkpoint,binding,plan,args.checkpoint_sha256)
     results=[]
     unresolved=[]
@@ -188,6 +189,7 @@ def main():
                     raise SystemExit("SOC detail collection halted\nTCC_CONTRACT_DIAGNOSTIC "+json.dumps(marker))
                 ds=direct_tariffs(p) if st==200 and isinstance(p,dict) else []
                 if checkpoint and st==200:
+                    ds=project_soc_tariffs(ds)
                     checkpoint.put(unit,{"chargePoint":cp,"status":200,"directTariffs":ds,"error":None})
                 elif checkpoint:
                     # No candidate finalization with incomplete units. Preserve prior successes only.

@@ -100,6 +100,7 @@ def run(out: Path, *, runner=subprocess.run, monta_fixture: Path | None = None,
         shutil.copy2(ROOT / path, target)
     if checkpoint is not None:
         shutil.copy2(ROOT/"scripts/soc_exact_checkpoint.py",out/"scripts/soc_exact_checkpoint.py")
+        shutil.copy2(ROOT/"scripts/soc_tariff_public_projection.py",out/"scripts/soc_tariff_public_projection.py")
     (out / "docs").mkdir(exist_ok=True)
     bootstrap = """import gzip, io, runpy, sys, urllib.request
 from pathlib import Path

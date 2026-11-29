@@ -92,4 +92,13 @@ class SocResumeTests(unittest.TestCase):
                 self.assertEqual(calls,[50]);self.assertEqual(len(json.loads((out/"soc.json").read_text())["stations"][0]["chargePoints"]),2)
             finally:os.chdir(cwd)
 original_init=SocCheckpoint.__init__
+class SocPublicProjectionTests(unittest.TestCase):
+    def test_only_technical_url_removed(self):
+        from soc_tariff_public_projection import project_soc_tariffs
+        old=[{"detailId":"public-id","attributes":{"is_roaming":False},"tariff":{"attributes":{"url":"https://example.invalid/?key=fixture","energy":0.41,"is_direct_payment":True}},"emp":{"id":"SOC"},"cpo":{"id":"SOC"}}]
+        new=project_soc_tariffs(old)
+        self.assertIn("url",old[0]["tariff"]["attributes"])
+        self.assertEqual(new[0]["tariff"]["attributes"],{"energy":0.41,"is_direct_payment":True})
+        self.assertEqual(new[0]["emp"],old[0]["emp"])
+        self.assertEqual(new[0]["cpo"],old[0]["cpo"])
 if __name__=="__main__":unittest.main()
