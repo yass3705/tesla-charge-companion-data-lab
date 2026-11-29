@@ -26,9 +26,14 @@ MAX_BYTES = 100_000_000
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def require(condition):
+class TransportRejected(ValueError):
+    def __init__(self, rule):
+        self.rule = rule
+        super().__init__("Bump checkpoint transport contract invalid: " + rule)
+
+def require(condition, rule="envelope"):
     if not condition:
-        raise ValueError("Bump checkpoint transport contract invalid")
+        raise TransportRejected(rule)
 
 def ident(v, optional=False):
     return (v is None and optional) or (isinstance(v,str) and ID.fullmatch(v) is not None)
@@ -43,44 +48,51 @@ def finite(v, low, high):
     return type(v) in (int,float) and math.isfinite(v) and low<=v<=high
 
 def validate_state(path):
-    require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=MAX_BYTES)
+    require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=MAX_BYTES,"file_envelope")
     state=json.loads(path.read_bytes())
     require(isinstance(state,dict) and set(state)=={"schemaVersion","binding","notBefore","phases"}
             and state["schemaVersion"]==1 and isinstance(state["binding"],str) and HEX.fullmatch(state["binding"])
             and finite(state["notBefore"],0,10**13) and isinstance(state["phases"],dict)
-            and not set(state["phases"])-{"map","tariff"})
+            and not set(state["phases"])-{"map","tariff"},"state_schema")
     counts={}
     for phase, block in state["phases"].items():
         require(isinstance(block,dict) and set(block)=={"plan","successes"}
                 and isinstance(block["plan"],str) and HEX.fullmatch(block["plan"])
-                and isinstance(block["successes"],dict))
+                and isinstance(block["successes"],dict),"phase_schema")
         counts[phase]=len(block["successes"])
         for key,row in block["successes"].items():
             require(isinstance(row,dict) and set(row)=={"sha256","value"}
-                    and row["sha256"]==canonical_sha(row["value"]))
+                    and row["sha256"]==canonical_sha(row["value"]),"unit_digest")
             v=row["value"]
-            require(isinstance(v,dict) and v.get("status")==200 and v.get("errors")==[])
+            require(isinstance(v,dict) and v.get("status")==200 and v.get("errors")==[],"unit_status")
             if phase=="map":
                 require(TILE.fullmatch(key) and set(v)=={"key","status","errors","locations"} and v["key"]==key
-                        and isinstance(v["locations"],list))
+                        and isinstance(v["locations"],list),"map_unit_schema")
                 for loc in v["locations"]:
-                    require(isinstance(loc,dict) and set(loc)=={"locationId","name","latitude","longitude","evses"}
-                        and ident(loc["locationId"]) and text_value(loc["name"])
-                        and finite(loc["latitude"],-90,90) and finite(loc["longitude"],-180,180)
-                        and isinstance(loc["evses"],list))
+                    require(isinstance(loc,dict) and set(loc)=={"locationId","name","latitude","longitude","evses"},"map_location_schema")
+                    require(ident(loc["locationId"]),"map_location_id")
+                    require(text_value(loc["name"]),"map_location_name")
+                    require(finite(loc["latitude"],-90,90) and finite(loc["longitude"],-180,180),"map_coordinates")
+                    require(isinstance(loc["evses"],list),"map_evse_list")
                     for evse in loc["evses"]:
-                        require(isinstance(evse,dict) and set(evse)=={"evseId","identifier","suffix","tariffGroupId"}
-                            and ident(evse["evseId"]) and text_value(evse["identifier"])
-                            and text_value(evse["suffix"]) and ident(evse["tariffGroupId"],True))
+                        require(isinstance(evse,dict) and set(evse)=={"evseId","identifier","suffix","tariffGroupId"},"map_evse_schema")
+                        require(ident(evse["evseId"]),"map_evse_id")
+                        require(text_value(evse["identifier"]),"map_evse_identifier")
+                        require(text_value(evse["suffix"]),"map_evse_suffix")
+                        require(ident(evse["tariffGroupId"],True),"map_group_id")
             else:
-                require(ident(key) and set(v)=={"status","errors","tariff"})
+                require(ident(key),"tariff_group_id")
+                require(set(v)=={"status","errors","tariff"},"tariff_unit_schema")
                 t=v["tariff"]
                 if t is not None:
-                    require(isinstance(t,dict) and set(t)==TARIFF_KEYS)
-                    require(ident(t["tariffId"]) and ident(t["currency"])
-                            and all(t[k] is None or finite(t[k],0,10**9) for k in NUMBERS)
-                            and (t["isTariffChangingInTime"] is None or type(t["isTariffChangingInTime"]) is bool)
-                            and all(text_value(t[k]) for k in TARIFF_KEYS-NUMBERS-{"isTariffChangingInTime","tariffId","currency"}))
+                    require(isinstance(t,dict) and set(t)==TARIFF_KEYS,"tariff_schema")
+                    require(ident(t["tariffId"]),"tariff_id")
+                    require(ident(t["currency"]),"tariff_currency")
+                    for k in sorted(NUMBERS):
+                        require(t[k] is None or finite(t[k],0,10**9),"tariff_number_"+k)
+                    require(t["isTariffChangingInTime"] is None or type(t["isTariffChangingInTime"]) is bool,"tariff_time_variable")
+                    for k in sorted(TARIFF_KEYS-NUMBERS-{"isTariffChangingInTime","tariffId","currency"}):
+                        require(text_value(t[k]),"tariff_text_"+k)
     return state,counts
 
 def check_identity(run_id, attempt, head):
@@ -92,7 +104,7 @@ def scan(root):
     result=subprocess.run([sys.executable,str(ROOT/"scripts/public_safety_check.py"),str(root)],
                           capture_output=True,timeout=60)
     if result.returncode:
-        raise ValueError("Bump checkpoint public safety scan failed")
+        raise TransportRejected("public_safety")
 
 def export_bundle(checkpoint,bundle,run_id,attempt,head,mode):
     check_identity(run_id,attempt,head)

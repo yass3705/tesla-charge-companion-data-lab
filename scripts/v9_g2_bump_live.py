@@ -13,9 +13,47 @@ from pathlib import Path
 from v9_rebuild.orchestrator import ROOT, read_sources, run_batch, run_isolated_process, artifact_digest, sha256
 from v9_rebuild.bump_tariffs import FILES, validate_output
 from v9_rebuild.failure_diagnostics import safe_contract_row
-from v9_g2_bump_checkpoint_transport import export_bundle, scan
+from v9_g2_bump_checkpoint_transport import export_bundle, scan, TransportRejected, require
 
 SOURCE="FR:bump_tariffs"
+
+def export_candidate(collection,root,manifest,row,calls):
+    # A complete immutable candidate does not require a resumable partial state.
+    # This gate still verifies all original integrity, contract and safety checks.
+    require(calls==1 and manifest["status"]=="complete" and row.get("status")=="ok","candidate_complete")
+    require(manifest.get("sources")==[row] and row.get("source")==SOURCE and row.get("module")=="bump_tariffs","candidate_source")
+    obj=collection/"objects/FR_bump_tariffs"/row["artifact_set_sha256"]
+    require(obj.is_dir() and not obj.is_symlink() and obj.resolve().is_relative_to(collection.resolve()),"candidate_path")
+    require(not any(p.is_symlink() for p in obj.rglob("*")),"candidate_symlink")
+    digest,files=artifact_digest(obj)
+    require(digest==row["artifact_set_sha256"] and files==row["files"],"candidate_digest")
+    require({str(p.relative_to(obj)) for p in obj.rglob("*") if p.is_file()}=={str(p) for p in FILES},"candidate_files")
+    require(row["artifact"]==str((obj/FILES[1]).relative_to(collection)) and sha256(obj/FILES[1])==row["sha256"],"candidate_primary")
+    try:
+        validate_output(obj)
+    except (ValueError,TypeError,KeyError,OSError):
+        raise TransportRejected("candidate_output_contract") from None
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        for idx,path in enumerate(FILES):
+            if path.suffix==".gz":
+                with gzip.open(obj/path,"rb") as f:
+                    data=f.read(200_000_001)
+                require(len(data)<=200_000_000,"candidate_decompressed_size")
+                (Path(tmp)/f"dataset-{idx}.json").write_bytes(data)
+        scan(Path(tmp))
+    scan(obj)
+    candidate=root/"candidate"
+    try:
+        candidate.mkdir()
+        shutil.copyfile(collection/"manifest.json",candidate/"manifest.json")
+        # Only the verified immutable object, not unrelated staging or failures.
+        shutil.copytree(obj,candidate/"objects/FR_bump_tariffs"/digest)
+        scan(candidate)
+    except Exception:
+        shutil.rmtree(candidate,ignore_errors=True)
+        raise
+    return digest
+
 
 def execute(root,run_id,attempt,head):
     request=json.loads((ROOT/"migration/v9/g2-bump-live-request.json").read_text())
@@ -63,40 +101,27 @@ def execute(root,run_id,attempt,head):
                 m=json.loads((root/"checkpoint-bundle/manifest.json").read_text())
                 result["successfulUnits"]=m["successfulUnits"]
                 result["notBefore"]=m["notBefore"]
+            except TransportRejected as exc:
+                result["checkpointStatus"]="rejected_transport_contract"
+                result["checkpointRejectedRule"]=exc.rule
             except Exception:
                 result["checkpointStatus"]="rejected_transport_contract"
+                result["checkpointRejectedRule"]="unexpected_transport_exception"
         if row.get("status")=="ok":
             try:
-                assert calls==1 and manifest["status"]=="complete"
-                assert result["checkpointStatus"]=="validated_checkpoint_only"
-                obj=(collection/row["artifact"]).parent
-                # The output path is data/national/..., so use the exact immutable object directory.
-                obj=collection/"objects/FR_bump_tariffs"/row["artifact_set_sha256"]
-                digest,files=artifact_digest(obj)
-                assert digest==row["artifact_set_sha256"] and files==row["files"]
-                assert {str(p.relative_to(obj)) for p in obj.rglob("*") if p.is_file()}=={str(p) for p in FILES}
-                validate_output(obj)
-                # Also inspect decompressed public datasets before artifact upload.
-                with tempfile.TemporaryDirectory(dir=root) as tmp:
-                    for idx,path in enumerate(FILES):
-                        if path.suffix==".gz":
-                            with gzip.open(obj/path,"rb") as f:
-                                data=f.read(200_000_001)
-                            if len(data)>200_000_000: raise ValueError("oversized public dataset")
-                            (Path(tmp)/f"dataset-{idx}.json").write_bytes(data)
-                    scan(Path(tmp))
-                scan(obj)
-                candidate=root/"candidate"
-                candidate.mkdir()
-                shutil.copyfile(collection/"manifest.json",candidate/"manifest.json")
-                shutil.copytree(collection/"objects",candidate/"objects")
-                scan(candidate)
+                digest=export_candidate(collection,root,manifest,row,calls)
                 result["candidateStatus"]="validated_candidate_pending_independent_review"
                 result["status"]="candidate"
                 result["artifactSetSha256"]=digest
+            except TransportRejected as exc:
+                shutil.rmtree(root/"candidate",ignore_errors=True)
+                result["candidateStatus"]="rejected_safety_or_integrity"
+                result["candidateRejectedRule"]=exc.rule
+                result["status"]="not_completed"
             except Exception:
                 shutil.rmtree(root/"candidate",ignore_errors=True)
                 result["candidateStatus"]="rejected_safety_or_integrity"
+                result["candidateRejectedRule"]="unexpected_candidate_exception"
                 result["status"]="not_completed"
         elif result["checkpointStatus"]=="validated_checkpoint_only":
             result["status"]="checkpointed"
