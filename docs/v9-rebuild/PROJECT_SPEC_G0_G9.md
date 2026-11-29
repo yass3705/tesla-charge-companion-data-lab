@@ -33,6 +33,9 @@ Les fixtures et anciennes preuves servent à confirmer qu'une méthode transfér
 
 ### Mutualisation des fichiers opérateur (décision utilisateur du 29 novembre 2026)
 
+Priorité confirmée le 29/11 : terminer les transferts résiduels avant de reprendre le chantier de mutualisation. Ensuite inventorier exhaustivement TOUS les opérateurs présents dans plusieurs pays V9, y compris les sources déjà transférées et non encore regroupées, puis consolider leurs fichiers tarifaires, adapter les renouvellements et prouver la parité runtime. La consolidation ne doit pas constituer un nouveau blocage des transferts; conserver les identités CPO, les pays et les canaux, sans nouvelle extension runtime implicite.
+
+
 Extension de périmètre demandée le 29/11 : AVIA FR/CH dans une enveloppe commune sans assimiler AVIA/Picoty/AVIA VOLT à l'identité suisse ; Plenitude FR/CH/IT ; Lidl FR/CH/BE/NL/DE/LU. Les nouvelles sources nécessitent qualification pays, canal, identité et coûts; aucun tarif extrapolé. LU peut être collecté mais n'est pas ajouté au runtime neuf pays par cette seule décision. Les candidats et preuves non admis restent distincts des offres actives.
 
 

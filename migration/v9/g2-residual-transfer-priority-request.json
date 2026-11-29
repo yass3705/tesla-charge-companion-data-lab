@@ -1,0 +1,50 @@
+{
+  "purpose": "remaining transfer closeout before exhaustive operator consolidation",
+  "technicalVerified": 126,
+  "nonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "pending": [
+    "FR:atlante_direct",
+    "CH:avia_guest",
+    "FR:shell_recharge_official",
+    "GB:connected_kerb_app",
+    "GL:suc_tracker",
+    "UK:validated_open_feeds",
+    "GB:evyve_pcpr"
+  ],
+  "uk": {
+    "names": [
+      "MFG EV Power",
+      "char.gy",
+      "Clenergy EV",
+      "Dragon Charging",
+      "PoGo Charge",
+      "Arnold Clark Charge",
+      "ScottishPower Recharge",
+      "Mer UK",
+      "Go Zero",
+      "Urban Fox Networks",
+      "ChargePlace Scotland",
+      "Evolt Network"
+    ],
+    "blockedPreviously": "Mer UK",
+    "incident": "46168460992",
+    "newEvidence": [
+      "https://www.chargerstatus.com/feed-health/",
+      "https://uk.mer.eco/wp-json/ozev/v1/data"
+    ],
+    "strategy": "one isolated run per source; one attempt per HTTP request; on access/throttle stop entire source; store independently valid candidate; all 12 required for strict composite receipt; do not promote partial"
+  },
+  "remainingActions": {
+    "FR:atlante_direct": "CLI consume proven common FR/IT candidate; retire duplicate only after parity and renewal, do not claim new live acquisition",
+    "CH:avia_guest": "CLI exact national candidate 591 EVSE; retain strict detail 404; distinguish technical scope decision from full renewal",
+    "FR:shell_recharge_official": "official Shell policy confirms card and roaming fee, app own network unresolved; explicit fee evidence required",
+    "GB:connected_kerb_app": "verified operator feed remains; obtain exact guest mapping or explicitly classify missing app offers; no national flat fallback",
+    "GL:suc_tracker": "published JSON format invalid after repeated attempts; provider supported format required; keep Mac autonomous",
+    "GB:evyve_pcpr": "official PCPR request https://forms.gle/tJCAi6pm4rZt513t8; third party reports working feed; authorized credentials required; do not reuse Blink token"
+  },
+  "nextAfterTransfers": "exhaustive inventory of every operator across all nine V9 countries and all transferred sources, including existing country-specific files; one canonical tariff file per operator preserving physical CPO and channel; no additional country added to runtime without decision",
+  "publication": false
+}
