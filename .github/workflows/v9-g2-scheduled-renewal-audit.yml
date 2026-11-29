@@ -1,0 +1,43 @@
+name: V9 G2 consolidated scheduled renewal audit
+run-name: V9 G2 - audit all 135 renewal routes and existing evidence
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [docs/v9-rebuild/evidence/renewal-20261128/renewal-audit-after-dependencies.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "dd113641b3bbb394f202afea02cdfced582e7bae"
+          python -m pip install --disable-pip-version-check -q PyYAML
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_scheduled_renewal_audit.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: |
+          python scripts/v9_g2_scheduled_renewal_audit.py --out "$RUNNER_TEMP/renewal-audit"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/renewal-audit"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-renewal-audit-135
+          path: ${{ runner.temp }}/renewal-audit
+          if-no-files-found: error
+          retention-days: 30
