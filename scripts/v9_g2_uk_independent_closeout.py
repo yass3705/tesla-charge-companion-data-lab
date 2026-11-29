@@ -10,7 +10,7 @@ from scripts.v9_global_closure import sha,write
 from scripts.v9_g2_operator_unification import need,read
 PLAN=ROOT/"migration/v9/g2-residual-transfer-priority-request.json"
 class StopSource(BaseException):pass
-def main(index,out):
+def main(index,out,request_gate=None):
     plan=read(PLAN);names=plan["uk"]["names"];need([s["name"] for s in old.SOURCES]==names,"source_identity")
     name=names[index];out.mkdir(parents=True,exist_ok=True)
     state={"requests":0,"httpStatus":None,"stopped":False}
@@ -18,6 +18,7 @@ def main(index,out):
     # Retain exact historical endpoints/pagination, never retry denial or throttling.
     def once(url,timeout=90,retries=1):
         if state["stopped"] or state["requests"]>=2000:raise StopSource()
+        if request_gate is not None:request_gate()
         state["requests"]+=1
         try:
             # One request, no sleeps or retries; preserve original UA and Accept.
@@ -63,6 +64,6 @@ def main(index,out):
     except (Exception,SystemExit) as e:
         row["reason"]=str(e) if isinstance(e,ValueError) and re.fullmatch(r"[a-z_]{3,60}",str(e)) else "collection_or_contract_failed"
     finally:old.request_json=original
-    row.update(state);write(out/"result.json",row);print(json.dumps(row))
+    row.update(state);write(out/"result.json",row);print(json.dumps(row));return row
 if __name__=="__main__":
     a=argparse.ArgumentParser();a.add_argument("--index",type=int,required=True);a.add_argument("--out",type=Path,required=True);p=a.parse_args();main(p.index,p.out)
