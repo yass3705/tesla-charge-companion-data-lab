@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "decisionDate": "2026-11-29",
+  "runId": 46296338051,
+  "runHeadSha": "920df1461d0329090be16253bef253f5591795f2",
+  "publication": false,
+  "registryStrictIncrement": 0,
+  "acceptedScopedIncrement": 2,
+  "accepted": [
+    {
+      "sourceId": "CH:avia_guest",
+      "jobId": 141451060619,
+      "artifactId": 15323903621,
+      "zipSha256": "8f8e9b6e0a93332b562187e876469eeec6005ff0cf97f2cecd5cc843cb93eb62",
+      "bytes": 56135,
+      "candidatePath": "national-scoped-candidate.json",
+      "candidateSha256": "b8e452d2e62297e4d3164092c272d937dbd9eed992e794c5f9f5fe747e6382cc",
+      "nationalSha256": "28796bd6a24f736e3e7b870d9e1bd7ac8517f578e18a0f1e3106bacf424b0cda",
+      "nationalEvse": 591,
+      "matched": 591,
+      "excludedFailure": {
+        "stage": "detail",
+        "httpStatus": 404,
+        "count": 1
+      },
+      "decision": "User accepts exact national scope and excludes the isolated failed detail; no claim that failed UUID is outside national scope",
+      "runtimeAdmission": "approved scoped candidate, CLI import and parity pending",
+      "strictRenewalQualified": false
+    },
+    {
+      "sourceId": "FR:shell_recharge_official",
+      "jobId": 141451060671,
+      "artifactId": 15323793921,
+      "zipSha256": "48d26a53abd3cb96f9952e8d680b616692a3143c1de0021b2b4ead9af1682f3b",
+      "bytes": 1120,
+      "candidatePath": "shell-station-candidate.json",
+      "candidateSha256": "b67bd8f8728602dfb9e7590b50282b11aa494bcc292b5b163b215282a8bf423e",
+      "sampleKeys": [
+        "sommesous",
+        "roussillon",
+        "cestas",
+        "lesSalles",
+        "criquetot"
+      ],
+      "observedEurPerKwh": 0.61,
+      "sessionFeeEur": null,
+      "decision": "Accept displayed energy price only, no unproved fee added; unknown additional fees not asserted zero; no nationwide extrapolation; five verified station scopes only",
+      "runtimeAdmission": "approved energy-only scoped candidate, CLI exact identity and integration pending",
+      "strictRenewalQualified": false
+    }
+  ],
+  "independentReview": "Downloaded both exact ZIPs, recomputed SHA256, checked CRC, exact entry lists, decoded candidate JSON, AVIA 591 unique EVSE and finite nonnegative CHF price; Shell five exact samples 0.61 and all fees null.",
+  "evyve": {
+    "historicalRun": 43597937731,
+    "credentialWasPresent": true,
+    "currentPresence": "unverified",
+    "providerScopeBlocked": true,
+    "secretName": "EVYVE_PCPR_TOKEN",
+    "noValueReadOrExposed": true
+  }
+}

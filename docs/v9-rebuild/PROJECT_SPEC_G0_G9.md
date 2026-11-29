@@ -297,3 +297,7 @@ L'identité simulée et l'état tarifaire sont distincts : schéma reconnu = adm
 ### Décision utilisateur du 28 novembre 2026 — REVE non bloquant
 
 REVE Stream et REVE National sont acceptés pour le pilotage de la finalisation sans attendre la fin de leur collecte progressive. Maintenir le dispositif de collecte et ses quotas existants, sans nouvelle collecte concurrente. Cette exception ne constitue ni un transfert techniquement vérifié, ni une génération complète, ni une autorisation de promotion de données partielles. Le suivi distingue 112 transferts vérifiés, deux acceptations REVE non bloquantes et 21 transferts bloquants à résoudre. Les autres critères G2–G9 demeurent applicables.
+
+### Exceptions de périmètre AVIA et Shell (décision utilisateur du 29 novembre 2026)
+
+AVIA CH : accepter les 591 EVSE de correspondance nationale exacte vérifiés, exclure uniquement le détail HTTP 404 isolé ; ne pas inventer son rattachement ni déclarer le renouvellement strict validé. Pour Shell FR, retenir les tarifs énergétiques visibles sur les cinq stations qualifiées (0,61 EUR/kWh lors du run 46296338051), ne pas ajouter de frais non observés ; conserver frais inconnus à null et ne pas les présenter comme gratuité confirmée. Ne pas extrapoler à tout le réseau ni aux autres canaux. Intégration CLI avec identités exactes, provenance, distinction coût énergétique estimé/coût complet et recette avant publication. Les deux périmètres sont acceptés non bloquants pour le pilotage des transferts, distincts des transferts stricts et des renouvellements automatiques.
