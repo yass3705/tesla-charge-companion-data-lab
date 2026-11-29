@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "FR:bump_tariffs",
+  "parentSha": "6a3cd69ea2658ef4a33f353b89550d14eb9881ce",
+  "priorRun": 46252889175,
+  "priorArtifact": 15306248959,
+  "mode": "offline_qualification_only",
+  "checkpoint": {
+    "scope": "opt-in local work directory",
+    "binding": "exact inventory + source metadata + tile plan + collector code + queries",
+    "successRecords": "per-unit SHA; whole-file expected SHA required on restore; atomic write",
+    "rateLimit": "stop on first 429 in checkpoint mode, never read error body, no automatic retry, respect Retry-After with minimum 300 seconds",
+    "concurrency": 1,
+    "legacyDefault": "unchanged",
+    "promotion": "none"
+  },
+  "limitations": [
+    "No historical checkpoint proven; cannot restore previous failed run from counts.",
+    "Wrapper, Actions restore/export and full live qualification not yet enabled; checkpoint files must pass public-safety and immutable manifest review before any upload.",
+    "No live supplier calls. No new G2 receipt."
+  ],
+  "shellReview": {
+    "result": "Existing five station pages consulted; static pages do not expose rendered tariff, independent confirmation unavailable. Preserve archive and fail-closed gate.",
+    "observedRunPrice": 0.61,
+    "archivedPrice": 0.64
+  },
+  "otherHolds": "WAAT, Easy, Connected Kerb, AVIA, Atlante, EVYVE, UK feeds, Delmonicos and SuC remain open; no blind retry."
+}

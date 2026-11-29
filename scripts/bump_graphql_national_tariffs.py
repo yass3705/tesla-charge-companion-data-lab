@@ -13,7 +13,11 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
+import os
+import tempfile
+from email.utils import parsedate_to_datetime
 import math
 import re
 import time
@@ -37,6 +41,7 @@ TILE_DEGREES = 0.50
 TILE_MARGIN = 0.008
 MAX_WORKERS = 4
 MATCH_RADIUS_M = 120.0
+CHECKPOINT_MODE = False
 
 PRICE_FIELDS = "currency amount formattedPrice"
 VAT_PRICE_FIELDS = f"includingVat {{ {PRICE_FIELDS} }} excludingVat {{ {PRICE_FIELDS} }} vat"
@@ -110,6 +115,11 @@ def post(query: str, variables: dict[str, Any], attempts: int = 4) -> tuple[int 
                 obj = json.load(r)
                 return int(r.status), obj if isinstance(obj, dict) else {}
         except urllib.error.HTTPError as e:
+            if CHECKPOINT_MODE and e.code == 429:
+                # The checkpoint caller stops the phase; never retry the supplier here.
+                value = e.headers.get("Retry-After") if e.headers else None
+                delay = retry_after_seconds(value, time.time())
+                return 429, {"retryAfterSeconds": delay}
             try: obj = json.loads(e.read(500_000))
             except Exception: obj = {}
             if int(e.code) not in (429, 500, 502, 503, 504) or i == attempts-1:
@@ -175,7 +185,8 @@ def fetch_tile(tile: dict[str,Any]) -> dict[str,Any]:
             tg=e.get("tariffGroup") if isinstance(e.get("tariffGroup"),dict) else {}
             evses.append({"evseId":e.get("id"),"identifier":norm(e.get("identifier")),"suffix":suffix(e.get("identifier")),"tariffGroupId":tg.get("id")})
         safe.append({"locationId":loc.get("id"),"name":norm(loc.get("name")),"latitude":float(c["latitude"]),"longitude":float(c["longitude"]),"evses":evses})
-    return {"key":tile["key"],"status":status,"errors":gql_errors(obj),"locations":safe}
+    return {"key":tile["key"],"status":status,"errors":gql_errors(obj),"locations":safe,
+            **({"retryAfterSeconds": obj["retryAfterSeconds"]} if status == 429 and "retryAfterSeconds" in obj else {})}
 
 
 def match_station(s: dict[str,Any], locations: list[dict[str,Any]]) -> dict[str,Any]:
@@ -228,20 +239,140 @@ def fetch_tariff(pair: tuple[str,str]) -> tuple[tuple[str,str],dict[str,Any]]:
     group,evse=pair
     status,obj=post(TARIFF_QUERY,{"tariffGroupId":group,"evseId":evse,"hasAnonymous":True})
     raw=(((obj.get("data") or {}).get("tariffs") or {}).get("detail")) if isinstance(obj,dict) else None
-    return pair,{"status":status,"errors":gql_errors(obj),"tariff":normalize_tariff(raw)}
+    return pair,{"status":status,"errors":gql_errors(obj),"tariff":normalize_tariff(raw),
+                 **({"retryAfterSeconds": obj["retryAfterSeconds"]} if status == 429 and "retryAfterSeconds" in obj else {})}
+
+
+def canonical_sha(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
+                                     separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def retry_after_seconds(value, now):
+    """Stop instead of retrying; retain the full provider wait, even if very long."""
+    try:
+        if value is not None and str(value).strip().isdigit():
+            return max(300, int(str(value).strip()))
+        if value:
+            dt = parsedate_to_datetime(value)
+            if dt.tzinfo is not None:
+                return max(300, math.ceil(dt.timestamp() - now))
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return 300
+
+
+class BumpCheckpoint:
+    """Local, incomplete evidence only. Restore requires a trusted previous file SHA."""
+    def __init__(self, path, binding, expected_sha=None, clock=time.time):
+        self.path, self.clock = Path(path), clock
+        self.data = {"schemaVersion": 1, "binding": binding, "notBefore": 0, "phases": {}}
+        if self.path.exists():
+            raw = self.path.read_bytes()
+            if not expected_sha or hashlib.sha256(raw).hexdigest() != expected_sha:
+                raise ValueError("Bump checkpoint trusted SHA missing or mismatched")
+            state = json.loads(raw)
+            if (state.get("schemaVersion") != 1 or state.get("binding") != binding
+                    or set(state) != set(self.data) or not isinstance(state.get("phases"), dict)
+                    or set(state["phases"]) - {"map", "tariff"}
+                    or type(state.get("notBefore")) not in (int, float)
+                    or not math.isfinite(state["notBefore"]) or state["notBefore"] < 0):
+                raise ValueError("Bump checkpoint input or schema mismatch")
+            self.data = state
+        elif expected_sha:
+            raise ValueError("Bump checkpoint expected but absent")
+        if self.clock() < self.data["notBefore"]:
+            raise ValueError("Bump checkpoint cooldown not elapsed")
+
+    def save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".bump-checkpoint-")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, sort_keys=True, ensure_ascii=False, allow_nan=False)
+            os.replace(tmp, self.path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    def phase(self, phase, units, key, fetch, valid):
+        # A changed unit plan (including selected EVSE for each tariff group) is not resumable.
+        planned = {key(unit): unit for unit in units}
+        if len(planned) != len(units):
+            raise ValueError("Bump duplicate checkpoint unit")
+        digest = canonical_sha(units)
+        state = self.data["phases"].setdefault(phase, {"plan": digest, "successes": {}})
+        if (set(state) != {"plan", "successes"} or state["plan"] != digest
+                or not isinstance(state["successes"], dict)
+                or set(state["successes"]) - set(planned)):
+            raise ValueError("Bump checkpoint phase plan mismatch")
+        successes = state["successes"]
+        for unit_id, row in successes.items():
+            if (not isinstance(row, dict) or set(row) != {"sha256", "value"}
+                    or row["sha256"] != canonical_sha(row["value"])
+                    or not valid(planned[unit_id], row["value"])):
+                raise ValueError("Bump checkpoint invalid saved unit")
+        output = []
+        for unit_id, unit in planned.items():
+            if unit_id in successes:
+                output.append(successes[unit_id]["value"])
+                continue
+            value = fetch(unit)
+            if value.get("status") == 429:
+                delay = value.get("retryAfterSeconds")
+                if type(delay) is not int or delay < 300:
+                    delay = 300
+                self.data["notBefore"] = self.clock() + delay
+                self.save()
+                # No further supplier unit, no automatic retry; retain only previous successes.
+                raise RuntimeError("Bump checkpoint stopped on HTTP 429")
+            if valid(unit, value):
+                successes[unit_id] = {"sha256": canonical_sha(value), "value": value}
+                self.save()
+            output.append(value)
+        return output
+
+
+def valid_map_unit(unit, row):
+    return (isinstance(row, dict) and row.get("key") == unit["key"]
+            and row.get("status") == 200 and row.get("errors") == []
+            and isinstance(row.get("locations"), list))
+
+
+def valid_tariff_unit(unit, row):
+    return (isinstance(row, dict) and row.get("status") == 200 and row.get("errors") == []
+            and (row.get("tariff") is None or isinstance(row.get("tariff"), dict)))
 
 
 def main() -> None:
-    ap=argparse.ArgumentParser(); ap.add_argument("--limit",type=int,default=0); args=ap.parse_args()
+    global CHECKPOINT_MODE
+    ap=argparse.ArgumentParser(); ap.add_argument("--limit",type=int,default=0)
+    ap.add_argument("--checkpoint", type=Path)
+    ap.add_argument("--checkpoint-sha256")
+    args=ap.parse_args()
+    CHECKPOINT_MODE = args.checkpoint is not None
+    if args.checkpoint_sha256 and not args.checkpoint:
+        ap.error("--checkpoint-sha256 requires --checkpoint")
     stations,source=official_stations(args.limit or None); tiles=build_tiles(stations)
+    checkpoint = None
+    if CHECKPOINT_MODE:
+        binding = canonical_sha({"stations": stations, "source": source, "tiles": tiles,
+                                 "codeSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                                 "mapQuery": MAP_QUERY, "tariffQuery": TARIFF_QUERY})
+        checkpoint = BumpCheckpoint(args.checkpoint, binding, args.checkpoint_sha256)
     print(f"officialStations={len(stations)} tiles={len(tiles)}")
 
     tile_results=[]
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
-        futures={ex.submit(fetch_tile,t):t for t in tiles}
-        for i,f in enumerate(as_completed(futures),1):
-            tile_results.append(f.result())
-            if i%25==0 or i==len(futures): print(f"mapTiles={i}/{len(futures)}")
+    if checkpoint:
+        tile_results = checkpoint.phase("map", tiles, lambda t: t["key"], fetch_tile, valid_map_unit)
+        if not all(valid_map_unit(t, row) for t, row in zip(tiles, tile_results)):
+            raise RuntimeError("Bump checkpoint map incomplete; tariff phase not started")
+    else:
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            futures={ex.submit(fetch_tile,t):t for t in tiles}
+            for i,f in enumerate(as_completed(futures),1):
+                tile_results.append(f.result())
+                if i%25==0 or i==len(futures): print(f"mapTiles={i}/{len(futures)}")
     locations_by_id={}
     for tr in tile_results:
         for loc in tr["locations"]: locations_by_id[str(loc["locationId"])]=loc
@@ -264,11 +395,22 @@ def main() -> None:
                 pairs.setdefault(str(p["tariffGroupId"]),(str(p["tariffGroupId"]),str(p["appEvseId"])))
     tariff_results={}
     pair_values=list(pairs.values())
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
-        futures={ex.submit(fetch_tariff,p):p for p in pair_values}
-        for i,f in enumerate(as_completed(futures),1):
-            pair,res=f.result(); tariff_results[pair[0]]=res
-            if i%50==0 or i==len(futures): print(f"tariffGroups={i}/{len(futures)}")
+    if checkpoint:
+        def collect_pair(pair):
+            observed, result = fetch_tariff(pair)
+            if observed != pair:
+                raise ValueError("Bump tariff pair identity mismatch")
+            return result
+        rows = checkpoint.phase("tariff", pair_values, lambda p: p[0], collect_pair, valid_tariff_unit)
+        if not all(valid_tariff_unit(p, row) for p, row in zip(pair_values, rows)):
+            raise RuntimeError("Bump checkpoint tariff phase incomplete")
+        tariff_results = {pair[0]: row for pair, row in zip(pair_values, rows)}
+    else:
+        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as ex:
+            futures={ex.submit(fetch_tariff,p):p for p in pair_values}
+            for i,f in enumerate(as_completed(futures),1):
+                pair,res=f.result(); tariff_results[pair[0]]=res
+                if i%50==0 or i==len(futures): print(f"tariffGroups={i}/{len(futures)}")
 
     station_price_count=0; point_price_count=0; changing_count=0
     for r in records:
@@ -287,7 +429,7 @@ def main() -> None:
         t=res.get("tariff")
         if t: unique_tariffs[gid]=t
 
-    payload={"schemaVersion":"1.0.0","dataset":"bump-direct-public-graphql-tariffs-france","generatedAt":now_iso(),"operator":"Bump","country":"FR","scope":{"directCpoOnly":True,"roamingIncluded":False,"anonymousDriverTariff":True,"ambiguousMatchesPriced":False},"source":source,"method":{"officialInventory":"Bump IRVE data.gouv","mapApi":"Bump public GraphQL chargePoints.locations.search isRoaming=false","tariffApi":"Bump public GraphQL tariffs.detail hasAnonymous=true","tileDegrees":TILE_DEGREES,"matchRadiusMeters":MATCH_RADIUS_M,"maxWorkers":MAX_WORKERS},"counts":{"officialStations":len(stations),"officialPoints":sum(len(s["points"]) for s in stations),"mapTiles":len(tiles),"publicDirectLocations":len(locations),"matchedStations":matched,"ambiguousStations":counts.get("ambiguous",0),"unmatchedStations":counts.get("unmatched",0),"uniqueTariffGroupsRequested":len(pair_values),"uniqueTariffGroupsWithTariff":len(unique_tariffs),"stationsWithTariff":station_price_count,"pointsWithTariff":point_price_count,"timeChangingPricedPoints":changing_count},"tariffGroups":unique_tariffs,"stations":records}
+    payload={"schemaVersion":"1.0.0","dataset":"bump-direct-public-graphql-tariffs-france","generatedAt":now_iso(),"operator":"Bump","country":"FR","scope":{"directCpoOnly":True,"roamingIncluded":False,"anonymousDriverTariff":True,"ambiguousMatchesPriced":False},"source":source,"method":{"officialInventory":"Bump IRVE data.gouv","mapApi":"Bump public GraphQL chargePoints.locations.search isRoaming=false","tariffApi":"Bump public GraphQL tariffs.detail hasAnonymous=true","tileDegrees":TILE_DEGREES,"matchRadiusMeters":MATCH_RADIUS_M,"maxWorkers":1 if checkpoint else MAX_WORKERS},"counts":{"officialStations":len(stations),"officialPoints":sum(len(s["points"]) for s in stations),"mapTiles":len(tiles),"publicDirectLocations":len(locations),"matchedStations":matched,"ambiguousStations":counts.get("ambiguous",0),"unmatchedStations":counts.get("unmatched",0),"uniqueTariffGroupsRequested":len(pair_values),"uniqueTariffGroupsWithTariff":len(unique_tariffs),"stationsWithTariff":station_price_count,"pointsWithTariff":point_price_count,"timeChangingPricedPoints":changing_count},"tariffGroups":unique_tariffs,"stations":records}
     rendered=json.dumps(payload,ensure_ascii=False,separators=(",",":"))+"\n"
     OUT_GZ.parent.mkdir(parents=True,exist_ok=True); OUT_GZ.write_bytes(gzip.compress(rendered.encode(),compresslevel=9,mtime=0))
     OUT_SUMMARY.parent.mkdir(parents=True,exist_ok=True); OUT_SUMMARY.write_text(json.dumps({"generatedAt":payload["generatedAt"],"counts":payload["counts"],"failedMapTiles":[{"key":x["key"],"status":x["status"],"errors":x["errors"]} for x in tile_results if x["status"]!=200 or x["errors"]],"failedTariffGroups":[{"groupId":gid,"status":res.get("status"),"errors":res.get("errors")} for gid,res in tariff_results.items() if res.get("status")!=200 or res.get("errors")],"tariffGroupsWithoutTariff":[gid for gid,res in tariff_results.items() if not res.get("tariff")]},ensure_ascii=False,indent=2)+"\n")
