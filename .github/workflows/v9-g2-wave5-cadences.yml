@@ -1,0 +1,48 @@
+name: V9 G2 wave 5 cadence qualification
+run-name: V9 G2 - wave 5 eight historical cadence candidates
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [docs/v9-rebuild/evidence/renewal-20261128/wave-5-cadences.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "dd113641b3bbb394f202afea02cdfced582e7bae"
+          for ref in 2f3346d6a4d4602d80a95f5f8e817917c7dedbb5 4443ba482143618d81b1da1f982f85a326e576df 14917992c2103493729eedece8636cde77bcfec1 91d99ddd5b8970f168c034632712d8107892db43 686d523cd9988dbe20dfd3124167306f75998fb6 01b8864a1189f7959e96990d909679ef1c19abd3; do
+            git cat-file -e "$ref^{commit}" 2>/dev/null || git fetch --no-tags --filter=blob:none --depth=1 origin "$ref"
+          done
+          python -m pip install --disable-pip-version-check -q PyYAML
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/validate_v9_wave5_cadences.py
+          python -m unittest discover -s tests -p test_v9_reviewed_schedule.py -v
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: |
+          python scripts/validate_v9_wave5_cadences.py "$RUNNER_TEMP/wave5-review"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/wave5-review"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-wave5-cadence-review
+          path: ${{ runner.temp }}/wave5-review
+          if-no-files-found: error
+          retention-days: 30

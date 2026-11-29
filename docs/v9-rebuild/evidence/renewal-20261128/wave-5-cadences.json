@@ -1,0 +1,150 @@
+{
+  "state": "offline_review_pending",
+  "base": "dd113641b3bbb394f202afea02cdfced582e7bae",
+  "auditArtifact": 15334729824,
+  "sources": [
+    {
+      "source": "FR:plenitude_official",
+      "cronUtc": [
+        "43 8 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/plenitude-official-tariffs.yml",
+      "verifiedCode": "2f3346d6a4d4602d80a95f5f8e817917c7dedbb5",
+      "runId": 46195606781,
+      "jobId": 141136461837,
+      "artifactId": 15283757455,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_plenitude_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:zunder_official",
+      "cronUtc": [
+        "57 7 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/zunder-official-tariffs.yml",
+      "verifiedCode": "4443ba482143618d81b1da1f982f85a326e576df",
+      "runId": 46202294882,
+      "jobId": 141157572079,
+      "artifactId": 15286810480,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_zunder_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:etotem_official",
+      "cronUtc": [
+        "41 7 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/etotem-official-tariffs.yml",
+      "verifiedCode": "4443ba482143618d81b1da1f982f85a326e576df",
+      "runId": 46202294882,
+      "jobId": 141157572056,
+      "artifactId": 15286840258,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_etotem_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:electric55_official",
+      "cronUtc": [
+        "47 8 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/electric55-official-tariffs.yml",
+      "verifiedCode": "4443ba482143618d81b1da1f982f85a326e576df",
+      "runId": 46202294882,
+      "jobId": 141157572064,
+      "artifactId": 15285983104,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_electric55_official.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:avia_picoty_extract",
+      "cronUtc": [
+        "43 5 * * 3"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/avia-picoty-irve-extract.yml",
+      "verifiedCode": "14917992c2103493729eedece8636cde77bcfec1",
+      "runId": 46157399273,
+      "jobId": 141016982679,
+      "artifactId": 15268251271,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_avia_picoty_extract.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:delmonicos_watch",
+      "cronUtc": [
+        "17 3 * * *"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/refresh-fixed-tariffs-france-delmonicos.yml",
+      "verifiedCode": "91d99ddd5b8970f168c034632712d8107892db43",
+      "runId": 46259774460,
+      "jobId": 141336967208,
+      "artifactId": 15309856001,
+      "dependency": "toolchain",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_delmonicos_watch.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:allego_stations",
+      "cronUtc": [
+        "17 5 * * 3"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/allego-station-tariffs.yml",
+      "verifiedCode": "686d523cd9988dbe20dfd3124167306f75998fb6",
+      "runId": 43589225728,
+      "jobId": 132430202900,
+      "artifactId": 14111628104,
+      "dependency": "selenium",
+      "receipt": "docs/v9-rebuild/evidence/restoration-20261114/allego-national-handoff.json",
+      "python": "python",
+      "python311": "yes"
+    },
+    {
+      "source": "FR:ozecar",
+      "cronUtc": [
+        "23 4 * * 4"
+      ],
+      "archivedWorkflow": "migration/v9/main-workflow-backup-20261026/ozecar-france-extract.yml",
+      "verifiedCode": "01b8864a1189f7959e96990d909679ef1c19abd3",
+      "runId": 43595900013,
+      "jobId": 132450200956,
+      "artifactId": 14114561544,
+      "dependency": "playwright",
+      "receipt": "docs/v9-rebuild/evidence/restoration-20261114/ozecar-handoff.json",
+      "python": "python",
+      "python311": "yes"
+    }
+  ],
+  "excluded": [
+    {
+      "source": "FR:fixed_tariff_core",
+      "reason": "Reviewed delta repeats historical seed; qualify last-good continuation and idempotent history before recurring route."
+    },
+    {
+      "source": "ES:fixed_tariff_core",
+      "reason": "Validator currently requires changed Wenea/Zunder against archived seed; qualify unchanged repeat and last-good continuation before cadence."
+    },
+    {
+      "source": "FR:izivia_fast",
+      "reason": "Pinned national parent and 5400s timeout need explicit renewal chain."
+    },
+    {
+      "source": "FR:fastned_inventory_family",
+      "reason": "Multiple historical routes and scope need review."
+    },
+    {
+      "source": "FR:atlante_fr_it",
+      "reason": "Native unified renewal and CLI runtime parity pending."
+    }
+  ],
+  "scope": "Eight existing independently transferred methods, no new supplier investigation. Exact historical cron, Delmonicos shares DOT-NL route, retain old route contents. No automatic import, publication or new source admission."
+}
