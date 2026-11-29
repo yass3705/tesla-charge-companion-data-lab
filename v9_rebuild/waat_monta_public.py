@@ -69,7 +69,9 @@ def validate_output(out: Path) -> dict:
     return payload
 
 
-def run(out: Path, inventory_state: Path, *, fixture_map: Path | None = None, runner=subprocess.run) -> None:
+def run(out: Path, inventory_state: Path, *, fixture_map: Path | None = None, runner=subprocess.run,
+        checkpoint: Path | None = None, checkpoint_sha256: str | None = None,
+        fixture_clock: int | None = None) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("WAAT/Monta public output must be outside checkout")
@@ -77,6 +79,18 @@ def run(out: Path, inventory_state: Path, *, fixture_map: Path | None = None, ru
     (out / INPUT).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(inventory_state / METHODS["waat_inventory"][1], out / INPUT)
     env = os.environ.copy()
+    for name in ("WAAT_PUBLIC_CHECKPOINT","WAAT_PUBLIC_CHECKPOINT_SHA256","WAAT_PUBLIC_FIXTURE_CLOCK"):
+        env.pop(name,None)
+    if checkpoint_sha256 and checkpoint is None:raise ValueError("WAAT checkpoint SHA without file")
+    if checkpoint is not None:
+        checkpoint=checkpoint.resolve()
+        if checkpoint==ROOT or ROOT in checkpoint.parents or checkpoint==out or out in checkpoint.parents or checkpoint in out.parents:
+            raise ValueError("WAAT checkpoint must be separate from checkout and output")
+        env["WAAT_PUBLIC_CHECKPOINT"]=str(checkpoint)
+        if checkpoint_sha256:env["WAAT_PUBLIC_CHECKPOINT_SHA256"]=checkpoint_sha256
+    if fixture_clock is not None:
+        if fixture_map is None:raise ValueError("WAAT fixture clock restricted to fixtures")
+        env["WAAT_PUBLIC_FIXTURE_CLOCK"]=str(fixture_clock)
     if fixture_map is not None:
         env["WAAT_PUBLIC_OFFLINE_FIXTURE"] = str(fixture_map)
     result = runner(["node", str(ROOT / "scripts/waat_monta_public_tariffs.mjs")], cwd=out, env=env,
@@ -95,8 +109,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--checkpoint",type=Path)
+    parser.add_argument("--checkpoint-sha256")
     args = parser.parse_args()
-    run(args.out, args.inventory)
+    run(args.out, args.inventory,checkpoint=args.checkpoint,checkpoint_sha256=args.checkpoint_sha256)
 
 
 if __name__ == "__main__":

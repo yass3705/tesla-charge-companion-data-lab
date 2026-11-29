@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Checkpoint,sha,digest} from './waat_public_exact_checkpoint.mjs';
 
 const INV='data/national/waat_direct_stations_france.json.gz';
 const OUT='data/national/waat_monta_public_tariffs_france.json.gz';
@@ -10,6 +13,19 @@ const stations=(inv.stations||[]).filter(s=>Array.isArray(s.coordinates)&&s.coor
 
 const offlinePath=process.env.WAAT_PUBLIC_OFFLINE_FIXTURE;
 const offline=offlinePath?JSON.parse(fs.readFileSync(offlinePath,'utf8')):null;
+const checkpointPath=process.env.WAAT_PUBLIC_CHECKPOINT;
+const checkpointSha=process.env.WAAT_PUBLIC_CHECKPOINT_SHA256;
+if(checkpointSha&&!checkpointPath)throw new Error('WAAT checkpoint SHA without file');
+if(process.env.WAAT_PUBLIC_FIXTURE_CLOCK&&!offline)throw new Error('Fixture clock prohibited in live mode');
+const clock=offline&&process.env.WAAT_PUBLIC_FIXTURE_CLOCK?()=>Number(process.env.WAAT_PUBLIC_FIXTURE_CLOCK):()=>Date.now()/1000;
+const scriptPath=fileURLToPath(import.meta.url);
+const binding=digest({inventory:sha(fs.readFileSync(INV)),collector:sha(fs.readFileSync(scriptPath)),checkpointCode:sha(fs.readFileSync(new URL('./waat_public_exact_checkpoint.mjs',import.meta.url)))});
+let checkpoint=null;
+if(checkpointPath){
+  const resolved=path.resolve(checkpointPath),root=path.resolve(path.dirname(scriptPath),'..'),out=path.resolve('.');
+  if([root,out].some(x=>resolved===x||resolved.startsWith(x+path.sep)))throw new Error('WAAT checkpoint must be separate from checkout and output');
+  checkpoint=new Checkpoint(resolved,binding,checkpointSha,clock);
+}
 let browser=null,page=null,apiHeaders=null;
 if(!offline){
   const {chromium}=await import('playwright-core');
@@ -44,6 +60,10 @@ async function fetchJson(url){
   return await page.evaluate(async ({url,headers})=>{
     try{
       const r=await fetch(url,{headers});
+      if([401,403,429].includes(r.status)){
+        const h=r.headers.get('Retry-After');const seconds=h&&/^\d+$/.test(h)?Number(h):h?Math.ceil((Date.parse(h)-Date.now())/1000):300;
+        return {status:r.status,data:null,retryAfterSeconds:Number.isFinite(seconds)?Math.max(300,seconds):300};
+      }
       const text=await r.text();
       let data=null;try{data=JSON.parse(text);}catch{}
       return {status:r.status,data,text:data?null:text.slice(0,2000)};
@@ -61,6 +81,13 @@ function priceFields(obj){const out={};const walk=(x,p='$')=>{if(Array.isArray(x
 const groups=new Map(), matches=new Map();
 let mapCalls=0,mapErrors=0,cursor=0;
 const mapErrorStatuses={};
+const stationKeys=stations.map(s=>norm(s.stationIdNormalized||s.stationId));
+const mapFields=new Set(['key','document','id','identifier','name','operator_name','operator_id','team_id','location','address1','city','zip','max_kw','min_kw','type_label','price_label','kwh_sales_fixed_prices','currency','visibility','distanceM']);
+const mapState=checkpoint?.phase('map',stationKeys,(key,v)=>v&&Object.keys(v).sort().join()==='calls,groups,stationKey'&&v.stationKey===key&&Number.isInteger(v.calls)&&v.calls>=1&&Array.isArray(v.groups)&&v.groups.every(g=>g&&typeof g.key==='string'&&Object.keys(g).every(k=>mapFields.has(k))));
+function installMap(stationKey,items){
+  const near=[];for(const c of items){if(!groups.has(c.key))groups.set(c.key,c);if(isWaat(c.operator_name)||(c.distanceM!=null&&c.distanceM<=150))near.push(c);}
+  matches.set(stationKey,near.sort((a,b)=>(a.distanceM??1e9)-(b.distanceM??1e9)).slice(0,10));
+}
 function recordRequestFailure(phase,index,status){
   const destination=process.env.TCC_G2_DIAGNOSTIC_PATH;
   if(!destination)return;
@@ -73,39 +100,45 @@ async function worker(){
   while(true){
     const i=cursor++;if(i>=stations.length)return;
     const s=stations[i],[lat,lng]=s.coordinates,dLat=.012,dLng=.018;
+    const stationKey=stationKeys[i],saved=mapState?.get(stationKey);
+    if(saved){mapCalls+=saved.calls;installMap(stationKey,saved.groups);continue;}
+    let unitCalls=0;
     const q=new URLSearchParams({top:String(lat+dLat),bottom:String(lat-dLat),left:String(lng-dLng),right:String(lng+dLng),zoom:'15',center_lat:String(lat),center_lng:String(lng),segmented:'1',busy_all:'1',busy_queue:'1',passive:'1'});
     let r=null;
     for(let a=0;a<5;a++){
-      r=await fetchJson('https://api.monta.app/api/v1/charge_points/map?'+q);mapCalls++;
-      if([401,403,429].includes(r.status)){recordRequestFailure('map',i,r.status);throw new Error('WAAT public map halted on HTTP '+r.status)}
+      r=await fetchJson('https://api.monta.app/api/v1/charge_points/map?'+q);mapCalls++;unitCalls++;
+      if([401,403,429].includes(r.status)){recordRequestFailure('map',i,r.status);checkpoint?.halt(r.retryAfterSeconds);throw new Error('WAAT public map halted on HTTP '+r.status)}
       if(r.status===200)break;
       if([500,502,503,504].includes(r.status)){await sleep(Math.min(12000,1500*2**a));continue}break;
     }
     if(r?.status!==200){recordRequestFailure('map',i,r?.status);mapErrors++;const status=String(r?.status??'none');mapErrorStatuses[status]=(mapErrorStatuses[status]||0)+1;continue}
     if(!r.data||typeof r.data!=='object'||!['list','single_list'].some(k=>Array.isArray(r.data[k]))||['list','single_list'].some(k=>r.data[k]!=null&&!Array.isArray(r.data[k]))){recordRequestFailure('map',i,200);mapErrors++;continue}
-    const seen=new Set(),near=[];
+    const seen=new Set(),items=[];
     for(const g of [...(r.data?.list||[]),...(r.data?.single_list||[])]){
       const key=`${g.document||'group'}:${g.id}`;if(seen.has(key))continue;seen.add(key);
       const xy=loc(g),m=xy?dist([lat,lng],xy):null;if(m!=null&&m>1800)continue;
       const c={key,document:g.document,id:g.id,identifier:g.identifier,name:g.name,operator_name:g.operator_name,operator_id:g.operator_id,team_id:g.team_id,location:g.location,address1:g.address1,city:g.city,zip:g.zip,max_kw:g.max_kw,min_kw:g.min_kw,type_label:g.type_label,price_label:g.price_label,kwh_sales_fixed_prices:g.kwh_sales_fixed_prices,currency:g.currency,visibility:g.visibility,distanceM:m};
-      if(!groups.has(key))groups.set(key,c);
-      if(isWaat(g.operator_name)||(m!=null&&m<=150))near.push(c);
+      items.push(JSON.parse(JSON.stringify(c)));
     }
-    matches.set(norm(s.stationIdNormalized||s.stationId),near.sort((a,b)=>(a.distanceM??1e9)-(b.distanceM??1e9)).slice(0,10));
+    if(mapState)mapState.put(stationKey,{stationKey,calls:unitCalls,groups:items});
+    installMap(stationKey,items);
   }
 }
 await worker();
+if(checkpoint&&mapErrors){throw new Error('WAAT checkpoint map incomplete');}
 
 const candidateKeys=new Set();
 for(const[k,g]of groups)if(isWaat(g.operator_name))candidateKeys.add(k);
 for(const arr of matches.values())for(const g of arr)if((g.distanceM??Infinity)<=150)candidateKeys.add(g.key);
 
 const details=[];let detailErrors=0;
+const groupState=checkpoint?.phase('group',[...candidateKeys],(key,v)=>v&&v.key===key&&v.detailStatus===200&&typeof v.directWaatEvidence==='boolean'&&(v.directWaatEvidence?(v.group?.key===key&&v.detail&&typeof v.detail==='object'&&(v.group.document!=='charge_point_group'||(v.childrenStatus===200&&v.children&&typeof v.children==='object'))&&Array.isArray(v.evseIds)&&v.pricingFields&&Object.keys(v).sort().join()==='children,childrenStatus,detail,detailStatus,directWaatEvidence,evseIds,group,key,pricingFields'):(Object.keys(v).sort().join()==='childrenStatus,detailStatus,directWaatEvidence,key'&&(groups.get(key)?.document!=='charge_point_group'||v.childrenStatus===200))));
 for(const key of candidateKeys){
+  const saved=groupState?.get(key);if(saved){details.push(saved);continue;}
   const g=groups.get(key);if(!g)continue;
   let detail=null,detailStatus=null,children=null,childrenStatus=null;
   function checked(r,phase){
-    if([401,403,429].includes(r.status)){recordRequestFailure(phase,details.length,r.status);throw new Error('WAAT public '+phase+' halted on HTTP '+r.status)}
+    if([401,403,429].includes(r.status)){recordRequestFailure(phase,details.length,r.status);checkpoint?.halt(r.retryAfterSeconds);throw new Error('WAAT public '+phase+' halted on HTTP '+r.status)}
     return r.status===200&&r.data&&typeof r.data==='object';
   }
   if(g.document==='charge_point_group'){
@@ -118,9 +151,14 @@ for(const key of candidateKeys){
   if(g.document==='charge_point_group'&&(childrenStatus!==200||children===null)){recordRequestFailure('children',details.length,childrenStatus);detailErrors++;}
   const combined={group:g,detail,children},ids=evseIds(combined);
   const directWaatEvidence=isWaat(g.operator_name)||ids.some(x=>/^FR\*?WA2/i.test(x));
-  details.push({key,group:g,detailStatus,childrenStatus,directWaatEvidence,evseIds:ids,pricingFields:priceFields(combined),detail,children});
+  const record=JSON.parse(JSON.stringify({key,group:g,detailStatus,childrenStatus,directWaatEvidence,evseIds:ids,pricingFields:priceFields(combined),detail,children}));
+  if(groupState&&detailStatus===200&&detail!==null&&(g.document!=='charge_point_group'||(childrenStatus===200&&children!==null))){
+    groupState.put(key,directWaatEvidence?record:{key,detailStatus,childrenStatus,directWaatEvidence:false});
+  }
+  details.push(record);
 }
 
+if(checkpoint&&detailErrors)throw new Error('WAAT checkpoint group incomplete');
 const direct=details.filter(x=>x.directWaatEvidence),directKeys=new Set(direct.map(x=>x.key));
 const outputStations=stations.map(s=>{
   const sid=norm(s.stationIdNormalized||s.stationId);

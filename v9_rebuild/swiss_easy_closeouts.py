@@ -77,10 +77,16 @@ def validate_output(out: Path) -> dict:
     return report
 
 
-def run(out: Path, *, runner=subprocess.run, monta_fixture: Path | None = None) -> None:
+def run(out: Path, *, runner=subprocess.run, monta_fixture: Path | None = None,
+        checkpoint: Path | None = None, checkpoint_sha256: str | None = None) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Swiss closeout must run outside checkout")
+    if checkpoint_sha256 and checkpoint is None:raise ValueError("SOC checkpoint SHA without file")
+    if checkpoint is not None:
+        checkpoint=checkpoint.resolve()
+        if checkpoint==ROOT or ROOT in checkpoint.parents or checkpoint==out or out in checkpoint.parents or checkpoint in out.parents:
+            raise ValueError("SOC checkpoint must be separate from checkout and output")
     hashes = {}
     for path in INPUTS:
         target = out / path
@@ -92,6 +98,8 @@ def run(out: Path, *, runner=subprocess.run, monta_fixture: Path | None = None) 
         target = out / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / path, target)
+    if checkpoint is not None:
+        shutil.copy2(ROOT/"scripts/soc_exact_checkpoint.py",out/"scripts/soc_exact_checkpoint.py")
     (out / "docs").mkdir(exist_ok=True)
     bootstrap = """import gzip, io, runpy, sys, urllib.request
 from pathlib import Path
@@ -119,6 +127,9 @@ runpy.run_path(script, run_name='__main__')
         if completed.returncode:
             raise historical_failure("Historical Swiss closeout failed", completed, source_file=script.name)
     command = [sys.executable, str(out / SCRIPTS[2]), "--operator", "CH*SOC", "--name", "SOCAR / CH*SOC", "--output", str(SOC), "--delay", "0.12", "--provider-customer-tariffs"]
+    if checkpoint is not None:
+        command.extend(["--checkpoint",str(checkpoint)])
+        if checkpoint_sha256:command.extend(["--checkpoint-sha256",checkpoint_sha256])
     completed = runner(command, cwd=out, capture_output=True, text=True, timeout=1800)
     if completed.returncode:
         raise historical_failure("Historical Swiss SOC second pass failed", completed, source_file=SCRIPTS[2].name)
@@ -139,8 +150,10 @@ runpy.run_path(script, run_name='__main__')
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--checkpoint",type=Path)
+    parser.add_argument("--checkpoint-sha256")
     args = parser.parse_args()
-    run(args.out)
+    run(args.out,checkpoint=args.checkpoint,checkpoint_sha256=args.checkpoint_sha256)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 import argparse,json,re,time,urllib.request,urllib.parse,urllib.error
 from pathlib import Path
 from datetime import datetime,timezone
+from email.utils import parsedate_to_datetime
 
 ATLAS="https://api.chargeprice.app"
 FRONT="https://swiss.chargeprice.app/"
@@ -45,6 +46,13 @@ def api_call(url,key,method="GET",body=None,retries=4,delay=0.0,stop_on_limit=Fa
                 return r.status,json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             if stop_on_limit and e.code in (401,403,429):
+                value=e.headers.get("Retry-After") if e.headers else None
+                if value:
+                    try:
+                        seconds=int(value) if str(value).strip().isdigit() else int(parsedate_to_datetime(value).timestamp()-time.time()+1)
+                        return e.code, {"retryAfterSeconds":max(300,seconds)}
+                    except (ValueError,TypeError,OverflowError,AttributeError):
+                        pass
                 return e.code, {}
             raw=e.read().decode("utf-8","replace")
             last=(e.code,raw)
@@ -119,10 +127,31 @@ def main():
     ap.add_argument("--delay",type=float,default=0.18)
     ap.add_argument("--provider-customer-tariffs",action="store_true")
     ap.add_argument("--brand-restricted-tariffs",action="store_true")
+    ap.add_argument("--checkpoint",type=Path)
+    ap.add_argument("--checkpoint-sha256")
     args=ap.parse_args()
+    if args.checkpoint_sha256 and not args.checkpoint:raise ValueError("SOC checkpoint SHA without file")
+    if args.checkpoint and args.operator!="CH*SOC":raise ValueError("SOC checkpoint restricted scope")
+    if args.checkpoint:
+        from soc_exact_checkpoint import SocCheckpoint, digest, sha_bytes
+        if args.checkpoint.resolve().is_relative_to(Path.cwd().resolve()):
+            raise ValueError("SOC checkpoint must be separate from output workspace")
 
     key=extract_public_key()
     stations=station_pages(args.operator,key)
+    checkpoint=None
+    if args.checkpoint:
+        # Bind exact current station identity, point order, filter and collector bytes.
+        plan={}
+        for i,s in enumerate(stations):
+            for j,cp in enumerate((s.get("attributes") or {}).get("charge_points") or []):
+                if cp.get("power") is None or cp.get("plug") is None:continue
+                plan[f"{i}:{j}"]={"stationId":s.get("id"),"chargePoint":cp}
+        binding=digest({"operator":args.operator,"stations":stations,
+                        "providerCustomer":args.provider_customer_tariffs,"brandRestricted":args.brand_restricted_tariffs,
+                        "collectorSha":sha_bytes(Path(__file__).read_bytes()),
+                        "checkpointCodeSha":sha_bytes(Path(__file__).with_name("soc_exact_checkpoint.py").read_bytes())})
+        checkpoint=SocCheckpoint(args.checkpoint,binding,plan,args.checkpoint_sha256)
     results=[]
     unresolved=[]
     direct_detail_count=0
@@ -133,7 +162,7 @@ def main():
         cps=attrs.get("charge_points") or []
         cp_results=[]
         station_has_direct=False
-        for cp in cps:
+        for point_index,cp in enumerate(cps):
             power=cp.get("power")
             plug=cp.get("plug")
             if power is None or plug is None:
@@ -147,11 +176,23 @@ def main():
                 "foreign_tariffs":False,
                 "provider_customer_tariffs":args.provider_customer_tariffs
             }},"relationships":{}}}
-            st,p=api_call(ATLAS+"/v1/tariff_details",key,"POST",body,delay=args.delay,stop_on_limit=(args.operator=="CH*SOC"))
-            if args.operator=="CH*SOC" and (st in (401,403,429) or (st==200 and (not isinstance(p,dict) or not isinstance(p.get("data"),list)))):
-                marker={"code":"soc_detail_failure","stationIndex":idx-1,"unitIndex":len(cp_results),"httpStatus":st}
-                raise SystemExit("SOC detail collection halted\nTCC_CONTRACT_DIAGNOSTIC "+json.dumps(marker))
-            ds=direct_tariffs(p) if st==200 and isinstance(p,dict) else []
+            unit=f"{idx-1}:{point_index}"
+            saved=checkpoint.get(unit) if checkpoint else None
+            if saved is not None:
+                st=200;ds=saved["directTariffs"];p={}
+            else:
+                st,p=api_call(ATLAS+"/v1/tariff_details",key,"POST",body,delay=args.delay,stop_on_limit=(args.operator=="CH*SOC"))
+                if args.operator=="CH*SOC" and (st in (401,403,429) or (st==200 and (not isinstance(p,dict) or not isinstance(p.get("data"),list)))):
+                    if checkpoint:checkpoint.halt(p.get("retryAfterSeconds",300) if isinstance(p,dict) else 300)
+                    marker={"code":"soc_detail_failure","stationIndex":idx-1,"unitIndex":len(cp_results),"httpStatus":st}
+                    raise SystemExit("SOC detail collection halted\nTCC_CONTRACT_DIAGNOSTIC "+json.dumps(marker))
+                ds=direct_tariffs(p) if st==200 and isinstance(p,dict) else []
+                if checkpoint and st==200:
+                    checkpoint.put(unit,{"chargePoint":cp,"status":200,"directTariffs":ds,"error":None})
+                elif checkpoint:
+                    # No candidate finalization with incomplete units. Preserve prior successes only.
+                    marker={"code":"soc_detail_failure","stationIndex":idx-1,"unitIndex":point_index,"httpStatus":st}
+                    raise SystemExit("SOC detail incomplete\nTCC_CONTRACT_DIAGNOSTIC "+json.dumps(marker))
             if ds:
                 station_has_direct=True
                 direct_detail_count += len(ds)
