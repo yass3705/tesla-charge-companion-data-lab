@@ -1,0 +1,115 @@
+name: V9 G2 first scheduled renewal diagnostics
+run-name: V9 G2 - six scheduled renewal failures, isolated retry
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-scheduled-renewal-six-diagnostics.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  guard:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
+          test "$(git ls-tree -r --name-only origin/main .github/workflows)" = ".github/workflows/v9-scheduled.yml"
+          python scripts/public_safety_check.py .
+          python - <<'PY'
+          import json
+          p=json.load(open('migration/v9/g2-scheduled-renewal-six-diagnostics.json'))
+          ids={s['id'] for s in json.load(open('v9_rebuild/sources.json'))['sources']}
+          assert len(p['incidents'])==6 and all(x['source'] in ids for x in p['incidents'])
+          PY
+      - name: Offline diagnostic regression tests
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python)"
+          sudo -n unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            test "$(readlink /proc/self/ns/net)" != "$8"
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" -m unittest discover -s tests -p test_v9_residual_wrapper_diagnostics.py -v
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$python_bin" "$host"
+  source:
+    needs: guard
+    if: needs.guard.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - source: "FR:siceco_cotedor"
+            slug: FR_siceco_cotedor
+          - source: "FR:qovoltis_official"
+            slug: FR_qovoltis_official
+          - source: "FR:evadea_official"
+            slug: FR_evadea_official
+          - source: "FR:izivia_official"
+            slug: FR_izivia_official
+          - source: "FR:mobisdec_official"
+            slug: FR_mobisdec_official
+          - source: "FR:powerdot_official"
+            slug: FR_powerdot_official
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Re-execute only the established source method
+        id: collect
+        env:
+          SOURCE_ID: ${{ matrix.source }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Check immutable result safety
+        id: safety
+        if: always()
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/v9"
+          test -f "$root/manifest.json"
+          python scripts/public_safety_check.py "$root"
+          echo "safe=true" >> "$GITHUB_OUTPUT"
+      - name: Preserve individual manifest and sanitized diagnostics
+        if: always() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-scheduled-diagnostic-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/typed-events.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve successful collection separately
+        if: success() && steps.safety.outputs.safe == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-scheduled-candidate-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
