@@ -130,12 +130,40 @@ def run(out: Path, *, checkpoint: Path, runner=subprocess.run) -> None:
         shutil.rmtree(checkpoint)
 
 
+UNIFIED_OUTPUT=Path("data/national/atlante_direct_fr_it.json.gz")
+
+def run_unified(out: Path, *, runner=subprocess.run) -> dict:
+    out=out.resolve()
+    if out==ROOT or ROOT in out.parents or out.exists():
+        raise ValueError("Unified Atlante output must be new and outside checkout")
+    target=out/SCRIPT
+    target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(ROOT/SCRIPT,target)
+    completed=runner([sys.executable,str(target),"--countries","FR","IT","--out",str(out/BASE),
+                      "--workers","8","--unified-output",str(out/UNIFIED_OUTPUT)],
+                     cwd=out,capture_output=True,text=True,timeout=5400,check=False)
+    if completed.returncode:
+        raise RuntimeError("Unified Atlante collection failed")
+    from scripts.atlante.extract_atlante import validate_unified
+    with gzip.open(out/UNIFIED_OUTPUT,"rt",encoding="utf-8") as handle:data=json.load(handle)
+    reports=validate_unified(data)
+    for country in OUTPUTS:
+        if (out/OUTPUTS[country]).exists() or (out/BASE/country/"stations.json").exists() or (out/BASE/country/"report.json").exists():
+            raise ValueError("Unexpected country tariff subfile")
+    return reports
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--unified", action="store_true")
     args = parser.parse_args()
-    run(args.out, checkpoint=args.checkpoint)
+    if args.unified:
+        if args.checkpoint: parser.error("Unified mode does not restore an unqualified checkpoint")
+        run_unified(args.out)
+    else:
+        if not args.checkpoint: parser.error("--checkpoint required for legacy mode")
+        run(args.out, checkpoint=args.checkpoint)
 
 
 if __name__ == "__main__":

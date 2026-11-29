@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only myAtlante national extraction. Credential supplied only via environment."""
-import os, json, time, argparse, urllib.request, urllib.parse
+import os, json, time, argparse, urllib.request, urllib.parse, gzip, math, tempfile
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections import Counter
@@ -32,7 +32,7 @@ def simple_price(t):
         if isinstance(section,dict) and any(x is not None and x!=[] and x!={} and x!='' for x in section.values()): return None
     p=(c.get('price') or {}).get('incl_vat')
     return p if isinstance(p,(int,float)) and p>=0 else None
-def run(country,out,workers):
+def run(country,out,workers,*,emit_country_files=True):
     party,bbox=COUNTRIES[country]; dest=out/country; started=now()
     prior=json.loads((dest/'report.json').read_text()) if OFFLINE and (dest/'report.json').exists() else {}
     if prior: started=prior['startedAt']
@@ -103,11 +103,84 @@ def run(country,out,workers):
     report['operatorNameMissingStations']=sum(not l.get('operatorName') for l in locations)
     if OFFLINE:
         report['completedAt']=prior.get('completedAt',report['completedAt']);report['normalizedAt']=now();report['rebuiltFromSavedRaw']=True
-    write(dest/'report.json',report);write(dest/'stations.json',{'metadata':report,'locations':sorted(locations,key=lambda l:l['id'])})
+    snapshot={'metadata':report,'locations':sorted(locations,key=lambda l:l['id'])}
+    if emit_country_files:
+        write(dest/'report.json',report);write(dest/'stations.json',snapshot)
     print(json.dumps(report,ensure_ascii=False),flush=True)
+    return snapshot
+
+def make_unified(snapshots):
+    if set(snapshots)!=set(COUNTRIES): raise ValueError('incomplete_country_scope')
+    reports={};locations=[];seen=set()
+    for country in sorted(COUNTRIES):
+        doc=snapshots[country];report=doc['metadata'];rows=doc['locations'];party=COUNTRIES[country][0]
+        if (not isinstance(rows,list) or report.get('country')!=country or report.get('cpo')!=country+party
+                or report.get('errors') or report.get('inventoryStations')!=len(rows)
+                or report.get('extractedStations')!=len(rows) or not report.get('completedAt')):
+            raise ValueError('country_contract')
+        ids=set();priced=0;connectors=0;prices=Counter()
+        for row in rows:
+            sid=row.get('id')
+            if not sid or sid in ids or row.get('countryCode')!=country or row.get('partyId')!=party:
+                raise ValueError('station_identity')
+            ids.add(sid)
+            if row.get('operatorName') and 'atlante' not in row['operatorName'].lower():
+                raise ValueError('operator_scope')
+            for c in row['connectors']:
+                eid=c.get('evseId');cid=c.get('connectorId');key=(country,party,eid,cid)
+                if not eid or not cid or key in seen: raise ValueError('connector_identity')
+                seen.add(key);connectors+=1
+                ts=c.get('tariffs') or []
+                if any((t.get('identifiers') or {}).get('evseId')!=eid or (t.get('identifiers') or {}).get('connectorId')!=cid for t in ts):
+                    raise ValueError('tariff_identity')
+                v=c.get('pricePerKwhEur');ps=[simple_price(t) for t in ts]
+                expected=ps[0] if ps and all(p is not None and p==ps[0] for p in ps) else None
+                if v!=expected:raise ValueError('price_semantics')
+                if v is not None:
+                    if type(v) not in (int,float) or not math.isfinite(v) or v<0: raise ValueError('invalid_price')
+                    priced+=1;prices[str(v)]+=1
+        if (report['connectorCount']!=connectors or report['pricedConnectors']!=priced
+                or report['unpricedConnectors']!=connectors-priced or report['priceCounts']!=dict(prices)):
+            raise ValueError('country_accounting')
+        reports[country]=report
+        locations.extend(sorted(rows,key=lambda x:x['id']))
+    return {'schemaVersion':1,'dataset':'atlante-direct-fr-it','operator':'Atlante','channel':'cpo_direct_myatlante_without_subscription',
+            'countries':sorted(COUNTRIES),'currency':'EUR','countryReports':reports,
+            'generatedAt':max(r['completedAt'] for r in reports.values()),'locations':locations}
+
+def country_view(data,country):
+    return {'metadata':data['countryReports'][country],
+            'locations':[r for r in data['locations'] if r['countryCode']==country]}
+
+def validate_unified(data):
+    if data!=make_unified({country:country_view(data,country) for country in COUNTRIES}):
+        raise ValueError('unified_roundtrip')
+    return data['countryReports']
+
+def write_unified(output,data):
+    validate_unified(data)
+    output=Path(output);output.parent.mkdir(parents=True,exist_ok=True)
+    raw=(json.dumps(data,ensure_ascii=False,indent=2,allow_nan=False)+'\n').encode()
+    fd,tmp=tempfile.mkstemp(dir=output.parent,prefix=output.name+'.',suffix='.tmp')
+    try:
+        with os.fdopen(fd,'wb') as f:f.write(gzip.compress(raw,compresslevel=9,mtime=0))
+        os.replace(tmp,output)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+
+def collect_unified(out,output,workers):
+    # Raw per-request evidence only. No country tariff or report subfiles.
+    snapshots={country:run(country,out,workers,emit_country_files=False) for country in sorted(COUNTRIES)}
+    data=make_unified(snapshots);write_unified(output,data)
+    return data
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--countries',nargs='+',choices=COUNTRIES,default=['FR','IT']);p.add_argument('--out',type=Path,default=Path('results'));p.add_argument('--workers',type=int,default=8);p.add_argument('--rebuild-from-raw',action='store_true');p.add_argument('--resume',action='store_true');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--countries',nargs='+',choices=COUNTRIES,default=['FR','IT']);p.add_argument('--out',type=Path,default=Path('results'));p.add_argument('--workers',type=int,default=8);p.add_argument('--rebuild-from-raw',action='store_true');p.add_argument('--resume',action='store_true');p.add_argument('--unified-output',type=Path);args=p.parse_args()
     OFFLINE=args.rebuild_from_raw
     RESUME=args.resume
     if not OFFLINE and not os.environ.get('ATLANTE_API_SUBSCRIPTION_KEY'): p.error('Set ATLANTE_API_SUBSCRIPTION_KEY')
-    for country in args.countries: run(country,args.out,max(1,min(args.workers,12)))
+    if args.unified_output:
+        if set(args.countries)!=set(COUNTRIES) or OFFLINE or RESUME:
+            p.error('Unified direct collection requires both countries and a fresh run')
+        collect_unified(args.out,args.unified_output,max(1,min(args.workers,12)))
+    else:
+        for country in args.countries: run(country,args.out,max(1,min(args.workers,12)))

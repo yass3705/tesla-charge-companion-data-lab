@@ -231,10 +231,11 @@
         "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_atlante_direct-dependency-projection.json",
         "liveRenewalQualified": false,
         "entrypoint": "scripts/v9_atlante_parent_projection.py",
-        "automaticExecution": "after_successful_manual_FR_atlante_fr_it_collection_on_rebuild_branch",
+        "automaticExecution": "legacy_transition_only_pending_cli",
         "artifactName": "tcc-v9-derived-FR_atlante_direct",
         "integrationTestPending": false,
-        "integrationEvidence": "docs/v9-rebuild/evidence/renewal-20261128/g2-atlante-avia-scope-46278723831.json"
+        "integrationEvidence": "docs/v9-rebuild/evidence/renewal-20261128/g2-atlante-avia-scope-46278723831.json",
+        "targetDisposition": "supersede_after_unified_runtime_parity"
       }
     },
     {
@@ -261,7 +262,11 @@
       "status": "migration_complete",
       "github_handoff": "verified_pilot_40753241945",
       "live": "verified_pilot_40753241945",
-      "evidence": "docs/v9-rebuild/evidence/github-ionity-pilot-20261028.json"
+      "evidence": "docs/v9-rebuild/evidence/github-ionity-pilot-20261028.json",
+      "unification": {
+        "status": "candidate_pending_exact_archive_availability_and_runtime",
+        "plan": "migration/v9/g2-operator-unification-request.json"
+      }
     },
     {
       "id": "FR:fastned_inventory_family",
@@ -274,7 +279,11 @@
       "status": "fixture_pass",
       "github_handoff": "verified_source_job_43597937731_132456340247",
       "live": "verified_source_job_43597937731_132456340247",
-      "evidence": "docs/v9-rebuild/evidence/restoration-20261114/fastned-handoff.json"
+      "evidence": "docs/v9-rebuild/evidence/restoration-20261114/fastned-handoff.json",
+      "unification": {
+        "status": "candidate_pending_exact_archive_availability_and_runtime",
+        "plan": "migration/v9/g2-operator-unification-request.json"
+      }
     },
     {
       "id": "FR:bump_inventory_family",
@@ -1567,6 +1576,16 @@
         "runtimeEnvironment": "ATLANTE_API_SUBSCRIPTION_KEY",
         "userManagedSecretRequired": false,
         "preservedBootstrap": "scripts/atlante/bootstrap_subscription_key.sh"
+      },
+      "unification": {
+        "targetFile": "data/national/atlante_direct_fr_it.json.gz",
+        "directCollector": "python -m v9_rebuild.atlante_fr_it --unified --out <new-off-checkout-directory>",
+        "countries": [
+          "FR",
+          "IT"
+        ],
+        "status": "candidate_pending_ci_and_runtime",
+        "legacyPreserved": true
       }
     },
     {
@@ -1750,8 +1769,12 @@
       "github_handoff": "unverified",
       "live": "pending",
       "scoped_candidate": {
-        "status": "current_exact_national_coverage_reported_pending_independent_review",
-        "evidence": "docs/v9-rebuild/evidence/renewal-20261128/g2-atlante-avia-scope-46278723831.json",
+        "status": "national_exact_scope_candidate_validated",
+        "evidenceRun": 46280002785,
+        "artifactId": 15317547833,
+        "artifactZipSha256": "ff5bb1adbc8f8dcc94433550ff7e346b5fe76353bac84a4696ed3b352a3cff58",
+        "nationalEvse": 591,
+        "matched": 591,
         "strictAdapterPass": false,
         "publication": false
       }
