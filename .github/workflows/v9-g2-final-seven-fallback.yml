@@ -1,0 +1,42 @@
+name: V9 G2 final seven fallback and Atlante dependency
+run-name: V9 G2 - Atlante shared dependency and six remaining historical scopes
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-final-seven-fallback-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Validate checkout and Atlante adapter contracts
+        run: |
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_final_seven_fallback.py
+          PYTHONPATH="$PWD/scripts:$PWD" python -m unittest discover -s tests -p test_v9_atlante_fr_it.py
+          PYTHONPATH="$PWD/scripts:$PWD" python -m unittest discover -s tests -p test_v9_atlante_adapter.py
+      - name: Reproduce Atlante projection and audit six archived source scopes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_g2_final_seven_fallback.py --out "$RUNNER_TEMP/final-seven"
+      - name: Verify aggregate and candidate safety
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/final-seven"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-final-seven-fallback
+          path: ${{ runner.temp }}/final-seven
+          if-no-files-found: error
+          retention-days: 30
