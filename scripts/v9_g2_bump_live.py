@@ -57,8 +57,9 @@ def export_candidate(collection,root,manifest,row,calls):
 
 def execute(root,run_id,attempt,head):
     request=json.loads((ROOT/"migration/v9/g2-bump-live-request.json").read_text())
-    if request!={"schemaVersion":1,"source":SOURCE,"mode":"live_initial","attempts":1,
-                 "workers":1,"previousQualificationRun":46256252549,"technicalVerified":122}:
+    if request!={"schemaVersion":1,"source":SOURCE,"mode":"live_after_export_fix","attempts":1,
+                 "workers":1,"previousQualificationRun":46257978019,"priorLiveRun":46257207900,
+                 "technicalVerified":122}:
         raise ValueError("Unexpected BUMP live request")
     sources=read_sources()
     assert len(sources)==135 and sum(s["github_handoff"]!="unverified" for s in sources)==122
@@ -79,7 +80,7 @@ def execute(root,run_id,attempt,head):
         # the whole subprocess group before any checkpoint is examined.
         return run_isolated_process(command+["--checkpoint",str(checkpoint)],**kwargs)
     result={"schemaVersion":1,"source":SOURCE,"runId":run_id,"attempt":attempt,"headSha":head,
-            "mode":"live_initial","status":"not_completed","promotionAllowed":False,
+            "mode":"live_after_export_fix","priorLiveRun":46257207900,"status":"not_completed","promotionAllowed":False,
             "lastGoodPreserved":True,"checkpointStatus":"absent","candidateStatus":"absent"}
     try:
         manifest=run_batch([spec],collection,workers=1,attempts=1,runner=runner)

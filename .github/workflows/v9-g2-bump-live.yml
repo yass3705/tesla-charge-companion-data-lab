@@ -1,5 +1,5 @@
 name: V9 G2 Bump bounded live checkpoint
-run-name: V9 G2 BUMP - one bounded live attempt with checkpoint
+run-name: V9 G2 BUMP - live candidate export after qualified fix
 on:
   push:
     branches: [rebuild/v9-20261020]
@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
           test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
-          git merge-base --is-ancestor 13d9a8847602a65def4fdb89fa78755b974f7dc4 HEAD
+          git merge-base --is-ancestor fb867550256735f2e181712009d2b1fe12a36c96 HEAD
           git cat-file -t 15657f4a89c98e5e7c1d119c91c6cb55a891a913 >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none --depth=1 origin 15657f4a89c98e5e7c1d119c91c6cb55a891a913
           mkdir -p "$RUNNER_TEMP/bump-preflight"
           python scripts/check_v9_neutralized_main.py > "$RUNNER_TEMP/bump-preflight/g0.json"
@@ -43,7 +43,7 @@ jobs:
             set -euo pipefail
             test "$(readlink /proc/self/ns/net)" != "$8"
             ip link set lo up
-            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" -m unittest tests.test_v9_bump_checkpoint tests.test_v9_bump_checkpoint_transport tests.test_v9_bump_tariffs tests.test_v9_residual_wrapper_diagnostics -v
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" -m unittest tests.test_v9_bump_export_independent tests.test_v9_bump_checkpoint tests.test_v9_bump_checkpoint_transport tests.test_v9_bump_tariffs tests.test_v9_residual_wrapper_diagnostics -v
           ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$python_bin" "$host"
           test -z "$(git status --porcelain --untracked-files=no)"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
