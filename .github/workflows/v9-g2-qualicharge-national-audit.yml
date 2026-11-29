@@ -1,0 +1,47 @@
+name: V9 G2 QualiCharge national tariff diagnostic
+run-name: V9 G2 - QualiCharge national public tariff audit
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-qualicharge-national-audit-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Validate code and synthetic parser cases
+        run: |
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_qualicharge_national_audit.py
+          python scripts/v9_g2_qualicharge_national_audit.py --self-test
+      - name: Audit public tariffs and pinned IRVE evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_g2_qualicharge_national_audit.py --out "$RUNNER_TEMP/qualicharge-national"
+      - name: Verify aggregate-only evidence
+        if: always()
+        id: safety
+        run: |
+          test -f "$RUNNER_TEMP/qualicharge-national/result.json"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/qualicharge-national"
+          echo "safe=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.safety.outputs.safe == 'true'
+        with:
+          name: tcc-v9-qualicharge-national-audit
+          path: ${{ runner.temp }}/qualicharge-national/result.json
+          if-no-files-found: error
+          retention-days: 30
