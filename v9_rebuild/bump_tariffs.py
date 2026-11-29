@@ -75,15 +75,28 @@ def validate_output(out: Path) -> dict[str, dict]:
     return {"graphql": graph, "tcc": tcc}
 
 
-def run(out: Path, *, runner=subprocess.run) -> None:
+def run(out: Path, *, runner=subprocess.run, checkpoint: Path | None = None,
+        checkpoint_sha256: str | None = None) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Bump output must be outside checkout")
+    if checkpoint_sha256 and checkpoint is None:
+        raise ValueError("Bump checkpoint SHA without checkpoint")
+    if checkpoint is not None:
+        checkpoint = checkpoint.resolve()
+        if (checkpoint == ROOT or ROOT in checkpoint.parents or checkpoint == out
+                or out in checkpoint.parents or checkpoint in out.parents):
+            raise ValueError("Bump checkpoint must be separate from checkout and output")
     out.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env["PYTHONPATH"] = str(ROOT / "scripts")
     for script in ("bump_graphql_national_tariffs.py", "bump_tcc_ready_france.py"):
-        result = runner([sys.executable, str(ROOT / "scripts" / script)], cwd=out, env=env,
+        command = [sys.executable, str(ROOT / "scripts" / script)]
+        if script == "bump_graphql_national_tariffs.py" and checkpoint is not None:
+            command += ["--checkpoint", str(checkpoint)]
+            if checkpoint_sha256:
+                command += ["--checkpoint-sha256", checkpoint_sha256]
+        result = runner(command, cwd=out, env=env,
                         capture_output=True, text=True, timeout=3600, check=False)
         if result.returncode:
             raise historical_failure(f"Historical Bump method failed: {script}", result, source_file=script)
@@ -93,7 +106,10 @@ def run(out: Path, *, runner=subprocess.run) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
-    run(parser.parse_args().out)
+    parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--checkpoint-sha256")
+    args = parser.parse_args()
+    run(args.out, checkpoint=args.checkpoint, checkpoint_sha256=args.checkpoint_sha256)
 
 
 if __name__ == "__main__":

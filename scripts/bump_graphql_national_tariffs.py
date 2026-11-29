@@ -174,6 +174,8 @@ def build_tiles(stations: list[dict[str,Any]]) -> list[dict[str,Any]]:
 def fetch_tile(tile: dict[str,Any]) -> dict[str,Any]:
     status,obj=post(MAP_QUERY,{"input":{"searchZone":tile["zone"],"isRoaming":False}})
     locs=((((obj.get("data") or {}).get("chargePoints") or {}).get("locations") or {}).get("search") or {}).get("locations") if isinstance(obj,dict) else []
+    if CHECKPOINT_MODE and status == 200 and not isinstance(locs, list):
+        return {"key":tile["key"],"status":200,"errors":["invalid_map_response"],"locations":[]}
     safe=[]
     for loc in locs or []:
         if not isinstance(loc,dict) or loc.get("isRoaming") is True: continue
@@ -238,7 +240,11 @@ def normalize_tariff(t: dict[str,Any] | None) -> dict[str,Any] | None:
 def fetch_tariff(pair: tuple[str,str]) -> tuple[tuple[str,str],dict[str,Any]]:
     group,evse=pair
     status,obj=post(TARIFF_QUERY,{"tariffGroupId":group,"evseId":evse,"hasAnonymous":True})
-    raw=(((obj.get("data") or {}).get("tariffs") or {}).get("detail")) if isinstance(obj,dict) else None
+    tariffs = ((obj.get("data") or {}).get("tariffs") or {}) if isinstance(obj, dict) else {}
+    if CHECKPOINT_MODE and status == 200 and (not isinstance(tariffs, dict) or "detail" not in tariffs
+                                             or (tariffs["detail"] is not None and not isinstance(tariffs["detail"], dict))):
+        return pair, {"status":200,"errors":["invalid_tariff_response"],"tariff":None}
+    raw=tariffs.get("detail") if isinstance(tariffs, dict) else None
     return pair,{"status":status,"errors":gql_errors(obj),"tariff":normalize_tariff(raw),
                  **({"retryAfterSeconds": obj["retryAfterSeconds"]} if status == 429 and "retryAfterSeconds" in obj else {})}
 
@@ -325,7 +331,7 @@ class BumpCheckpoint:
                 self.data["notBefore"] = self.clock() + delay
                 self.save()
                 # No further supplier unit, no automatic retry; retain only previous successes.
-                raise RuntimeError("Bump checkpoint stopped on HTTP 429")
+                raise RuntimeError("Bump checkpoint stopped on HTTP 429\nHTTP Error 429:")
             if valid(unit, value):
                 successes[unit_id] = {"sha256": canonical_sha(value), "value": value}
                 self.save()

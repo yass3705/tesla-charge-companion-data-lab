@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 SCRIPT = Path("scripts/izivia_official.py")
 TEMP = Path("out/izivia/izivia_official_france.json")
@@ -57,7 +58,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script), "--out", str(out / "out/izivia")],
                        cwd=out, capture_output=True, text=True, timeout=1200, check=False)
     if completed.returncode:
-        raise RuntimeError("Historical IZIVIA official method failed")
+        raise historical_failure("Historical IZIVIA official method failed", completed, source_file="izivia_official.py")
     for old, new in ((TEMP, OUTPUT), (TEMP_REPORT, REPORT), (TEMP_DIAGNOSTIC, DIAGNOSTIC)):
         dest = out / new
         dest.parent.mkdir(parents=True, exist_ok=True)

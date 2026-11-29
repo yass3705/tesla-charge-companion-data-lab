@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 SCRIPT = Path("scripts/mobisdec_official.py")
 TEMP = Path("out/mobisdec/mobisdec_official_calvados.json")
@@ -59,7 +60,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script)], cwd=out,
                        capture_output=True, text=True, timeout=900, check=False)
     if completed.returncode:
-        raise RuntimeError("Historical MobiSDEC official method failed")
+        raise historical_failure("Historical MobiSDEC official method failed", completed, source_file="mobisdec_official.py")
     for old, new in ((TEMP, OUTPUT), (TEMP_REPORT, REPORT)):
         dest = out / new
         dest.parent.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 SCRIPT = Path("scripts/powerdot_official.py")
 TEMP = Path("out/powerdot/powerdot_official_france.json")
@@ -59,7 +60,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(script), "--out", str(out / "out/powerdot")],
                        cwd=out, capture_output=True, text=True, timeout=1200, check=False)
     if completed.returncode:
-        raise RuntimeError("Historical Powerdot official method failed")
+        raise historical_failure("Historical Powerdot official method failed", completed, source_file="powerdot_official.py")
     for old, new in ((TEMP, OUTPUT), (TEMP_REPORT, REPORT)):
         destination = out / new
         destination.parent.mkdir(parents=True, exist_ok=True)

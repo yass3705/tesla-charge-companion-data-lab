@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 SCRIPTS = (Path("scripts/evadea_official.py"), Path("scripts/evadea_tariff_image_discovery.py"))
 TEMP = Path("out/evadea-final")
@@ -54,7 +55,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     completed = runner([sys.executable, str(out / SCRIPTS[0]), "--out", str(out / TEMP)],
                        cwd=out, capture_output=True, text=True, timeout=1200, check=False)
     if completed.returncode:
-        raise RuntimeError("Historical e-Vadea method failed")
+        raise historical_failure("Historical e-Vadea method failed", completed, source_file="evadea_official.py")
     for old, new in ((TEMP / "evadea_official_france.json", OUTPUT),
                      (TEMP / "SUMMARY.md", REPORT)):
         target = out / new
