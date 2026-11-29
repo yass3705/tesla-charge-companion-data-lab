@@ -113,6 +113,8 @@ def post(query: str, variables: dict[str, Any], attempts: int = 4) -> tuple[int 
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 obj = json.load(r)
+                if CHECKPOINT_MODE and int(r.status)==200 and isinstance(obj,dict) and obj.get("errors"):
+                    obj["retryAfterSeconds"] = retry_after_seconds(r.headers.get("Retry-After"),time.time())
                 return int(r.status), obj if isinstance(obj, dict) else {}
         except urllib.error.HTTPError as e:
             if CHECKPOINT_MODE and e.code == 429:
@@ -175,7 +177,7 @@ def fetch_tile(tile: dict[str,Any]) -> dict[str,Any]:
     status,obj=post(MAP_QUERY,{"input":{"searchZone":tile["zone"],"isRoaming":False}})
     locs=((((obj.get("data") or {}).get("chargePoints") or {}).get("locations") or {}).get("search") or {}).get("locations") if isinstance(obj,dict) else []
     if CHECKPOINT_MODE and status == 200 and not isinstance(locs, list):
-        return {"key":tile["key"],"status":200,"errors":["invalid_map_response"],"locations":[]}
+        return {"key":tile["key"],"status":200,"errors":["invalid_map_response"],"locations":[], **({"retryAfterSeconds":obj["retryAfterSeconds"]} if "retryAfterSeconds" in obj else {})}
     safe=[]
     for loc in locs or []:
         if not isinstance(loc,dict) or loc.get("isRoaming") is True: continue
@@ -188,7 +190,7 @@ def fetch_tile(tile: dict[str,Any]) -> dict[str,Any]:
             evses.append({"evseId":e.get("id"),"identifier":norm(e.get("identifier")),"suffix":suffix(e.get("identifier")),"tariffGroupId":tg.get("id")})
         safe.append({"locationId":loc.get("id"),"name":norm(loc.get("name")),"latitude":float(c["latitude"]),"longitude":float(c["longitude"]),"evses":evses})
     return {"key":tile["key"],"status":status,"errors":gql_errors(obj),"locations":safe,
-            **({"retryAfterSeconds": obj["retryAfterSeconds"]} if status == 429 and "retryAfterSeconds" in obj else {})}
+            **({"retryAfterSeconds": obj["retryAfterSeconds"]} if (status == 429 or (status == 200 and obj.get("errors"))) and "retryAfterSeconds" in obj else {})}
 
 
 def match_station(s: dict[str,Any], locations: list[dict[str,Any]]) -> dict[str,Any]:
@@ -243,10 +245,10 @@ def fetch_tariff(pair: tuple[str,str]) -> tuple[tuple[str,str],dict[str,Any]]:
     tariffs = ((obj.get("data") or {}).get("tariffs") or {}) if isinstance(obj, dict) else {}
     if CHECKPOINT_MODE and status == 200 and (not isinstance(tariffs, dict) or "detail" not in tariffs
                                              or (tariffs["detail"] is not None and not isinstance(tariffs["detail"], dict))):
-        return pair, {"status":200,"errors":["invalid_tariff_response"],"tariff":None}
+        return pair, {"status":200,"errors":["invalid_tariff_response"],"tariff":None, **({"retryAfterSeconds":obj["retryAfterSeconds"]} if "retryAfterSeconds" in obj else {})}
     raw=tariffs.get("detail") if isinstance(tariffs, dict) else None
     return pair,{"status":status,"errors":gql_errors(obj),"tariff":normalize_tariff(raw),
-                 **({"retryAfterSeconds": obj["retryAfterSeconds"]} if status == 429 and "retryAfterSeconds" in obj else {})}
+                 **({"retryAfterSeconds": obj["retryAfterSeconds"]} if (status == 429 or (status == 200 and obj.get("errors"))) and "retryAfterSeconds" in obj else {})}
 
 
 def canonical_sha(value):
@@ -319,19 +321,30 @@ class BumpCheckpoint:
                     or not valid(planned[unit_id], row["value"])):
                 raise ValueError("Bump checkpoint invalid saved unit")
         output = []
-        for unit_id, unit in planned.items():
+        for unit_index, (unit_id, unit) in enumerate(planned.items()):
             if unit_id in successes:
                 output.append(successes[unit_id]["value"])
                 continue
             value = fetch(unit)
-            if value.get("status") == 429:
+            status = value.get("status")
+            graphql_error = status == 200 and bool(value.get("errors"))
+            if status in (401,403,429) or graphql_error:
                 delay = value.get("retryAfterSeconds")
                 if type(delay) is not int or delay < 300:
                     delay = 300
                 self.data["notBefore"] = self.clock() + delay
                 self.save()
-                # No further supplier unit, no automatic retry; retain only previous successes.
-                raise RuntimeError("Bump checkpoint stopped on HTTP 429\nHTTP Error 429:")
+                event = {"code":"bump_request_failure","sourceIndex":unit_index,
+                         "phase":phase,"httpStatus":status,
+                         "reasonKind":"graphql_error" if graphql_error else "request_failed"}
+                if phase == "map" and re.fullmatch(r"-?\d{1,3}:-?\d{1,3}",unit_id):
+                    event["tileKey"] = unit_id
+                marker = "TCC_CONTRACT_DIAGNOSTIC " + json.dumps(event,sort_keys=True)
+                # HTTP 200 with a GraphQL error is not HTTP 429. Never retry
+                # or continue on a possible application-layer rate limit.
+                message = ("Bump checkpoint stopped on GraphQL error (HTTP 200)" if graphql_error
+                           else f"Bump checkpoint stopped on HTTP {status}\nHTTP Error {status}:")
+                raise RuntimeError(message + "\n" + marker)
             if valid(unit, value):
                 successes[unit_id] = {"sha256": canonical_sha(value), "value": value}
                 self.save()

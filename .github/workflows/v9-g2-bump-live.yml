@@ -1,0 +1,106 @@
+name: V9 G2 Bump bounded live checkpoint
+run-name: V9 G2 BUMP - one bounded live attempt with checkpoint
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-bump-live-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: G0 and public safety before any provider requests
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=50 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb"
+          git merge-base --is-ancestor 13d9a8847602a65def4fdb89fa78755b974f7dc4 HEAD
+          git cat-file -t 15657f4a89c98e5e7c1d119c91c6cb55a891a913 >/dev/null 2>&1 || git fetch --no-tags --filter=blob:none --depth=1 origin 15657f4a89c98e5e7c1d119c91c6cb55a891a913
+          mkdir -p "$RUNNER_TEMP/bump-preflight"
+          python scripts/check_v9_neutralized_main.py > "$RUNNER_TEMP/bump-preflight/g0.json"
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_bump_live.py scripts/bump_graphql_national_tariffs.py
+      - name: Regression of checkpoint, transport and original collector in network isolation
+        run: |
+          set -euo pipefail
+          host="$(readlink /proc/self/ns/net)"
+          python_bin="$(command -v python)"
+          sudo -n unshare --net -- /bin/bash -c '
+            set -euo pipefail
+            test "$(readlink /proc/self/ns/net)" != "$8"
+            ip link set lo up
+            exec setpriv --reuid "$1" --regid "$2" --clear-groups -- /usr/bin/env -i PATH="$3" HOME="$4" TMPDIR="$5" PYTHONPATH="$6" "$7" -m unittest tests.test_v9_bump_checkpoint tests.test_v9_bump_checkpoint_transport tests.test_v9_bump_tariffs tests.test_v9_residual_wrapper_diagnostics -v
+          ' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$python_bin" "$host"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-bump-live-preflight
+          path: ${{ runner.temp }}/bump-preflight/g0.json
+          if-no-files-found: error
+          retention-days: 30
+  collect:
+    needs: qualify
+    if: needs.qualify.result == 'success' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: One historical public collection with separate checkpoint
+        env:
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python scripts/v9_g2_bump_live.py --out "$RUNNER_TEMP/bump-live"
+      - name: Verify allowed artifact directories before upload
+        if: always()
+        id: safety
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/bump-live"
+          for name in result checkpoint-bundle candidate; do
+            if [ -d "$root/$name" ]; then
+              python scripts/public_safety_check.py "$root/$name"
+              echo "${name//-/_}=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+      - name: Preserve result
+        if: always() && steps.safety.outputs.result == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-bump-live-result
+          path: ${{ runner.temp }}/bump-live/result/result.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve validated checkpoint only
+        if: always() && steps.safety.outputs.checkpoint_bundle == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-bump-live-checkpoint
+          path: ${{ runner.temp }}/bump-live/checkpoint-bundle/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve independent candidate only
+        if: always() && steps.safety.outputs.candidate == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-bump-live-candidate
+          path: ${{ runner.temp }}/bump-live/candidate/
+          if-no-files-found: error
+          retention-days: 30

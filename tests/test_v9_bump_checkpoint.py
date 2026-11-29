@@ -95,6 +95,31 @@ class CheckpointTests(unittest.TestCase):
         sleep.assert_not_called()
         read.assert_not_called()
 
+    def test_graphql_http_200_error_stops_without_false_429(self):
+        seen=[]
+        def fetch(unit):
+            seen.append(unit["key"])
+            return {"key":unit["key"],"status":200,"errors":["private-example-marker"],"locations":[],"retryAfterSeconds":800} if unit["key"]=="b" else self.ok(unit)
+        with self.assertRaisesRegex(RuntimeError,"GraphQL error") as caught:
+            self.phase(self.open(),fetch)
+        self.assertEqual(seen,["a","b"])
+        self.assertNotIn("private-example-marker",str(caught.exception))
+        self.assertNotIn("HTTP Error 429",str(caught.exception))
+        state=json.loads(self.path.read_text())
+        self.assertEqual(state["notBefore"],1800)
+        self.assertEqual(set(state["phases"]["map"]["successes"]),{"a"})
+
+    def test_forbidden_stops_without_following_unit(self):
+        seen=[]
+        with self.assertRaisesRegex(RuntimeError,"HTTP 403"):
+            self.phase(self.open(),lambda u:seen.append(u["key"]) or {"status":403})
+        self.assertEqual(seen,["a"])
+
+    def test_graphql_retry_after_is_carried_without_raw_errors(self):
+        with patch.object(graph,"CHECKPOINT_MODE",True), patch.object(graph,"post",return_value=(200,{"errors":[{"message":"limited"}],"retryAfterSeconds":900})):
+            self.assertEqual(graph.fetch_tile({"key":"1:2","zone":{}})["retryAfterSeconds"],900)
+            self.assertEqual(graph.fetch_tariff(("g","e"))[1]["retryAfterSeconds"],900)
+
     def test_exact_tariff_pair_plan_preserved(self):
         cp=self.open()
         pair=[("group","evse-a")]
