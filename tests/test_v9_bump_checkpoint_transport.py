@@ -60,6 +60,26 @@ class TransportTests(unittest.TestCase):
             self.export()
         self.assertFalse(self.bundle.exists())
 
+    def test_integer_location_id_exact_observed_shape(self):
+        state=json.loads(self.cp.read_text())
+        row=state["phases"]["map"]["successes"]["1:2"]
+        row["value"]["locations"]=[{"locationId":12345,"name":"Fixture station","latitude":48.0,"longitude":2.0,"evses":[]}]
+        row["sha256"]=t.canonical_sha(row["value"])
+        self.cp.write_text(json.dumps(state))
+        digest=self.export()
+        self.assertEqual(self.restore(digest),t.sha(self.cp))
+        self.assertEqual(json.loads(self.dest.read_text())["phases"]["map"]["successes"]["1:2"]["value"]["locations"][0]["locationId"],12345)
+
+    def test_boolean_and_negative_location_id_rejected(self):
+        for bad in [True,-1,0,1.5]:
+            state=json.loads(self.cp.read_text())
+            row=state["phases"]["map"]["successes"]["1:2"]
+            row["value"]["locations"]=[{"locationId":bad,"name":"Fixture","latitude":48.0,"longitude":2.0,"evses":[]}]
+            row["sha256"]=t.canonical_sha(row["value"])
+            self.cp.write_text(json.dumps(state))
+            with self.assertRaisesRegex(t.TransportRejected,"map_location_id"):
+                t.export_bundle(self.cp,self.bundle,123,1,self.head,"fixture")
+
     def test_never_overwrite_destination(self):
         digest=self.export()
         self.dest.write_text("existing")

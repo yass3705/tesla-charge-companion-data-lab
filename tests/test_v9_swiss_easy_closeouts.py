@@ -50,6 +50,18 @@ class SwissEasyCloseoutsTest(unittest.TestCase):
             os.chdir(old_cwd)
             sys.argv = old_argv
 
+    def test_soc_limit_no_body_read_or_retry(self):
+        import io
+        import urllib.error
+        path=Path(__file__).resolve().parents[1]/"scripts/collect_swiss_atlas_cpo.py"
+        spec=importlib.util.spec_from_file_location("fixture_atlas_limit",path)
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        for status in (401,403,429):
+            exc=urllib.error.HTTPError("https://example.invalid",status,"fixture",{},io.BytesIO(b"private"))
+            with patch.object(module.urllib.request,"urlopen",side_effect=exc) as urlopen, patch.object(exc,"read") as read, patch.object(module.time,"sleep") as sleep:
+                self.assertEqual(module.api_call("https://example.invalid","fixture",stop_on_limit=True),(status,{}))
+                urlopen.assert_called_once();read.assert_not_called();sleep.assert_not_called()
+
     def test_archived_inputs_and_historical_scripts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

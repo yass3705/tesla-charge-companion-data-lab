@@ -27,7 +27,7 @@ def extract_public_key():
             return m.group(1)
     raise SystemExit("Could not resolve public Swiss price-atlas API key from frontend")
 
-def api_call(url,key,method="GET",body=None,retries=4,delay=0.0):
+def api_call(url,key,method="GET",body=None,retries=4,delay=0.0,stop_on_limit=False):
     headers={
         "User-Agent":"Mozilla/5.0",
         "Accept":"application/json",
@@ -44,6 +44,8 @@ def api_call(url,key,method="GET",body=None,retries=4,delay=0.0):
             with urllib.request.urlopen(req,timeout=60) as r:
                 return r.status,json.loads(r.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
+            if stop_on_limit and e.code in (401,403,429):
+                return e.code, {}
             raw=e.read().decode("utf-8","replace")
             last=(e.code,raw)
             if e.code not in (429,500,502,503,504):
@@ -91,7 +93,7 @@ def station_pages(operator,key):
             "page[size]":"400"
         }
         url=ATLAS+"/v1/charging_stations?"+urllib.parse.urlencode(params)
-        st,p=api_call(url,key,delay=0.05)
+        st,p=api_call(url,key,delay=0.05,stop_on_limit=(operator=="CH*SOC"))
         if st!=200:
             raise SystemExit(f"station query failed {operator} page {page}: HTTP {st}")
         rows.extend(p.get("data") or [])
@@ -145,7 +147,10 @@ def main():
                 "foreign_tariffs":False,
                 "provider_customer_tariffs":args.provider_customer_tariffs
             }},"relationships":{}}}
-            st,p=api_call(ATLAS+"/v1/tariff_details",key,"POST",body,delay=args.delay)
+            st,p=api_call(ATLAS+"/v1/tariff_details",key,"POST",body,delay=args.delay,stop_on_limit=(args.operator=="CH*SOC"))
+            if args.operator=="CH*SOC" and (st in (401,403,429) or (st==200 and (not isinstance(p,dict) or not isinstance(p.get("data"),list)))):
+                marker={"code":"soc_detail_failure","stationIndex":idx-1,"unitIndex":len(cp_results),"httpStatus":st}
+                raise SystemExit("SOC detail collection halted\nTCC_CONTRACT_DIAGNOSTIC "+json.dumps(marker))
             ds=direct_tariffs(p) if st==200 and isinstance(p,dict) else []
             if ds:
                 station_has_direct=True

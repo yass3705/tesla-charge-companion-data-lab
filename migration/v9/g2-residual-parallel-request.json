@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "registered": 135,
+  "technicalVerified": 123,
+  "acceptedNonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "blocking": 10,
+  "bumpReceiptRun": 46258324573,
+  "priorResidualRun": 46252889175,
+  "rows": [
+    {
+      "source": "FR:atlante_direct",
+      "slug": "FR_atlante_direct",
+      "mode": "protected_diagnostic",
+      "suites": [
+        "test_v9_atlante_adapter.py",
+        "test_atlante_station_tariffs.py",
+        "test_v9_atlante_fr_it.py"
+      ],
+      "priorArtifactId": 15306852295,
+      "priorReason": "authorized_runtime_configuration_unconfirmed",
+      "nextAction": "Confirm existing first-party authorized runtime method; user-managed secret not required."
+    },
+    {
+      "source": "FR:bump_tariffs",
+      "slug": "FR_bump_tariffs",
+      "mode": "validated_transfer_checkpoint_correction",
+      "suites": [
+        "test_v9_bump_checkpoint_transport.py",
+        "test_v9_bump_export_independent.py"
+      ],
+      "priorArtifactId": 15306248959,
+      "priorReason": "supplier_rate_limit_no_qualified_targeted_resume",
+      "nextAction": "Qualify source-specific checkpoint/backoff offline."
+    },
+    {
+      "source": "GL:suc_tracker",
+      "slug": "GL_suc_tracker",
+      "mode": "live_format_probe",
+      "suites": [
+        "test_v9_suc_tracker.py"
+      ],
+      "priorArtifactId": 15306643237,
+      "priorReason": "invalid_json_http_200",
+      "nextAction": "Review official published data format and supported transport; no speculative parsing or blind retry."
+    },
+    {
+      "source": "GB:evyve_pcpr",
+      "slug": "GB_evyve_pcpr",
+      "mode": "protected_diagnostic",
+      "suites": [
+        "test_v9_uk_evyve.py"
+      ],
+      "priorArtifactId": 15306283891,
+      "priorReason": "documented_provider_credential_scope_block",
+      "nextAction": "Await provider-authorized scope."
+    },
+    {
+      "source": "FR:waat_monta_public",
+      "slug": "FR_waat_monta_public",
+      "mode": "offline_safety_correction",
+      "suites": [
+        "test_v9_waat_monta_public.py"
+      ],
+      "priorArtifactId": 15306802791,
+      "priorReason": "http_429_no_verified_resumable_public_checkpoint",
+      "nextAction": "Qualify per-unit public checkpoint and backoff; distinct browser checkpoint not reusable."
+    },
+    {
+      "source": "GB:connected_kerb_app",
+      "slug": "GB_connected_kerb_app",
+      "mode": "protected_diagnostic",
+      "suites": [
+        "test_v9_uk_connected_kerb_app.py"
+      ],
+      "priorArtifactId": 15306827808,
+      "priorReason": "http_404_exact_guest_identity_unresolved",
+      "nextAction": "Resolve exact guest IDs against authoritative source; do not infer missing tariff."
+    },
+    {
+      "source": "FR:delmonicos_watch",
+      "slug": "FR_delmonicos_watch",
+      "mode": "live_reviewed_rebaseline",
+      "suites": [
+        "test_v9_delmonicos_watch.py",
+        "test_v9_residual_batch.py"
+      ],
+      "priorArtifactId": 15306688333,
+      "priorReason": "source_context_changed_review_required",
+      "nextAction": "Review official semantic change; preserve watch-only."
+    },
+    {
+      "source": "FR:shell_recharge_official",
+      "slug": "FR_shell_recharge_official",
+      "mode": "live_exact_sample_review",
+      "suites": [
+        "test_v9_shell_official.py"
+      ],
+      "priorArtifactId": 15306912455,
+      "priorReason": "representative_price_delta",
+      "nextAction": "Review exact five station/channel evidence; do not generalize to national price or alter guard before review."
+    },
+    {
+      "source": "UK:validated_open_feeds",
+      "slug": "UK_validated_open_feeds",
+      "mode": "protected_diagnostic",
+      "suites": [
+        "test_v9_uk_open_feeds.py"
+      ],
+      "priorArtifactId": 15306504334,
+      "priorReason": "prior_feed_index_7_http_403_no_authorized_access_change",
+      "nextAction": "Await authorized feed access."
+    },
+    {
+      "source": "CH:avia_guest",
+      "slug": "CH_avia_guest",
+      "mode": "protected_diagnostic",
+      "suites": [
+        "test_v9_swiss_avia_guest.py"
+      ],
+      "priorArtifactId": 15306638614,
+      "priorReason": "http_404_exact_station_detail_unresolved",
+      "nextAction": "Resolve exact detail identity and verify durable checkpoint."
+    },
+    {
+      "source": "CH:easy_closeouts",
+      "slug": "CH_easy_closeouts",
+      "mode": "offline_safety_correction",
+      "suites": [
+        "test_v9_swiss_easy_closeouts.py"
+      ],
+      "priorArtifactId": 15307265206,
+      "priorReason": "prior_soc_unit_http_429_no_qualified_targeted_resume",
+      "nextAction": "Qualify SOC unit checkpoint/backoff offline."
+    }
+  ]
+}

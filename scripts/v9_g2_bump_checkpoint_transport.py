@@ -70,7 +70,7 @@ def validate_state(path):
                         and isinstance(v["locations"],list),"map_unit_schema")
                 for loc in v["locations"]:
                     require(isinstance(loc,dict) and set(loc)=={"locationId","name","latitude","longitude","evses"},"map_location_schema")
-                    require(ident(loc["locationId"]),"map_location_id")
+                    require(ident(loc["locationId"]) or (type(loc["locationId"]) is int and 0<loc["locationId"]<2**63),"map_location_id")
                     require(text_value(loc["name"]),"map_location_name")
                     require(finite(loc["latitude"],-90,90) and finite(loc["longitude"],-180,180),"map_coordinates")
                     require(isinstance(loc["evses"],list),"map_evse_list")

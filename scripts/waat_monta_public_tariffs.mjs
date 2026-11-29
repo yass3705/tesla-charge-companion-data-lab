@@ -77,10 +77,12 @@ async function worker(){
     let r=null;
     for(let a=0;a<5;a++){
       r=await fetchJson('https://api.monta.app/api/v1/charge_points/map?'+q);mapCalls++;
+      if([401,403,429].includes(r.status)){recordRequestFailure('map',i,r.status);throw new Error('WAAT public map halted on HTTP '+r.status)}
       if(r.status===200)break;
-      if([429,500,502,503,504].includes(r.status)){await sleep(Math.min(12000,1500*2**a));continue}break;
+      if([500,502,503,504].includes(r.status)){await sleep(Math.min(12000,1500*2**a));continue}break;
     }
     if(r?.status!==200){recordRequestFailure('map',i,r?.status);mapErrors++;const status=String(r?.status??'none');mapErrorStatuses[status]=(mapErrorStatuses[status]||0)+1;continue}
+    if(!r.data||typeof r.data!=='object'||!['list','single_list'].some(k=>Array.isArray(r.data[k]))||['list','single_list'].some(k=>r.data[k]!=null&&!Array.isArray(r.data[k]))){recordRequestFailure('map',i,200);mapErrors++;continue}
     const seen=new Set(),near=[];
     for(const g of [...(r.data?.list||[]),...(r.data?.single_list||[])]){
       const key=`${g.document||'group'}:${g.id}`;if(seen.has(key))continue;seen.add(key);
@@ -92,7 +94,7 @@ async function worker(){
     matches.set(norm(s.stationIdNormalized||s.stationId),near.sort((a,b)=>(a.distanceM??1e9)-(b.distanceM??1e9)).slice(0,10));
   }
 }
-await Promise.all(Array.from({length:3},worker));
+await worker();
 
 const candidateKeys=new Set();
 for(const[k,g]of groups)if(isWaat(g.operator_name))candidateKeys.add(k);
@@ -102,14 +104,18 @@ const details=[];let detailErrors=0;
 for(const key of candidateKeys){
   const g=groups.get(key);if(!g)continue;
   let detail=null,detailStatus=null,children=null,childrenStatus=null;
-  if(g.document==='charge_point_group'){
-    let r=await fetchJson(`https://api.monta.app/api/v1/charge_point_groups/${g.id}`);detailStatus=r.status;if(r.status===200)detail=r.data;
-    r=await fetchJson(`https://api.monta.app/api/v1/charge_points?charge_point_group_id=${g.id}&size=200`);childrenStatus=r.status;if(r.status===200)children=r.data;
-  }else{
-    const r=await fetchJson(`https://api.monta.app/api/v1/charge_points/${g.id}`);detailStatus=r.status;if(r.status===200)detail=r.data;
+  function checked(r,phase){
+    if([401,403,429].includes(r.status)){recordRequestFailure(phase,details.length,r.status);throw new Error('WAAT public '+phase+' halted on HTTP '+r.status)}
+    return r.status===200&&r.data&&typeof r.data==='object';
   }
-  if(detailStatus!==200){recordRequestFailure('detail',details.length,detailStatus);detailErrors++;}
-  if(g.document==='charge_point_group'&&childrenStatus!==200)recordRequestFailure('children',details.length,childrenStatus);
+  if(g.document==='charge_point_group'){
+    let r=await fetchJson(`https://api.monta.app/api/v1/charge_point_groups/${g.id}`);detailStatus=r.status;if(checked(r,'detail'))detail=r.data;
+    r=await fetchJson(`https://api.monta.app/api/v1/charge_points?charge_point_group_id=${g.id}&size=200`);childrenStatus=r.status;if(checked(r,'children'))children=r.data;
+  }else{
+    const r=await fetchJson(`https://api.monta.app/api/v1/charge_points/${g.id}`);detailStatus=r.status;if(checked(r,'detail'))detail=r.data;
+  }
+  if(detailStatus!==200||detail===null){recordRequestFailure('detail',details.length,detailStatus);detailErrors++;}
+  if(g.document==='charge_point_group'&&(childrenStatus!==200||children===null)){recordRequestFailure('children',details.length,childrenStatus);detailErrors++;}
   const combined={group:g,detail,children},ids=evseIds(combined);
   const directWaatEvidence=isWaat(g.operator_name)||ids.some(x=>/^FR\*?WA2/i.test(x));
   details.push({key,group:g,detailStatus,childrenStatus,directWaatEvidence,evseIds:ids,pricingFields:priceFields(combined),detail,children});

@@ -68,6 +68,38 @@ class WaatMontaPublicTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "technical contract"):
                 run(root / "detail-failed", inventory, fixture_map=fixture)
 
+    def test_malformed_http_200_and_non_direct_children_failure_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            inventory,fixture=self.setup_input(root)
+            data=json.loads(fixture.read_text())
+            data["map:48.85,2.35"]={"status":200,"data":None}
+            fixture.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError,"technical contract"):
+                run(root/"malformed",inventory,fixture_map=fixture)
+            fixture=archived_fixture(root)
+            data=json.loads(fixture.read_text())
+            group=data["map:48.85,2.35"]["data"]["list"][0]
+            group["operator_name"]="Fixture other operator"
+            group["id"]="non-direct-fixture"
+            data["/api/v1/charge_point_groups/non-direct-fixture"]={"status":200,"data":{}}
+            data["/api/v1/charge_points?charge_point_group_id=non-direct-fixture&size=200"]={"status":503,"data":None}
+            fixture.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError,"technical contract"):
+                run(root/"children-failure",inventory,fixture_map=fixture)
+
+    def test_rate_limit_stops_before_children(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            inventory,fixture=self.setup_input(root)
+            data=json.loads(fixture.read_text())
+            key=next(k for k in data if k.startswith("/api/v1/charge_point_groups/"))
+            data[key]={"status":429,"data":None}
+            fixture.write_text(json.dumps(data))
+            with self.assertRaises(RuntimeError):
+                run(root/"limited",inventory,fixture_map=fixture)
+            self.assertFalse((root/"limited"/OUTPUT).exists())
+
     def test_signed_inventory_dependency_and_orchestrator(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
