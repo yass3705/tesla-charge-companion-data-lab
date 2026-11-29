@@ -2925,3 +2925,8 @@ Préflight : G0, tests E55C + latest (15 nouveaux/anciens tests sélection dont 
 
 
 28 novembre — CLI Mac. Qualification des seize dossiers, 26 nouvelles offres exactes, recherche des entrées de la cohorte 721 et recette du brouillon à 41 sources. Les deux références Netlify précédentes et le site public sont conservés. [Détail et filiation](MAC_PREVIEW_PROGRESS_20261128.md#28-novembre--qualification-des-seize-dossiers-et-recette-à-41-sources).
+
+## 2026-11-29 — Four residuals isolated follow-up (ChatGPT/GitHub)
+
+User requests combined closeout after 131/135 steering. Prior run 46296338051: Atlante unified data parity PASS (FR 177/1517, IT 469/1879); CLI runtime parity/retirement still pending. CK 122 exact locations HTTP404, 31 historical detail matches but different baseline; restore and audit ledger, check historical last-good contract without network. SuC HTTP200 identity 263839 bytes UnicodeDecodeError: one bounded same documented URL check with standard JSON byte encoding detection, recognized compression and safe body classification, no invented parse/endpoint; preserve last-good on failure. EVYVE historical wrong provider scope; check boolean secret presence in isolated job, no token passed to script, no supplier call or credential reuse. All four prior ZIPs independently checked by CI, Atlante repeat exact archive comparison only; no registry increments before independent proof, no changes to main/Production/Netlify/cadence. New code not locally executed, CI self-tests and safety scan required. Parent 16604a54685c632aea42f56f9d674bbc49c217c7. CLI owns actual runtime qualification. Rollback revert this commit, do not replay acquisition. [Request](../migration/v9/g2-final-four-request.json).
+
