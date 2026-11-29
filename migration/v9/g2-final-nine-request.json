@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "registered": 135,
+  "technicalVerified": 124,
+  "acceptedNonblocking": [
+    "ES:reve_stream",
+    "ES:reve_national"
+  ],
+  "blocking": 9,
+  "priorResidualRun": 46259774460,
+  "rows": [
+    {
+      "source": "FR:atlante_direct",
+      "slug": "FR_atlante_direct",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_atlante_adapter.py",
+        "test_atlante_station_tariffs.py",
+        "test_v9_atlante_fr_it.py"
+      ],
+      "priorArtifactId": 15309528603,
+      "priorReason": "authorized_runtime_configuration_unconfirmed",
+      "nextAction": "Confirm existing first-party authorized runtime method; user-managed secret not required.",
+      "publicEvidenceUrl": "https://atlante.energy/drivers/"
+    },
+    {
+      "source": "GL:suc_tracker",
+      "slug": "GL_suc_tracker",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_suc_tracker.py"
+      ],
+      "priorArtifactId": 15309259795,
+      "priorReason": "invalid_json_http_200",
+      "nextAction": "Review official published data format and supported transport; no speculative parsing or blind retry.",
+      "publicEvidenceUrl": "https://suc-tracker.eu/"
+    },
+    {
+      "source": "GB:evyve_pcpr",
+      "slug": "GB_evyve_pcpr",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_uk_evyve.py"
+      ],
+      "priorArtifactId": 15309726420,
+      "priorReason": "documented_provider_credential_scope_block",
+      "nextAction": "Await provider-authorized scope.",
+      "publicEvidenceUrl": "https://evyve.co.uk/"
+    },
+    {
+      "source": "FR:waat_monta_public",
+      "slug": "FR_waat_monta_public",
+      "mode": "bounded_checkpoint_after_archive_gate",
+      "suites": [
+        "test_v9_waat_monta_public.py",
+        "test_v9_waat_soc_checkpoint.py"
+      ],
+      "priorArtifactId": 15309806231,
+      "priorReason": "http_429_no_verified_resumable_public_checkpoint",
+      "nextAction": "Qualify per-unit public checkpoint and backoff; distinct browser checkpoint not reusable."
+    },
+    {
+      "source": "GB:connected_kerb_app",
+      "slug": "GB_connected_kerb_app",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_uk_connected_kerb_app.py"
+      ],
+      "priorArtifactId": 15309113545,
+      "priorReason": "http_404_exact_guest_identity_unresolved",
+      "nextAction": "Resolve exact guest IDs against authoritative source; do not infer missing tariff.",
+      "publicEvidenceUrl": "https://locations.connectedkerb.com/gb/west-midlands/coventry/electric-vehicle-charging-station-411-dillotford-avenue-2030422677"
+    },
+    {
+      "source": "FR:shell_recharge_official",
+      "slug": "FR_shell_recharge_official",
+      "mode": "channel_evidence",
+      "suites": [
+        "test_v9_shell_official.py"
+      ],
+      "priorArtifactId": 15308674470,
+      "priorReason": "representative_price_delta",
+      "nextAction": "Review exact five station/channel evidence; do not generalize to national price or alter guard before review.",
+      "publicEvidenceUrl": "https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.html"
+    },
+    {
+      "source": "UK:validated_open_feeds",
+      "slug": "UK_validated_open_feeds",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_uk_open_feeds.py"
+      ],
+      "priorArtifactId": 15308819087,
+      "priorReason": "prior_feed_index_7_http_403_no_authorized_access_change",
+      "nextAction": "Await authorized feed access.",
+      "publicEvidenceUrl": "https://www.gov.uk/guidance/regulations-public-charge-points"
+    },
+    {
+      "source": "CH:avia_guest",
+      "slug": "CH_avia_guest",
+      "mode": "public_evidence_review",
+      "suites": [
+        "test_v9_swiss_avia_guest.py"
+      ],
+      "priorArtifactId": 15308679465,
+      "priorReason": "http_404_exact_station_detail_unresolved",
+      "nextAction": "Resolve exact detail identity and verify durable checkpoint.",
+      "publicEvidenceUrl": "https://avia.ch/fr/mobilite/chargement/"
+    },
+    {
+      "source": "CH:easy_closeouts",
+      "slug": "CH_easy_closeouts",
+      "mode": "bounded_checkpoint_after_archive_gate",
+      "suites": [
+        "test_v9_swiss_easy_closeouts.py",
+        "test_v9_waat_soc_checkpoint.py"
+      ],
+      "priorArtifactId": 15310020427,
+      "priorReason": "prior_soc_unit_http_429_no_qualified_targeted_resume",
+      "nextAction": "Qualify SOC unit checkpoint/backoff offline."
+    }
+  ],
+  "transportRun": 46264250374
+}
