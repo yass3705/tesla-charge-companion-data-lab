@@ -1,0 +1,89 @@
+{
+  "purpose": "remaining_compatible_multicountry_operator_candidates",
+  "previousRun": 46281400961,
+  "publication": false,
+  "supplierCalls": false,
+  "groups": [
+    {
+      "operator": "Allego",
+      "components": [
+        {
+          "country": "FR",
+          "role": "station_direct_tariffs",
+          "receipt": "docs/v9-rebuild/evidence/restoration-20261114/allego-national-handoff.json",
+          "path": "data/national/allego_direct_stations_france.json.gz",
+          "sourceId": "FR:allego_stations"
+        },
+        {
+          "country": "FR",
+          "role": "official_rules",
+          "receipt": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_allego_official.json",
+          "path": "data/operator_direct/allego_official_france.json",
+          "sourceId": "FR:allego_official"
+        },
+        {
+          "country": "GB",
+          "role": "pcpr_v9",
+          "receipt": "docs/v9-rebuild/evidence/restoration-20261114/allego-uk-handoff.json",
+          "path": "data/national/uk_allego_uk_pcpr_v9.json.gz",
+          "sourceId": "GB:allego_uk_pcpr"
+        }
+      ]
+    },
+    {
+      "operator": "Plenitude",
+      "components": [
+        {
+          "country": "FR",
+          "role": "official_rules",
+          "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_plenitude_official.json",
+          "path": "data/operator_direct/plenitude_official_france.json",
+          "sourceId": "FR:plenitude_official"
+        },
+        {
+          "country": "CH",
+          "role": "official_direct_reference",
+          "receipt": "docs/v9-rebuild/evidence/renewal-20261128/CH_plenitude_closeout.json",
+          "path": "data/switzerland/plenitude-official-direct-tariffs.json",
+          "sourceId": "CH:plenitude_closeout"
+        },
+        {
+          "country": "CH",
+          "role": "national_exact_direct",
+          "receipt": "docs/v9-rebuild/evidence/renewal-20261128/CH_plenitude_closeout.json",
+          "path": "data/switzerland/pln-direct-tariffs.json",
+          "sourceId": "CH:plenitude_closeout"
+        }
+      ]
+    },
+    {
+      "operator": "Lidl",
+      "components": [
+        {
+          "country": "FR",
+          "role": "lidl_plus_official_rules",
+          "receipt": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_lidl_plus_official.json",
+          "path": "data/operator_direct/lidl_plus_france.json",
+          "sourceId": "FR:lidl_plus_official"
+        },
+        {
+          "country": "CH",
+          "role": "national_direct_and_lidl_plus_distinct",
+          "receipt": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/CH_lidl_official.json",
+          "path": "data/switzerland/lidl-official-direct-tariffs.json",
+          "sourceId": "CH:lidl_official"
+        }
+      ]
+    }
+  ],
+  "deferred": [
+    {
+      "operator": "Shell",
+      "reason": "FR full cost unqualified; CH evpass separate operator and channel scope"
+    },
+    {
+      "operator": "AVIA/Picoty/AVIA VOLT",
+      "reason": "common brand does not establish same physical operator identity; preserve independent sources"
+    }
+  ]
+}
