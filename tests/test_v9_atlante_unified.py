@@ -17,6 +17,8 @@ class UnifiedAtlanteTest(unittest.TestCase):
             root=Path(t);f=root/'atlante_direct_fr_it.json.gz'
             data=e.collect_unified(root/'raw',f,1)
             self.assertEqual(len(data['locations']),2)
+            self.assertEqual(data['countryReports']['FR']['boundingBox'],[41,-6,52,10])
+            self.assertEqual(data['countryReports']['IT']['boundingBox'],[35,6,48,19])
             self.assertEqual(json.loads(gzip.decompress(f.read_bytes())),data)
             self.assertEqual(list(root.rglob('*.gz')),[f])
             self.assertFalse(list(root.rglob('stations.json')))
