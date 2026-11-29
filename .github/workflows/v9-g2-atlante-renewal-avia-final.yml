@@ -1,0 +1,91 @@
+name: V9 G2 Atlante renewal and AVIA scoped closeout
+run-name: V9 G2 - Atlante live parent and AVIA exact scope closeout
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-atlante-renewal-avia-final-request.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  atlante:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/public_safety_check.py .
+          PYTHONPATH="$PWD/scripts:$PWD" python -m unittest discover -s tests -p test_v9_atlante_fr_it.py
+      - name: Run existing authorized FR IT source once
+        env:
+          ATLANTE_API_SUBSCRIPTION_KEY: ${{ secrets.ATLANTE_API_SUBSCRIPTION_KEY }}
+        run: |
+          if [ -z "$ATLANTE_API_SUBSCRIPTION_KEY" ]; then
+            echo "Existing authorized runtime configuration unavailable; no new credential discovery"
+            exit 1
+          fi
+          python -m v9_rebuild.orchestrator --source FR:atlante_fr_it --out "$RUNNER_TEMP/atlante-parent" --workers 1 --attempts 1
+      - name: Verify and preserve the validated parent
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/atlante-parent"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_atlante_fr_it
+          path: |
+            ${{ runner.temp }}/atlante-parent/manifest.json
+            ${{ runner.temp }}/atlante-parent/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Derive French legacy format without additional supplier calls
+        run: |
+          python scripts/v9_atlante_parent_projection.py --parent "$RUNNER_TEMP/atlante-parent" --out "$RUNNER_TEMP/atlante-derived" --parent-run "$GITHUB_RUN_ID"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/atlante-derived"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-derived-FR_atlante_direct
+          path: ${{ runner.temp }}/atlante-derived
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve sanitized failure manifest
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-atlante-renewal-failure
+          path: |
+            ${{ runner.temp }}/atlante-parent/manifest.json
+            ${{ runner.temp }}/atlante-parent/failures
+          if-no-files-found: ignore
+          retention-days: 7
+  avia:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_avia_scoped_closeout.py
+      - name: Independently revalidate exact candidate national coverage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_g2_avia_scoped_closeout.py --out "$RUNNER_TEMP/avia-scoped"
+      - run: python scripts/public_safety_check.py "$RUNNER_TEMP/avia-scoped"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-avia-national-scoped-closeout
+          path: ${{ runner.temp }}/avia-scoped
+          if-no-files-found: error
+          retention-days: 30
