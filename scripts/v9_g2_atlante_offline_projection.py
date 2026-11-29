@@ -60,8 +60,12 @@ def projection(map_doc,tiles,details,tariffs,reference,report):
         row=normalize_location(s,d,t)
         need(row is not None and row["id"]==k and row["unpricedConnectorCount"]==0,"historical_normalizer")
         old=expected[k]
-        for field in ("id","locationId","countryCode","partyId","name","address","postalCode","city"):
-            need(row[field]==old[field],"station_field_mismatch")
+        for field in ("id","locationId","countryCode","partyId","address","city"):
+            need(row[field]==old[field],"station_field_mismatch:"+field)
+        # Historical legacy projection trims these two display fields.
+        # Only surrounding whitespace may differ; identifiers and prices remain exact.
+        for field in ("name","postalCode"):
+            need(isinstance(old[field],str) and row[field]==old[field].strip(),"station_field_mismatch:"+field)
         need(row["openTwentyFourSeven"]==bool(old["locationOpenTwentyFourSeven"]),"station_hours")
         before={(c["evseId"],c["connectorId"]):c for c in old["connectors"]}
         after={(c["evseId"],c["connectorId"]):c for c in row["connectors"]}
