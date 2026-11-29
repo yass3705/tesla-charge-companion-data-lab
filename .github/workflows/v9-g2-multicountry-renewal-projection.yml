@@ -1,0 +1,38 @@
+name: V9 G2 offline multicountry renewal projection
+run-name: V9 G2 - signed receipt renewal projection
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [migration/v9/g2-multicountry-renewal-projection.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_g2_multicountry_renewal_projection.py
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/v9_g2_multicountry_renewal_projection.py --out "$RUNNER_TEMP/renewal-projection"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/renewal-projection"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-multicountry-renewal-projection
+          path: ${{ runner.temp }}/renewal-projection
+          if-no-files-found: error
+          retention-days: 30

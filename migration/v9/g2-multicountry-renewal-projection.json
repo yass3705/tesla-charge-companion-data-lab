@@ -1,0 +1,618 @@
+{
+  "parent": "27f5fb3da207f87b539dc5d67775f2ca9ca9c75c",
+  "prior": {
+    "run": 46317345725,
+    "head": "27f5fb3da207f87b539dc5d67775f2ca9ca9c75c",
+    "id": 15331774128,
+    "sha": "b3b64e737dfbbb289772f3a7451671d9dace5e86c1010ea49f42acef48d36a82",
+    "bytes": 3759074
+  },
+  "groups": [
+    {
+      "source": "FR:fixed_tariff_core",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/FR_fixed_tariff_core.json",
+      "files": [
+        {
+          "family": "lidl",
+          "country": "FR",
+          "operator": "Lidl France",
+          "path": "data/operator_direct/lidl_official_france.json"
+        },
+        {
+          "family": "lidl",
+          "country": "FR",
+          "operator": "Lidl France",
+          "path": "data/operator_direct/lidl_tariff_rules_france.json"
+        }
+      ],
+      "artifactId": 15286696012,
+      "sourceRun": 46202294882
+    },
+    {
+      "source": "FR:fixed_tariff_secondary",
+      "receipt": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_fixed_tariff_secondary.json",
+      "files": [
+        {
+          "family": "indigo",
+          "country": "FR",
+          "operator": "GROUPE INDIGO",
+          "path": "data/operator_direct/indigo_official_france.json"
+        },
+        {
+          "family": "indigo",
+          "country": "FR",
+          "operator": "GROUPE INDIGO",
+          "path": "data/operator_direct/indigo_recharge_official_france.json"
+        }
+      ],
+      "artifactId": 14710235348,
+      "sourceRun": 44910925626
+    },
+    {
+      "source": "ES:fixed_tariff_core",
+      "receipt": "docs/v9-rebuild/evidence/renewal-20261128/ES_fixed_tariff_core.json",
+      "files": [
+        {
+          "family": "wenea",
+          "country": "ES",
+          "operator": "Wenea",
+          "path": "data/operator_direct/wenea_official_spain.json"
+        },
+        {
+          "family": "zunder",
+          "country": "ES",
+          "operator": "Zunder",
+          "path": "data/operator_direct/zunder_official_spain.json"
+        }
+      ],
+      "artifactId": 15286346657,
+      "sourceRun": 46202294882
+    }
+  ],
+  "mainScheduleSha": "9b8182beaf63d4e6e8c0e17c468ec09a3ef695fb",
+  "map": [
+    {
+      "operator": "atlante",
+      "candidateFile": "atlante_direct_fr_it.json.gz",
+      "sha256": "248f9acd6be6b2e84bf9ab15902d9cbe4cb8da0d221ece7faebd884c8c458315",
+      "dependencies": [
+        {
+          "id": "FR:atlante_fr_it",
+          "module": "atlante_fr_it",
+          "handoff": "verified_source_job_42122453243_127578037293",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/emsp-restoration-20261105/atlante-handoff.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:atlante_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_44903021807_136842711401",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_atlante_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:atlante_direct",
+          "module": "isolated_script",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "CLI parity and unified direct renewal first; do not renew legacy FR projection separately.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "ionity",
+      "candidateFile": "ionity_direct_multicountry.json.gz",
+      "sha256": "05d635016a01181ae49fb391cb16a44636ee923bd61eae8cb4356ced05ea3931",
+      "dependencies": [
+        {
+          "id": "FR:ionity_direct_family",
+          "module": "ionity_family",
+          "handoff": "verified_pilot_40753241945",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/github-ionity-pilot-20261028.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:ionity_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_44903021807_136842711521",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_ionity_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:ionity_national",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_44904301044_136846488836",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/CH_ionity_national.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "ES historical REVE component awaits complete stream and national qualification; existing family cadence not proof of unified renewal.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "fastned",
+      "candidateFile": "fastned_direct_multicountry.json.gz",
+      "sha256": "866c20528fd7d910fd528937975a39d5772516ce7ca9b1f4f65c9781e3aedea5",
+      "dependencies": [
+        {
+          "id": "FR:fastned_inventory_family",
+          "module": "fastned_family",
+          "handoff": "verified_source_job_43597937731_132456340247",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261114/fastned-handoff.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:fastned_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_44903021807_136842711238",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_fastned_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:fastned_official",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_46150611225_140996221484",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/CH_fastned_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "ES historical REVE component awaits complete stream; preserve separate CH and official rules.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "allego",
+      "candidateFile": "allego_multicountry.json.gz",
+      "sha256": "a1d315d5a5e946ef66dffbe4ab01aadc47387c7253397527098f8fe8e8b9ca9f",
+      "dependencies": [
+        {
+          "id": "FR:allego_stations",
+          "module": "allego_stations",
+          "handoff": "verified_source_job_43589225728_132430202900",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261114/allego-national-handoff.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:allego_official",
+          "module": "allego_official",
+          "handoff": "verified_source_job_44905026998_136848657666",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_allego_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "GB:allego_uk_pcpr",
+          "module": "uk_pcpr",
+          "handoff": "verified_source_job_43591511750_132437035380",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261114/allego-uk-handoff.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "IT historical station component has no registered IT source; ES awaits complete REVE.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "plenitude",
+      "candidateFile": "plenitude_multicountry.json.gz",
+      "sha256": "9eaf2e27903688d64ee965cc228ceabc7e28c14c5d93fd2898f8f6f8431d4661",
+      "dependencies": [
+        {
+          "id": "FR:plenitude_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_46195606781_141136461837",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_plenitude_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:plenitude_official",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_46150611225_140996221588",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/CH_plenitude_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:plenitude_closeout",
+          "module": "swiss_plenitude_closeout",
+          "handoff": "verified_source_job_46151305850_140998334725",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/CH_plenitude_closeout.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "IT historical national offer archive; no registered IT renewal instance; preserve CH restrictions.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "lidl",
+      "candidateFile": "lidl_multicountry.json.gz",
+      "sha256": "a475d7a50e40b8cf0d321eb90639240d98b8b355297d503b175e26f5632997ad",
+      "dependencies": [
+        {
+          "id": "FR:lidl_plus_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_44903021807_136842711487",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_lidl_plus_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:fixed_tariff_core",
+          "module": "france_fixed_core",
+          "handoff": "verified_source_job_46202294882_141157573039",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_fixed_tariff_core.json",
+          "role": "composite_source"
+        },
+        {
+          "id": "CH:lidl_official",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_44904301044_136846489065",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/CH_lidl_official.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "BE/DE/NL/LU/GB historical scopes not mapped to verified dedicated renewal; LU outside nine-country runtime.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "avia",
+      "candidateFile": "avia_multicountry.json.gz",
+      "sha256": "358605f31a055fcb28b9ab699a9e8af8efc458c6a017db0da5af0925c6e7206c",
+      "dependencies": [
+        {
+          "id": "FR:avia_picoty_inventory",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_46152098913_141000745183",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_avia_picoty_inventory.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:avia_picoty_extract",
+          "module": "avia_picoty_extract",
+          "handoff": "verified_source_job_46157399273_141016982679",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_avia_picoty_extract.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:avia_guest",
+          "module": "swiss_avia_guest",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "FR Picoty and CH AVIA distinct; CH scoped exception not strict renewal.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "shell",
+      "candidateFile": "shell_multicountry.json.gz",
+      "sha256": "9553cf5f5b157c3ebc5ca84bc0f73a7647b7487c99b0d15f836d55361c3532bf",
+      "dependencies": [
+        {
+          "id": "FR:shell_recharge_official",
+          "module": "shell_official",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "CH:shell_evpass",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_46150611225_140996221519",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/CH_shell_evpass.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "FR five-site scoped exception, BE and GB historical sources not qualified for renewal; CH evpass separate.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "zunder",
+      "candidateFile": "zunder_multicountry.json.gz",
+      "sha256": "ce2a71fb10a0b714b7b545cd7dce8eafc8e05705cf07ef51a5786bc19a456cb5",
+      "dependencies": [
+        {
+          "id": "FR:zunder_official",
+          "module": "official_rules",
+          "handoff": "verified_source_job_46202294882_141157572079",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_zunder_official.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "ES:fixed_tariff_core",
+          "module": "spain_fixed_core",
+          "handoff": "verified_source_job_46202294882_141157573052",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/ES_fixed_tariff_core.json",
+          "role": "composite_source"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "ES core fixed receipt and REVE exact offers distinct, no precedence change.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "wenea",
+      "candidateFile": "wenea_multicountry.json.gz",
+      "sha256": "b3bca11a387a8571daeb4392049c3f10efe3ec9ea6aece0afb272b4da68f93e1",
+      "dependencies": [
+        {
+          "id": "ES:fixed_tariff_core",
+          "module": "spain_fixed_core",
+          "handoff": "verified_source_job_46202294882_141157573052",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/ES_fixed_tariff_core.json",
+          "role": "composite_source"
+        }
+      ],
+      "unresolved": "ES fixed receipt confirmed; GB historical feed not identified as verified recurring source.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "indigo",
+      "candidateFile": "indigo_multicountry.json.gz",
+      "sha256": "b5be9c72f7d0eb0d2a9ff3f8ced6d8fad069991eb0aecbef0472dcf08a50d3ae",
+      "dependencies": [
+        {
+          "id": "FR:fixed_tariff_secondary",
+          "module": "france_fixed_secondary",
+          "handoff": "verified_source_job_44910925626_136866361990",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_fixed_tariff_secondary.json",
+          "role": "composite_source"
+        }
+      ],
+      "unresolved": "FR secondary receipt confirms both rule files; BE historical rules unresolved.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "qwello",
+      "candidateFile": "qwello_multicountry.json.gz",
+      "sha256": "ebf837a80c6ee9f9f27192c39bcefa28727988425bc3e18d4e6abb062d0561d8",
+      "dependencies": [
+        {
+          "id": "FR:qwello_saone_et_loire",
+          "module": "cwd_script",
+          "handoff": "verified_source_job_46162765462_141034074809",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_qwello_saone_et_loire.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "FR territorial rules and ES REVE exact offers; GB historical view no verified recurring source.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "totalenergies",
+      "candidateFile": "totalenergies_multicountry.json.gz",
+      "sha256": "4314eb14b4e1396bbef793bd8e6fa172d8843f11faab70070b21249cc5f890c7",
+      "dependencies": [
+        {
+          "id": "FR:totalenergies_official",
+          "module": "totalenergies_official",
+          "handoff": "verified_source_job_46164064879_141038048904",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/FR_totalenergies_official.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "NL exact historical overlay and GB inventory no proven recurring tariff source.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "electra",
+      "candidateFile": "electra_multicountry.json.gz",
+      "sha256": "10bf38a4fabdae6b610ca8c71ee98fcfe3d65dcdb02876aa926e7d554cf3d8ae",
+      "dependencies": [
+        {
+          "id": "FR:electra_platform",
+          "module": "electra_france",
+          "handoff": "verified_source_job_42101119558_127503867643",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/emsp-restoration-20261105/electra-handoff.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "FR:electra_residual_audit",
+          "module": "electra_residual_audit",
+          "handoff": "verified_source_job_44910925626_136866362157",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_electra_residual_audit.json",
+          "role": "registered_method_candidate"
+        },
+        {
+          "id": "NL:dotnl",
+          "module": "nl_dotnl",
+          "handoff": "verified_source_job_42112592017_127543729398",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/emsp-restoration-20261105/dotnl-handoff.json",
+          "role": "national_and_existing_electra_direct_overlay"
+        },
+        {
+          "id": "ES:reve_stream",
+          "module": "reve_stream",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        },
+        {
+          "id": "ES:reve_national",
+          "module": "reve_national",
+          "handoff": "unverified",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": null,
+          "role": "national_source_dependency_not_new_supplier"
+        }
+      ],
+      "unresolved": "NL DOT-NL handoff covers Electra Direct NL; CH historical components not verified renewal; keep Electra eMSP separate.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "ubitricity",
+      "candidateFile": "ubitricity_multicountry.json.gz",
+      "sha256": "68d0ed8e076ed810ce3ec70ad8e72740f4873faf030314dfbe38131a31f002b6",
+      "dependencies": [
+        {
+          "id": "GB:ubitricity_pcpr",
+          "module": "uk_ubitricity",
+          "handoff": "verified_source_job_46202294882_141157572084",
+          "declaredInMainScheduledWorkflow": false,
+          "evidence": "docs/v9-rebuild/evidence/renewal-20261128/GB_ubitricity_pcpr.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "NL legacy method unavailable; never reactivate; FR exact archive lacks verified recurring source.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "powerdot",
+      "candidateFile": "powerdot_multicountry.json.gz",
+      "sha256": "50a47e22350696b16e74d90e148c7c4dff2221153eb2409a55a3cc167c4a3a51",
+      "dependencies": [
+        {
+          "id": "FR:powerdot_official",
+          "module": "powerdot_official",
+          "handoff": "verified_source_job_44905026998_136848657418",
+          "declaredInMainScheduledWorkflow": true,
+          "evidence": "docs/v9-rebuild/evidence/restoration-20261121/direct-receipts/FR_powerdot_official.json",
+          "role": "registered_method_candidate"
+        }
+      ],
+      "unresolved": "BE historical scope requires country qualification, no nationwide extension.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    },
+    {
+      "operator": "road",
+      "candidateFile": "road_multicountry.json.gz",
+      "sha256": "a64971894c5f0e4fe0fdcc945ebf70391e1d4f59ad8ce7d9c1a3bbef2477d189",
+      "dependencies": [],
+      "unresolved": "No dedicated registry renewal; BE/FR references remain historical; CPO vs eMSP separate.",
+      "renewalQualified": false,
+      "runtimeAdmission": false
+    }
+  ],
+  "scopeDiagnostics": [
+    "powergo-exact-scope-review.json",
+    "chargepoint-exact-scope-review.json"
+  ],
+  "supplierCalls": 0,
+  "publication": false
+}
