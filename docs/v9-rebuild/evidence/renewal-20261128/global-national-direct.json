@@ -1,0 +1,117 @@
+{
+  "base": "aefa09bfc16417839f30fa6bef5b3bd787aabe42",
+  "installed": 66,
+  "remaining": 69,
+  "previous": {
+    "runId": 46373121372,
+    "headSha": "9353df114edae34dc5da2492379ed6069f4d3f77",
+    "artifactId": 15355342629,
+    "artifactZipSha256": "a835e23d360ddbebe841fcfd2ad441ad581497f5a228e7e2235c67ffc7603fef",
+    "artifactZipBytes": 45280
+  },
+  "installedNow": [
+    "MA:kilowatt_inventory",
+    "MA:kilowatt_reconcile",
+    "MA:kilowatt_tariff_overlay"
+  ],
+  "recipes": [
+    {
+      "source": "BE:nap",
+      "cron": "17 6 * * 0",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": false,
+      "secretNames": [
+        "BELGIUM_NAP_TOKEN"
+      ],
+      "run": 43587934900,
+      "job": 132426345986,
+      "head": "17734182fbfd1494a04e51cae7fb48949565606e",
+      "basis": "legacy national weekly"
+    },
+    {
+      "source": "FR:irve_national",
+      "cron": "17 2 * * *",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": false,
+      "secretNames": [],
+      "run": 43586082154,
+      "job": 132420724919,
+      "head": "ee2b581cd939bbdfbe02b2be1087b008b7b69fec",
+      "basis": "single historical combined daily static/dynamic; no second recovery slot"
+    },
+    {
+      "source": "BE:energyvision",
+      "cron": "53 5 * * *",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": true,
+      "package": "defusedxml==0.7.1",
+      "secretNames": [
+        "ENERGYVISION_API_KEY"
+      ],
+      "run": 43597937731,
+      "job": 132456339943,
+      "head": "3d379d533b6761fd6e687c0b4f0de9b0dd47d",
+      "basis": "proposed daily existing cron"
+    },
+    {
+      "source": "FR:alize_toulouse",
+      "cron": "53 5 * * *",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": true,
+      "secretNames": [],
+      "run": 46202294882,
+      "job": 141157572040,
+      "head": "4443ba482143618d81b1da1f982f85a326e576df",
+      "basis": "proposed daily existing cron"
+    },
+    {
+      "source": "FR:sigeif",
+      "cron": "53 5 * * *",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": true,
+      "secretNames": [],
+      "run": 46202294882,
+      "job": 141157572094,
+      "head": "4443ba482143618d81b1da1f982f85a326e576df",
+      "basis": "proposed daily existing cron"
+    },
+    {
+      "source": "GB:ubitricity_pcpr",
+      "cron": "37 2 * * *",
+      "timeout": 2400,
+      "jobTimeout": 50,
+      "node": true,
+      "secretNames": [
+        "UBITRICITY_PCPR_TOKEN"
+      ],
+      "run": 46202294882,
+      "job": 141157572084,
+      "head": "4443ba482143618d81b1da1f982f85a326e576df",
+      "basis": "historical daily; preserve four token aliases"
+    },
+    {
+      "source": "FR:loadmotion",
+      "cron": "17 2 * * 1",
+      "timeout": 12600,
+      "jobTimeout": 230,
+      "node": true,
+      "secretNames": [
+        "LOADMOTION_ID",
+        "YES55_PASS",
+        "LOADSTATIONS_PASS",
+        "REVEO_PASS",
+        "MOBISDEC_PASS"
+      ],
+      "run": 46183000798,
+      "job": 141097517951,
+      "head": "5b3d0284875f0b09a51c9f682d5689c84c220782",
+      "basis": "historical weekly; preserve four tenant timeout contract"
+    }
+  ],
+  "scope": "Restore exact immutable historical source artifacts, execute current orchestration validation path with fixture-injected prior output, no provider call, verify historical jobs and runner dependency contracts, generate common candidate for individually qualified routes; retain every remaining disposition. France national raw master and dynamic operational evidence separate; no claim that raw static master is filtered for UI."
+}
