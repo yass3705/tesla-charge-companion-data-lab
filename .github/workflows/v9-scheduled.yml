@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: ${{github.event.schedule == '23 5 * * 3' && 'V9 fixed core renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
+run-name: ${{ (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0') && 'V9 Electroverse renewal' || github.event.schedule == '23 5 * * 3' && 'V9 fixed core renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
 on:
   schedule:
     - cron: '37 3 * * *'
@@ -39,6 +39,8 @@ on:
     - cron: '17 2 * * 1'
     - cron: '17 6 * * 0'
     - cron: '23 5 * * 3'
+    - cron: '47 22 * * *'
+    - cron: '17 0 * * 0'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -53,7 +55,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v9-verified-${{ (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || github.event.schedule || 'manual' }}
+  group: v9-verified-${{ (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0') && 'electroverse' ||  (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || github.event.schedule || 'manual' }}
   cancel-in-progress: false
 jobs:
   collect:
@@ -1347,5 +1349,124 @@ jobs:
         with:
           name: tcc-v9-fixed-proof-FR_belib
           path: ${{ runner.temp }}/fixed/renewal-proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  electroverse-cycle:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3052541213a0758b8c4d92ccebae93acd796431e
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify checkout safety
+        run: python scripts/public_safety_check.py .
+      - name: Advance exactly one provider phase
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+          SLOT: ${{ github.event.schedule }}
+        run: python scripts/v9_electroverse_scheduled.py --cron "$SLOT" --out "$RUNNER_TEMP/ev"
+      - name: Verify retained state
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/ev/result/state"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-electroverse-cycle-state
+          path: ${{ runner.temp }}/ev/result/state
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain phase result
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: electroverse-cycle-proof
+          path: ${{ runner.temp }}/ev/result/result.json
+          if-no-files-found: error
+          retention-days: 30
+
+  electroverse-admission:
+    needs: [electroverse-cycle]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && needs.electroverse-cycle.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3052541213a0758b8c4d92ccebae93acd796431e
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Admit only complete current generations and offline overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ github.event.schedule }}
+        run: python scripts/v9_electroverse_admission.py --cron "$SLOT" --out "$RUNNER_TEMP/ev-admission"
+      - name: Safety check and expose admission decisions
+        id: safe
+        run: |
+          python scripts/public_safety_check.py "$RUNNER_TEMP/ev-admission"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"ev-admission/result/admission.json"
+          rows=json.loads(p.read_bytes())["rows"]
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for sid in ("FR:electroverse_full","FR:electroverse_daily","FR:electroverse_overlay"): print(sid.replace(":","_")+"="+rows.get(sid,{}).get("status","absent"),file=f)
+          PY
+      - name: Retain admission proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-electroverse-admission-proof
+          path: |
+            ${{ runner.temp }}/ev-admission/result/admission.json
+            ${{ runner.temp }}/ev-admission/provenance.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain validated FR:electroverse_full
+        if: steps.safe.outputs.FR_electroverse_full == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_electroverse_full
+          path: |
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_full/manifest.json
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_full/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain validated FR:electroverse_daily
+        if: steps.safe.outputs.FR_electroverse_daily == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_electroverse_daily
+          path: |
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_daily/manifest.json
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_daily/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain validated FR:electroverse_overlay
+        if: steps.safe.outputs.FR_electroverse_overlay == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_electroverse_overlay
+          path: |
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_overlay/manifest.json
+            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_overlay/objects
           if-no-files-found: error
           retention-days: 30
