@@ -1,0 +1,219 @@
+{
+  "base": "c7c534ade55da2ca8a9b56d5e6029cb11bae378d",
+  "installed": 84,
+  "remaining": 51,
+  "active": 43,
+  "mainWorkflowBlob": "b76dba34b8ddccd4e71a04f2e60770102af5fd69",
+  "previous": {
+    "runId": 46388222506,
+    "headSha": "9abd15b1f09ca1c0b93a1816be8046156535dbb8",
+    "artifactId": 15360834851,
+    "artifactZipSha256": "33851bb137ba590504b0102b8692ab94ec7597ec0ef8143eb63a306d97982540",
+    "artifactZipBytes": 318103
+  },
+  "installedNow": [
+    "FR:fixed_tariff_core",
+    "ES:fixed_tariff_core"
+  ],
+  "suites": {
+    "CH:ebs_closeout": [
+      "swiss_ebs_closeout"
+    ],
+    "CH:plenitude_closeout": [
+      "swiss_plenitude_closeout"
+    ],
+    "CH:powerup_closeout": [
+      "swiss_powerup_closeout"
+    ],
+    "FR:mobive": [
+      "france_fixed_watch",
+      "orchestrator"
+    ],
+    "BE:final_gap_archive": [
+      "belgium_gap_archive",
+      "canonical_belgium_nap"
+    ],
+    "CH:ail_emoti": [
+      "swiss_archived_finalizers"
+    ],
+    "CH:ecarup_finalization": [
+      "swiss_ecarup_finalizer"
+    ],
+    "CH:cpi_finalization": [
+      "swiss_cpi"
+    ],
+    "CH:cci_move": [
+      "swiss_move"
+    ],
+    "CH:ebs_ecarup": [
+      "swiss_archived_finalizers"
+    ],
+    "CH:easy_closeouts": [
+      "swiss_easy_closeouts",
+      "waat_soc_checkpoint"
+    ],
+    "CH:ewo_ecarup": [
+      "swiss_ewo"
+    ],
+    "CH:ecarup_owner": [
+      "swiss_ecarup_owner",
+      "swiss_national_input"
+    ],
+    "CH:swiss_integration": [
+      "swiss_bundle"
+    ],
+    "CH:ionity_national": [
+      "swiss_ionity"
+    ],
+    "CH:iwb_basel": [
+      "swiss_iwb"
+    ],
+    "CH:lidl_official": [
+      "swiss_lidl"
+    ],
+    "CH:mmn_move": [
+      "swiss_move"
+    ],
+    "CH:plenitude_official": [
+      "swiss_plenitude"
+    ],
+    "CH:powerup_monta": [
+      "swiss_powerup",
+      "swiss_powerup_closeout"
+    ],
+    "CH:soc_move": [
+      "swiss_move"
+    ],
+    "CH:swisscharge_full": [
+      "swisscharge"
+    ],
+    "FR:belib": [
+      "belib",
+      "canonical_belib"
+    ],
+    "FR:bump_inventory_family": [
+      "bump_inventory"
+    ],
+    "FR:atlante_fr_it": [
+      "atlante_fr_it",
+      "atlante_unified",
+      "atlante_adapter"
+    ],
+    "FR:bump_tariffs": [
+      "bump_tariffs",
+      "bump_checkpoint",
+      "bump_checkpoint_transport"
+    ],
+    "FR:electra_residual_audit": [
+      "electra_residual_audit"
+    ],
+    "FR:canonical": [
+      "france_canonical",
+      "canonical_france_irve"
+    ],
+    "FR:electroverse_full": [
+      "electroverse",
+      "electroverse_resume",
+      "electroverse_generation",
+      "electroverse_deferred"
+    ],
+    "CH:swiss_bundle": [
+      "swiss_bundle"
+    ],
+    "FR:fastned_inventory_family": [
+      "fastned"
+    ],
+    "FR:fixed_tariff_watch": [
+      "france_fixed_watch"
+    ],
+    "CH:ecarup_coordinate": [
+      "swiss_ecarup_coordinate"
+    ],
+    "FR:izivia_fast": [
+      "izivia_fast",
+      "canonical_izivia_fast"
+    ],
+    "FR:treated_reliability": [
+      "france_treated_audit"
+    ],
+    "FR:electroverse_overlay": [
+      "electroverse_overlay",
+      "status_tariff_dependency"
+    ],
+    "GB:connected_kerb_operator": [
+      "uk_connected_kerb_operator",
+      "uk_connected_kerb_app"
+    ],
+    "FR:electroverse_daily": [
+      "electroverse",
+      "electroverse_resume"
+    ],
+    "FR:waat_monta_public": [
+      "waat_monta_public",
+      "waat_soc_checkpoint",
+      "scheduled_dependency_origin"
+    ],
+    "GB:midhope_verified": [
+      "uk_midhope"
+    ],
+    "UK:validated_open_feeds": [
+      "uk_open_feeds"
+    ],
+    "FR:waat_monta_sharded": [
+      "waat_monta_sharded",
+      "scheduled_dependency_origin"
+    ],
+    "FR:electroverse_status": [
+      "electroverse_status",
+      "electroverse_status_checkpoint",
+      "electroverse_status_resilient",
+      "status_tariff_dependency"
+    ]
+  },
+  "recipes": [
+    {
+      "source": "FR:bump_inventory_family",
+      "cron": "17 6 * * 3",
+      "timeout": 50,
+      "secret": [],
+      "overlaps": [
+        "FR:bump_official",
+        "FR:bump_tariffs"
+      ],
+      "reason": "inventory and distinct official tariff outputs; do not replace price feeds or claim tariff coverage"
+    },
+    {
+      "source": "FR:fastned_inventory_family",
+      "cron": "17 6 * * 3",
+      "timeout": 50,
+      "secret": [],
+      "overlaps": [
+        "FR:fastned_official",
+        "CH:fastned_official"
+      ],
+      "reason": "FR/GB inventory distinct from official prices; retain CLI unification contract"
+    },
+    {
+      "source": "GB:connected_kerb_operator",
+      "cron": "37 2 * * *",
+      "timeout": 50,
+      "secret": [
+        "CONNECTED_KERB_TOKEN"
+      ],
+      "overlaps": [
+        "GB:connected_kerb_app"
+      ],
+      "reason": "operator PCPR/API scope, app scoped exception remains separate"
+    },
+    {
+      "source": "CH:swisscharge_full",
+      "cron": "23 4 * * 4",
+      "timeout": 240,
+      "secret": [],
+      "overlaps": [],
+      "reason": "one four-shard complete generation; preserve only validated checkpoints on failure, never publish partial"
+    }
+  ],
+  "workers": 4,
+  "scope": "All 43 active residuals execute their dedicated local contract suites, no supplier I/O. Four independent candidate schedules require actual tests, exact signed source receipt, historical job/runtime and disjoint known output scope. Other routes: preserve previous proofs; test results do not imply recurring parents or installation. Eight dispositions preserved; no publication."
+}
