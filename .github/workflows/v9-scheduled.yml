@@ -476,3 +476,108 @@ jobs:
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30
+
+  kilowatt-chain:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 4 * * 5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9353df114edae34dc5da2492379ed6069f4d3f77
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Renew one parent and two dependent routes
+        id: collect
+        run: |
+          set +e
+          python scripts/v9_kilowatt_chain.py --out "$RUNNER_TEMP/kilowatt"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          test -f "$RUNNER_TEMP/kilowatt/chain-result.json"
+      - name: Verify safe output and individual statuses
+        id: safe
+        if: always() && steps.collect.outcome == 'success'
+        run: |
+          python scripts/public_safety_check.py "$RUNNER_TEMP/kilowatt"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"kilowatt/chain-result.json").read_text())
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for sid,row in r["rows"].items():
+                  print(sid.replace(":","_")+"="+row["status"],file=f)
+          PY
+      - name: Retain MA:kilowatt_inventory
+        if: always() && steps.safe.outputs.MA_kilowatt_inventory == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-MA_kilowatt_inventory
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure MA:kilowatt_inventory
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_inventory != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-MA_kilowatt_inventory
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain MA:kilowatt_reconcile
+        if: always() && steps.safe.outputs.MA_kilowatt_reconcile == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-MA_kilowatt_reconcile
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure MA:kilowatt_reconcile
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_reconcile != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-MA_kilowatt_reconcile
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain MA:kilowatt_tariff_overlay
+        if: always() && steps.safe.outputs.MA_kilowatt_tariff_overlay == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-MA_kilowatt_tariff_overlay
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure MA:kilowatt_tariff_overlay
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_tariff_overlay != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-MA_kilowatt_tariff_overlay
+          path: |
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/manifest.json
+            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain generation summary
+        if: always() && steps.safe.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-kilowatt-chain-result
+          path: ${{ runner.temp }}/kilowatt/chain-result.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Require complete generation
+        if: always()
+        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
