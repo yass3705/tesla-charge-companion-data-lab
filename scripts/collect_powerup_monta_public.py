@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import gzip,json,urllib.request
+import gzip,json,urllib.request,os
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -9,7 +9,12 @@ UA={"User-Agent":"Tesla-Charge-Companion/9","Accept":"application/json"}
 
 def get_json(url):
     req=urllib.request.Request(url,headers=UA)
-    with urllib.request.urlopen(req,timeout=90) as r:
+    if url==NATIONAL and (os.environ.get("TCC_CH_OICP_FILE") or os.environ.get("TCC_CH_OICP_SHA256")):
+        from scripts.swiss_national_input import open_national
+        response=open_national(req,timeout=90)
+    else:
+        response=urllib.request.urlopen(req,timeout=90)
+    with response as r:
         raw=r.read()
     if raw[:2]==b"\x1f\x8b": raw=gzip.decompress(raw)
     return json.loads(raw.decode("utf-8"))
