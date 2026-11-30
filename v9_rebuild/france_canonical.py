@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import shutil
@@ -58,6 +59,41 @@ def run(out: Path) -> None:
             shutil.copy2(source, out / relative / source.name)
     (out / LEDGER).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / LEDGER, out / LEDGER)
+    _build(out)
+
+def run_bound(out: Path, source: Path, expected: dict[str, str]) -> None:
+    """Explicit, complete caller-approved signed input set; no checkout fallback."""
+    out, source = out.resolve(), source.resolve()
+    if out.exists() or out == ROOT or ROOT in out.parents or source == ROOT or ROOT in source.parents or out == source or source in out.parents or out in source.parents:
+        raise ValueError("canonical bound input/output isolation")
+    manual = Path("data/regional_coverage/manual_status_overrides_2026_08_22.json")
+    required = {LEDGER.as_posix(), manual.as_posix(), "data/station_verifications/modulo_bourges_maurice_roy_adhoc_2026_08_22.json"}
+    if not isinstance(expected, dict) or not required <= set(expected):
+        raise ValueError("canonical mandatory bound inputs missing")
+    checked = []
+    for name, digest in sorted(expected.items()):
+        p = Path(name)
+        if p.is_absolute() or ".." in p.parts or p.as_posix() != name or (p != LEDGER and (p.parent not in INPUT_DIRS or p.suffix != ".json" or p.name == "vianeo_official_identity_map.json")):
+            raise ValueError("canonical unexpected bound input")
+        f = source / p
+        if not f.is_file() or f.is_symlink() or source not in f.resolve().parents or hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+            raise ValueError("canonical bound input SHA mismatch")
+        checked.append((p, f))
+    out.mkdir()
+    for p, f in checked:
+        target = out / p
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, target)
+    _build(out)
+    result = validate_output(out)
+    used = {row["sourcePath"] for k in ("regionalCoverageSources", "operatorDirectSources", "stationVerifications") for row in result[k]} | {LEDGER.as_posix(), manual.as_posix()}
+    if used != set(expected):
+        raise ValueError("canonical bound input set differs from built input set")
+    if any(hashlib.sha256((out / p).read_bytes()).hexdigest() != expected[p.as_posix()] for p, _ in checked):
+        raise ValueError("canonical bound input modified")
+    (out / "bound-input-manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": "FR:canonical", "files": expected, "outputSha256": hashlib.sha256((out / OUTPUT).read_bytes()).hexdigest()}, sort_keys=True) + "\\n", encoding="utf-8")
+
+def _build(out: Path) -> None:
     script = ROOT / "scripts/build_france_canonical_dataset.py"
     spec = importlib.util.spec_from_file_location("historical_france_canonical", script)
     if spec is None or spec.loader is None:
