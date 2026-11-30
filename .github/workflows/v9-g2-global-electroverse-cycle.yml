@@ -28,10 +28,10 @@ jobs:
       - run: |
           set -euo pipefail
           git fetch --no-tags --filter=blob:none --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse origin/main)" = "0d7fac8e796628e74aa44721dd26af0eb2c71c25"
+          test "$(git rev-parse origin/main)" = "3a2e6fea3981892be381e87c08155495420045ae"
           python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
           python scripts/public_safety_check.py .
-          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py
+          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py
       - name: Exercise tariff checkpoint continuity and signed daily overlay
         env:
           GH_TOKEN: ${{ github.token }}
