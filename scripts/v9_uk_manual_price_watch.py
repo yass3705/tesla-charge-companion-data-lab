@@ -25,8 +25,15 @@ def targets():
     for rows in (CPS_TARIFF_OVERRIDES,EVOLT_TARIFF_OVERRIDES):
         for tid,t in rows.items():
             result[tid]={"operator":t["party_id"],"urls":t.get("source_urls") or [t["source_url"]],"scope":t["source"],"expectedComponents":[c for e in t["elements"] for c in e["price_components"]],"minimumFee":t.get("tcc_minimum_fee_gbp"),"overstay":t.get("tcc_overstay")}
-    require(len(result)==12,"manual_tariff_scope")
-    return result
+    # Select only the manual IDs actually present in the last verified live feed;
+    # a native tariff may supersede a configured override.
+    plan=json.loads((ROOT/"docs/v9-rebuild/evidence/renewal-20261128/global-electroverse-cycle-20261130.json").read_bytes())
+    selection=plan["postEcarupInstall"]["manualPriceIds"]
+    ids=[v["id"] for v in selection]
+    require(len(ids)==12 and len(set(ids))==12 and set(ids)<=set(result),"manual_tariff_scope")
+    expected={"PoGo Charge":"PoGo Charge","ChargePlace Scotland":"CPS","Evolt Network":"SSM"}
+    require(all(result[v["id"]]["operator"]==expected[v["feed"]] for v in selection),"manual_feed_identity")
+    return {i:result[i] for i in ids}
 def inspect(url,get=urllib.request.urlopen):
     with get(urllib.request.Request(url,headers={"User-Agent":"TCC/9 public tariff review","Accept":"text/html"}),timeout=30) as resp:
         require(resp.status==200,"page_http_status")
