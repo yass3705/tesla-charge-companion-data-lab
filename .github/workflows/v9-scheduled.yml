@@ -925,3 +925,86 @@ jobs:
           path: ${{ runner.temp }}/fixed/renewal-proof.json
           if-no-files-found: error
           retention-days: 30
+
+  independent-residual-renewal:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 6 * * 3","37 2 * * *","23 4 * * 4"]'), github.event.schedule)
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON((github.event.schedule == '17 6 * * 3' && '[{"source":"FR:bump_inventory_family","slug":"FR_bump_inventory_family","timeout":50},{"source":"FR:fastned_inventory_family","slug":"FR_fastned_inventory_family","timeout":50}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"CH:swisscharge_full","slug":"CH_swisscharge_full","timeout":240}]') || '[]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8fc023b0b9ccf720ab4929b1be66ed81b8e86595
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Run the verified independent collector
+        id: collect
+        env:
+          SOURCE_ID: ${{ matrix.source }}
+          CONNECTED_KERB_TOKEN: ${{ (matrix.source == 'GB:connected_kerb_operator') && secrets.CONNECTED_KERB_TOKEN || '' }}
+        run: |
+          set +e
+          python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          test -f "$RUNNER_TEMP/v9/manifest.json"
+      - name: Verify safe output
+        id: safe
+        if: always() && steps.collect.outcome == 'success'
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/v9"
+      - name: Retain verified generation
+        if: always() && steps.safe.outcome == 'success' && steps.collect.outputs.code == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure
+        if: always() && steps.safe.outcome == 'success' && steps.collect.outputs.code != '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain only validated Swisscharge shards
+        id: checkpoint
+        if: always() && steps.safe.outcome == 'success' && steps.collect.outputs.code != '0' && matrix.source == 'CH:swisscharge_full'
+        run: |
+          python - <<'PY'
+          import os,shutil
+          from pathlib import Path
+          from v9_rebuild.swisscharge import validate_checkpoint
+          base=Path(os.environ["RUNNER_TEMP"]);src=base/"v9/checkpoints/CH_swisscharge_full";dest=base/"swisscharge-checkpoint"
+          if src.is_dir():
+              valid=validate_checkpoint(src)
+              if valid:
+                  dest.mkdir()
+                  for i in valid:
+                      for suffix in ("json","sha256"): shutil.copy2(src/f"shard-{i}.{suffix}",dest)
+          PY
+      - name: Preserve validated Swisscharge checkpoint
+        if: always() && steps.checkpoint.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-swisscharge-checkpoint
+          path: ${{ runner.temp }}/swisscharge-checkpoint
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Require complete validated generation
+        if: always()
+        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
