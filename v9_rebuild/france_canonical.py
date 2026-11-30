@@ -91,7 +91,7 @@ def run_bound(out: Path, source: Path, expected: dict[str, str]) -> None:
         raise ValueError("canonical bound input set differs from built input set")
     if any(hashlib.sha256((out / p).read_bytes()).hexdigest() != expected[p.as_posix()] for p, _ in checked):
         raise ValueError("canonical bound input modified")
-    (out / "bound-input-manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": "FR:canonical", "files": expected, "outputSha256": hashlib.sha256((out / OUTPUT).read_bytes()).hexdigest()}, sort_keys=True) + "\\n", encoding="utf-8")
+    (out / "bound-input-manifest.json").write_text(json.dumps({"schemaVersion": 1, "source": "FR:canonical", "files": expected, "outputSha256": hashlib.sha256((out / OUTPUT).read_bytes()).hexdigest()}, sort_keys=True) + chr(10), encoding="utf-8")
 
 def _build(out: Path) -> None:
     script = ROOT / "scripts/build_france_canonical_dataset.py"

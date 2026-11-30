@@ -39,8 +39,8 @@ def project_child(row):
     need(isinstance(public,dict),"missing_public_pricing")
     entries=public.get("pricing_entries");need(isinstance(entries,list) and entries,"missing_pricing_entries")
     currency=(public.get("currency") or {}).get("identifier")
-    fields=("type","amount","description","label","start_min_after_charging","start_min_after_fully_charged","end_at_fully_charged","vat","percentage","amount_min","amount_max","from","to","interval","tariff_id","grace_periods","payload")
-    components=[{k:e.get(k) for k in fields} for e in entries]
+    fields=("type","amount","description","label","start_min_after_charging","start_min_after_fully_charged","end_at_fully_charged","vat","percentage","amount_min","amount_max","from","to","interval","tariff_id","grace_periods")
+    components=[dict({k:e.get(k) for k in fields},additionalPayloadPresent=bool((e.get("payload") or {}).get("additional")) if isinstance(e.get("payload"),dict) else bool(e.get("payload"))) for e in entries]
     known=currency=="eur" and public.get("dynamic") is False and all(e["type"] in ("fixed_kwh","fixed_min","fee") and amount(e["amount"]) for e in components)
     energy=[e["amount"] for e in components if e["type"]=="fixed_kwh"]
     return {"montaPointId":row.get("id"),"kind":row.get("type_label"),"powerKw":row.get("max_kw"),"currency":currency,"components":components,"energyValues":energy,"reservationPerMinuteSeparate":public.get("reservation_per_min"),"knownComponentTypes":known,"dynamic":public.get("dynamic"),"publicLabel":public.get("label")}
