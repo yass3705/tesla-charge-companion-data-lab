@@ -8,15 +8,15 @@ from scripts.v9_global_closure import gh,REPO_ID,REPO
 from scripts.v9_g2_operator_unification import restore_receipt
 from scripts.v9_verified_renewal_inputs import require,verified_state,seal,fixed_continuation
 from v9_rebuild.orchestrator import read_sources,artifact_digest,safe_relative
-from v9_rebuild import france_fixed_core,spain_fixed_core
+from v9_rebuild import france_fixed_core,spain_fixed_core,france_fixed_watch
 WORKFLOW=425938005
 TITLE="V9 fixed core renewal"
 CUTOFF="2026-11-30T09:00:00Z"
-MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed_core}
+MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed_core,"FR:fixed_tariff_watch":france_fixed_watch}
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 def identity(run):
     return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1
-def job_name(sid):return "fixed-core-renewal ("+sid+")"
+def job_name(sid):return "fixed-watch-renewal" if sid=="FR:fixed_tariff_watch" else "fixed-core-renewal ("+sid+")"
 def artifact_name(sid):return "tcc-v9-collection-"+sid.replace(":","_")
 def latest(current,sid,get=gh):
     # Runs ordered newest-first by the API; stop before the rollout boundary.
@@ -29,12 +29,16 @@ def latest(current,sid,get=gh):
             if run["id"] in seen:raise ValueError("history_duplicate_run")
             seen.add(run["id"])
             if run["run_number"]>=current["run_number"]:continue
-            if run["created_at"]<CUTOFF:return None
+            cutoff="2026-11-30T16:24:02Z" if sid=="FR:fixed_tariff_watch" else CUTOFF
+            if run["created_at"]<cutoff:return None
             if run["display_title"]!=TITLE:continue
             require(identity(run) and run["status"]=="completed","prior_run_identity")
             jobs=get(f"actions/runs/{run['id']}/jobs?per_page=100")
             require(jobs["total_count"]==len(jobs["jobs"]),"jobs_pagination")
             match=[j for j in jobs["jobs"] if j["name"]==job_name(sid)]
+            if not match and sid=="FR:fixed_tariff_watch":
+                # Earlier scheduled runs before watch installation do not contain this job.
+                continue
             require(len(match)==1,"source_job_identity")
             j=match[0]
             require(j["run_id"]==run["id"] and j["head_sha"]==run["head_sha"] and j["status"]=="completed","source_job_provenance")
@@ -74,7 +78,9 @@ def bootstrap(out,spec,module):
     out.mkdir();stage=out/"staged";stage.mkdir()
     r=restore_receipt(spec["evidence"],stage)
     require(r["sourceId"]==spec["id"] and r["technicalValidation"]=="PASS" and r["acquisitionKind"]=="source_execution","bootstrap_receipt")
-    module.validate_output(stage)
+    if spec["id"]=="FR:fixed_tariff_watch":
+        module.validate_output(stage,{p:stage/p for p in module.DATA})
+    else:module.validate_output(stage)
     require(artifact_digest(stage)[0]==r["artifactSetSha256"],"bootstrap_set")
     seal(out,spec,stage,parent_sha=None)
     return {"runId":r["runId"],"artifactId":r["artifactId"],"artifactSetSha256":r["artifactSetSha256"],"mode":"signed_initial"}
