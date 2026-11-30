@@ -854,6 +854,11 @@ def recurring_candidate_review(out):
 
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "exactWaatAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        from scripts.v9_waat_exact_identity import audit
+        audit(out,P,git)
+        return
     if "boundInputsAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         from scripts.v9_global_bound_inputs import audit
