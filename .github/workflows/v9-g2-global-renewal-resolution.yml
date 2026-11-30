@@ -1,0 +1,51 @@
+name: V9 G2 global remaining renewal resolution
+run-name: V9 G2 - resolve all 80 remaining renewal routes together
+on:
+  push:
+    branches: [rebuild/v9-20261020]
+    paths: [docs/v9-rebuild/evidence/renewal-20261128/global-renewal-resolution.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-g2-github-handoff-official
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          test "$(git rev-parse origin/main)" = "5f9f30dd07dacc3f3f317142b658eb7629dc0d5e"
+          python -m pip install --disable-pip-version-check -q PyYAML
+          python scripts/public_safety_check.py .
+          python -m py_compile scripts/v9_global_renewal_resolution.py
+      - name: Recover exact runtime recipes and parent contracts for all remaining sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python scripts/v9_global_renewal_resolution.py "$RUNNER_TEMP/global-renewal"
+      - name: Safety check of retained evidence
+        id: safety
+        if: always()
+        run: |
+          set -euo pipefail
+          test -d "$RUNNER_TEMP/global-renewal"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/global-renewal"
+          echo "safe=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.safety.outputs.safe == 'true'
+        with:
+          name: tcc-v9-global-renewal-resolution-80
+          path: ${{ runner.temp }}/global-renewal
+          if-no-files-found: error
+          retention-days: 30
