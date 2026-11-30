@@ -44,7 +44,7 @@ def inspect(url,get=urllib.request.urlopen):
     parser=Text();parser.feed(b.decode(charset,errors="replace"));text=re.sub(r"\s+"," "," ".join(parser.parts)).strip()
     hits=[]
     # Context for manual review only. A matching number cannot prove operator, station, fee or currency scope.
-    for m in re.finditer(r"(?i)(?:£\s*\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*p(?:ence)?\s*(?:/|per)\s*kWh|\b(?:tariff|overstay|connection fee|minimum fee)\b)",text):
+    for m in re.finditer(r"(?i)(?:£\s*\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*p(?:ence)?\s*(?:/|per)\s*kWh|\bCHF\s*\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:CHF|Rp\.|ct\.)|\b(?:tariff|tarif|tariffe|prezzi|ricarica|ladetarif|ladestrom|overstay|connection fee|minimum fee)\b)",text):
         s=text[max(0,m.start()-80):min(len(text),m.end()+100)]
         if s not in hits:hits.append(s)
         if len(hits)>=35:break
