@@ -9,7 +9,7 @@ from scripts.swiss_national_input import acquire,validate
 from v9_rebuild.orchestrator import read_sources,run_batch,artifact_digest
 from v9_rebuild.cwd_script import validate_output
 from scripts.v9_verified_renewal_inputs import verified_state
-ROUTES=["CH:ewd_official","CH:migrol_official","CH:autosense_amag","CH:partino_restricted","CH:tae_matterhorn","CH:fastned_official","CH:chevp_evpass","CH:shell_evpass","CH:saascharge_official"]
+ROUTES=["CH:ewd_official","CH:migrol_official","CH:autosense_amag","CH:partino_restricted","CH:tae_matterhorn","CH:fastned_official","CH:chevp_evpass","CH:shell_evpass","CH:saascharge_official","CH:ionity_national","CH:lidl_official","CH:plenitude_official"]
 def sha(raw):return hashlib.sha256(raw).hexdigest()
 def write(p,v):
     p.write_text(json.dumps(v,indent=2,sort_keys=True)+"\n")

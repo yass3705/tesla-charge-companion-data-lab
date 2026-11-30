@@ -14,16 +14,14 @@ from v9_rebuild.orchestrator import artifact_digest
 from v9_rebuild import electroverse as ev
 def locate(current,jobname,artifact_names,get=gh):
     require(hist.identity(current,WORKFLOW,REPO_ID),"admission_current_identity")
-    rid=current["id"];jobs=get(f"actions/runs/{rid}/jobs?per_page=100")
-    require(jobs["total_count"]==len(jobs["jobs"]),"admission_jobs_pagination")
-    js=[j for j in jobs["jobs"] if j["name"]==jobname]
+    rid=current["id"];jobs=hist.all_items(get,f"actions/runs/{rid}/jobs?per_page=100","jobs")
+    js=[j for j in jobs if j["name"]==jobname]
     require(len(js)==1,"admission_job_identity")
     j=js[0];require(j["run_id"]==rid and j["head_sha"]==current["head_sha"] and j["status"]=="completed" and j["conclusion"]=="success","admission_producer")
-    data=get(f"actions/runs/{rid}/artifacts?per_page=100")
-    require(data["total_count"]==len(data["artifacts"]),"admission_artifact_pagination")
+    data=hist.all_items(get,f"actions/runs/{rid}/artifacts?per_page=100","artifacts")
     result=[]
     for name in artifact_names:
-        matches=[a for a in data["artifacts"] if a["name"]==name]
+        matches=[a for a in data if a["name"]==name]
         require(len(matches)==1 and not matches[0]["expired"],"admission_artifact_unavailable")
         a=matches[0];o=a["workflow_run"]
         require(o["id"]==rid and o["head_sha"]==current["head_sha"] and o["head_branch"]=="main" and o["repository_id"]==REPO_ID,"admission_artifact_origin")

@@ -17,6 +17,20 @@ def identity(run,workflow,repository):
             and run.get("event")=="schedule" and run.get("display_title")==TITLE
             and run.get("repository",{}).get("id")==repository and run.get("run_attempt")==1)
 
+def all_items(get,path,key):
+    rows=[];seen=set();total=None
+    for page in range(1,21):
+        data=get(path+("" if page==1 else "&page="+str(page)))
+        if total is None:total=data["total_count"]
+        require(data["total_count"]==total,"cycle_listing_changed")
+        batch=data[key]
+        for row in batch:
+            require(row["id"] not in seen,"cycle_listing_duplicate")
+            seen.add(row["id"]);rows.append(row)
+        if len(rows)==total:return rows
+        require(len(rows)<total and len(batch)==100,"cycle_listing_incomplete")
+    raise ValueError("cycle_listing_limit")
+
 def latest(current,workflow,repository,cutoff,get,*,job=JOB,artifact=ARTIFACT):
     require(identity(current,workflow,repository),"current_cycle_identity")
     seen=set()
@@ -32,18 +46,16 @@ def latest(current,workflow,repository,cutoff,get,*,job=JOB,artifact=ARTIFACT):
             if run["created_at"]<cutoff:return None
             if run.get("display_title")!=TITLE:continue
             require(identity(run,workflow,repository) and run["status"]=="completed","prior_cycle_identity")
-            jobs=get(f"actions/runs/{rid}/jobs?per_page=100")
-            require(jobs["total_count"]==len(jobs["jobs"]),"cycle_jobs_pagination")
-            match=[j for j in jobs["jobs"] if j["name"]==job]
+            jobs=all_items(get,f"actions/runs/{rid}/jobs?per_page=100","jobs")
+            match=[j for j in jobs if j["name"]==job]
             require(len(match)==1,"cycle_job_identity")
             j=match[0]
             require(j["run_id"]==rid and j["head_sha"]==run["head_sha"] and j["status"]=="completed","cycle_job_provenance")
             if j["conclusion"]!="success":
                 require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"cycle_job_conclusion")
                 continue
-            data=get(f"actions/runs/{rid}/artifacts?per_page=100")
-            require(data["total_count"]==len(data["artifacts"]),"cycle_artifacts_pagination")
-            matches=[a for a in data["artifacts"] if a["name"]==artifact]
+            data=all_items(get,f"actions/runs/{rid}/artifacts?per_page=100","artifacts")
+            matches=[a for a in data if a["name"]==artifact]
             require(len(matches)==1 and not matches[0]["expired"],"cycle_state_unavailable")
             a=matches[0];o=a["workflow_run"]
             require(o["id"]==rid and o["head_sha"]==run["head_sha"] and o["head_branch"]=="main" and o["repository_id"]==repository,"cycle_artifact_origin")
