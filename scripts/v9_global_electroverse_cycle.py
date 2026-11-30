@@ -854,6 +854,11 @@ def recurring_candidate_review(out):
 
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "all21Resolution" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        from scripts.v9_global_remaining_21 import audit
+        audit(out,P,git)
+        return
     if "postEcarupInstall" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         from scripts.v9_global_post_ecarup_install import audit
