@@ -103,6 +103,21 @@ class SpainFixedCoreTests(unittest.TestCase):
 
             self.assertEqual(run_source(source, base / "artifacts", attempts=1, runner=process)["status"], "ok")
 
+    def test_reviewed_parent_continuation_does_not_duplicate_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            seeds,pages=seeds_and_pages(base)
+            first=base/"first"
+            spain_fixed_core.run(first,seeds=seeds,runner=runner_for(pages))
+            parent={p:first/p for p in spain_fixed_core.DATA}
+            second=base/"second"
+            spain_fixed_core.run(second,seeds=parent,runner=runner_for(pages))
+            self.assertEqual([r["status"] for r in spain_fixed_core.validate_output(second,parent)["results"]],["unchanged"]*5)
+            self.assertFalse((second/"data/tariff_history").exists())
+            pages["repsol.es"]=pages["repsol.es"].replace("0,56","0,57")
+            with self.assertRaisesRegex(ValueError,"tariff changed"):
+                spain_fixed_core.run(base/"unexpected",seeds=parent,runner=runner_for(pages))
+
     def test_schedule_conflict_and_duplicate_band_conflict_rejected(self):
         for key, transform in (
             ("zunder.com/suscripciones",lambda s:s.replace("0,66 0,57 0,47","0,67 0,57 0,47")),

@@ -45,6 +45,10 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
             patch=review["patches"][op]
             expected=json.loads(json.dumps(before))
             expected.update(patch)
+            # An independently verified last-good parent may already contain the reviewed patch.
+            # Accept exact unchanged continuation without manufacturing a second history entry.
+            if before==after==expected and row.get("status")=="unchanged" and row.get("values")==patch:
+                continue
             if row.get("status")!="changed" or row.get("values")!=patch or after!=expected or before==after:
                 raise ValueError("Spain core tariff changed outside reviewed evidence")
             expected_history[path.stem+".jsonl"]=before_raw
