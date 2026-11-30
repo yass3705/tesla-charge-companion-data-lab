@@ -29,6 +29,10 @@ on:
     - cron: '43 5 * * 3'
     - cron: '17 5 * * 3'
     - cron: '23 4 * * 4'
+    - cron: '23 3 * * *'
+    - cron: '47 3 * * *'
+    - cron: '43 3 * * *'
+    - cron: '17,47 * * * *'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -414,6 +418,57 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tcc-v9-failure-FR_electric55_chain
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  global-qualified-renewal:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *"]'), github.event.schedule)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '47 3 * * *' && '[{"source":"GB:eco_movement_pcpr","slug":"GB_eco_movement_pcpr","ref":"3e70a3075f893e9149d322322be3cb6d34e4ba43","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: matrix.node == '22'
+        with:
+          node-version: '22'
+      - name: Renew exact historical method once
+        env:
+          SOURCE_ID: ${{ matrix.source }}
+          ALLEGO_UK_PCPR_TOKEN: ${{ (matrix.source == 'GB:allego_uk_pcpr') && secrets.ALLEGO_UK_PCPR_TOKEN || '' }}
+          BLINK_PCPR_TOKEN: ${{ (matrix.source == 'GB:blink_pcpr') && secrets.BLINK_PCPR_TOKEN || '' }}
+          ECO_MOVEMENT_PCPR_TOKEN: ${{ (matrix.source == 'GB:eco_movement_pcpr') && secrets.ECO_MOVEMENT_PCPR_TOKEN || '' }}
+          GRIDSERVE_API_KEY: ${{ (matrix.source == 'GB:gridserve_pcpr') && secrets.GRIDSERVE_API_KEY || '' }}
+          GRIDSERVE_PCPR_API_KEY: ${{ (matrix.source == 'GB:gridserve_pcpr') && secrets.GRIDSERVE_API_KEY || '' }}
+          SOURCE_EV_PCPR_TOKEN: ${{ (matrix.source == 'GB:source_ev_pcpr') && secrets.SOURCE_EV_PCPR_TOKEN || '' }}
+        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+      - name: Retain validated collection
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-${{ matrix.slug }}
           path: |
             ${{ runner.temp }}/v9/manifest.json
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
