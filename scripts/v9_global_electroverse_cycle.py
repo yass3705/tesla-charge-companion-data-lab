@@ -680,8 +680,184 @@ def final_residual_repair(out):
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":7,"repairOutcomes":{s:rows[s]["finalResidualRepair"]["status"] for s in sorted(targets)},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 
+
+def recurring_candidate_review(out):
+    """Diagnose bundle parity and qualify concrete schedule changes without activation."""
+    import copy,gzip,re,yaml
+    from scripts.v9_global_closure import safe_path,REPO_ID
+    from scripts.v9_global_operational_suite import S
+    from scripts.v9_global_recurring_chains import national
+    from scripts.v9_swiss_shared_projection import project,ROUTES
+    from scripts.v9_fixed_core_scheduled import latest,restore,bootstrap,WORKFLOW,TITLE,job_name,artifact_name
+    from scripts.v9_global_last_good import packed
+    from scripts.v9_verified_renewal_inputs import fixed_continuation
+    from v9_rebuild import swiss_bundle,france_fixed_watch
+    from tests import test_v9_france_fixed_watch as fixture
+    a=P["recurringCandidateAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+        prev=json.loads(z.read("summary.json"))
+        candidate=z.read("v9-scheduled-electroverse.yml.reviewed")
+        need(sha(candidate)==prev["candidate"]["candidateSha256"],"prior_admission_candidate")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    def record(sid,fn):
+        try:proof=fn()
+        except Exception as e:proof={"status":"blocked",**err(e)}
+        rows[sid].update(recurringCandidateReview=proof,newExecution=True)
+        return proof
+    with tempfile.TemporaryDirectory() as t:
+        root=Path(t);guard=root/"guard";guard.mkdir()
+        (guard/"sitecustomize.py").write_text("import socket\ndef denied(*a, **k): raise OSError('offline_network_forbidden')\nsocket.socket.connect=denied\nsocket.socket.connect_ex=denied\nsocket.create_connection=denied\nsocket.getaddrinfo=denied\n")
+        env={k:v for k,v in os.environ.items() if not re.search(r"TOKEN|SECRET|API_KEY|PASSWORD|PASS$|SUBSCRIPTION_KEY",k,re.I)}
+        env["PYTHONPATH"]=str(guard)+os.pathsep+str(ROOT)+os.pathsep+str(ROOT/"scripts")
+        probe=subprocess.run([sys.executable,"-c","import socket; socket.create_connection(('example.invalid',443))"],env=env,capture_output=True,text=True,timeout=10)
+        need(probe.returncode!=0 and "offline_network_forbidden" in probe.stderr,"network_guard")
+        def bundle():
+            rec=json.loads((ROOT/S["CH:swiss_bundle"]["evidence"]).read_bytes())
+            stage=root/"bundle-signed";stage.mkdir()
+            fs=rec["files"];prefix="objects/CH_swiss_bundle/"+rec["artifactSetSha256"]+"/"
+            with archive(rec["runId"],rec["runHeadSha"],rec["artifactId"],rec["artifactZipSha256"],None) as z:
+                for f in fs:
+                    p=stage/safe_path(f["path"]);raw=z.read(prefix+f["path"])
+                    need(len(raw)==f["bytes"] and sha(raw)==f["sha256"],"bundle_file_integrity")
+                    p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+            need(artifact_digest(stage)[0]==rec["artifactSetSha256"],"bundle_set_integrity")
+            swiss_bundle.validate_output(stage)
+            source=root/"bundle-source";source.mkdir()
+            for name in swiss_bundle.verify_inputs(stage,built=True):
+                p=source/name;p.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(stage/("input_snapshot/"+name if name==str(swiss_bundle.NATIONAL) else name),p)
+            shutil.copy2(stage/"input-manifest.json",source/"input-manifest.json")
+            rebuilt=root/"bundle-current"
+            code="from pathlib import Path; import sys; from v9_rebuild.swiss_bundle import run; run(Path(sys.argv[1]),Path(sys.argv[2]))"
+            p=subprocess.run([sys.executable,"-c",code,str(rebuilt),str(source)],env=env,cwd=ROOT,capture_output=True,text=True,timeout=600)
+            need(p.returncode==0,"bundle_rebuild_failed")
+            before=json.loads((stage/swiss_bundle.BUNDLE).read_bytes());after=json.loads((rebuilt/swiss_bundle.BUNDLE).read_bytes())
+            raw=gzip.decompress((source/swiss_bundle.NATIONAL).read_bytes())
+            nat=json.loads(raw)
+            def flatten(x):
+                if isinstance(x,dict):
+                    if isinstance(x.get("EvseID"),str):yield x["EvseID"]
+                    for v in x.values():yield from flatten(v)
+                elif isinstance(x,list):
+                    for v in x:yield from flatten(v)
+            national_counts=collections.Counter(flatten(nat))
+            duplicates={k for k,v in national_counts.items() if v>1}
+            old_by={r["evseId"]:r for r in before["evses"] if r["evseId"] not in duplicates}
+            new_by={r["evseId"]:r for r in after["evses"] if r["evseId"] not in duplicates}
+            common=set(old_by)&set(new_by)
+            changed={k for k in common if old_by[k]!=new_by[k]}
+            fields=collections.Counter(f for k in changed for f in set(old_by[k])|set(new_by[k]) if old_by[k].get(f)!=new_by[k].get(f))
+            diff_ids=collections.Counter(r["evseId"] for r in after["evses"])
+            suspect=[r for r in after["evses"] if r["evseId"] in duplicates]
+            no_bad_tariff=all(r.get("ambiguousNationalEvseId") is True and r["directTariffStatus"]=="unresolved" and not r["directTariffs"] for r in suspect)
+            exact_scope=diff_ids==national_counts
+            # Re-execute the exact archived constructor and guard on identical input to separate code changes from data changes.
+            historical=root/"bundle-archived-method";historical.mkdir()
+            for name in (swiss_bundle.SCRIPT,swiss_bundle.GUARD):
+                dst=historical/name;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(stage/name,dst)
+            previous=root/"bundle-historical"
+            code2="from pathlib import Path; import sys; from unittest.mock import patch; from v9_rebuild import swiss_bundle as m; p=patch.object(m,'ROOT',Path(sys.argv[1])); p.start(); m.run(Path(sys.argv[2]),Path(sys.argv[3])); p.stop()"
+            p2=subprocess.run([sys.executable,"-c",code2,str(historical),str(previous),str(source)],env=env,cwd=ROOT,capture_output=True,text=True,timeout=600)
+            archived_parity=False
+            if p2.returncode==0:
+                hist=json.loads((previous/swiss_bundle.BUNDLE).read_bytes())
+                archived_parity={k:v for k,v in hist.items() if k!="generatedAt"}=={k:v for k,v in before.items() if k!="generatedAt"}
+            proof={"status":"bundle_duplicate_quarantine_parity_pass" if exact_scope and no_bad_tariff and not changed and set(old_by)==set(new_by) and archived_parity else "bundle_parity_blocked",
+              "archivedConstructorReproduced":archived_parity,"archivedConstructorReturnCode":p2.returncode,"sameNationalInputSha256":sha(raw),"beforeCounts":before["counts"],"afterCounts":after["counts"],
+              "nationalDuplicateIds":len(duplicates),"duplicateRecords":len(suspect),"allNationalRecordsRetained":exact_scope,"duplicateTariffsQuarantined":no_bad_tariff,
+              "nonAmbiguousChanged":len(changed),"changedFields":dict(fields),"missingNonAmbiguous":len(set(old_by)-set(new_by)),"extraNonAmbiguous":len(set(new_by)-set(old_by)),
+              "sourceStatsChanged":before["sourceStats"]!=after["sourceStats"],"currentMethodSha256":sha((ROOT/swiss_bundle.SCRIPT).read_bytes()),"archivedMethodSha256":sha((stage/swiss_bundle.SCRIPT).read_bytes()),"freshAcquisition":False}
+            write(out/"bundle-parity-diagnostic.json",proof)
+            return proof
+        record("CH:swiss_bundle",bundle)
+        n=root/"national";n.mkdir();pin,m=national(n)
+        try:
+            g=project(root/"swiss-projections",pin,m["sha256"],ROUTES)
+            write(out/"swiss-expanded-generation.json",g)
+            all_pass=all(v["status"]=="ok" for v in g["rows"].values()) and len(g["rows"])==12
+            for sid in ("CH:ionity_national","CH:lidl_official","CH:plenitude_official"):
+                rows[sid].update(recurringCandidateReview={"status":"shared_projection_schedule_candidate_pass" if all_pass else "shared_projection_regression_blocked","execution":g["rows"][sid],"all12Passed":all_pass,"freshTariffProof":False},newExecution=True)
+        except Exception as e:
+            all_pass=False
+            for sid in ("CH:ionity_national","CH:lidl_official","CH:plenitude_official"):
+                rows[sid].update(recurringCandidateReview={"status":"blocked",**err(e)},newExecution=True)
+        def watch():
+            sid="FR:fixed_tariff_watch";spec=S[sid];module=france_fixed_watch
+            home=root/"watch";home.mkdir();signed=home/"signed";init=bootstrap(signed,spec,module)
+            fix=home/"fixtures";fix.mkdir();seeds=fixture.seed_files(fix)
+            initial=home/"initial";initial.mkdir();stage=initial/"staged"
+            module.run(stage,seeds=seeds,runner=fixture.runner);seal(initial,spec,stage,parent_sha=None)
+            first,_=fixed_continuation(home/"first",spec,module,initial,fixture.runner)
+            raw=packed(home/"first")
+            def run(i,n):
+                return {"id":i,"run_number":n,"workflow_id":WORKFLOW,"head_branch":"main","event":"schedule","display_title":TITLE,"repository":{"id":REPO_ID},"run_attempt":1,"head_sha":str(i%10)*40,"status":"completed","created_at":"2026-12-02T05:23:00Z"}
+            cur,failed,old=run(105,5),run(104,4),run(103,3)
+            job={"id":200,"name":job_name(sid),"run_id":103,"head_sha":old["head_sha"],"status":"completed","conclusion":"success"}
+            bad={**job,"run_id":104,"head_sha":failed["head_sha"],"conclusion":"failure"}
+            art={"id":300,"name":artifact_name(sid),"expired":False,"digest":"sha256:"+sha(raw),"size_in_bytes":len(raw),"workflow_run":{"id":103,"head_sha":old["head_sha"],"head_branch":"main","repository_id":REPO_ID}}
+            records={f"actions/workflows/{WORKFLOW}/runs?branch=main&event=schedule&per_page=100&page=1":{"workflow_runs":[cur,failed,old]},
+            "actions/runs/104/jobs?per_page=100":{"jobs":[bad],"total_count":1},"actions/runs/103/jobs?per_page=100":{"jobs":[job],"total_count":1},"actions/runs/103/artifacts?per_page=100":{"artifacts":[art],"total_count":1},"actions/artifacts/300/zip":raw}
+            def get(path,**kw):return copy.deepcopy(records[path])
+            selection=latest(cur,sid,get);need(selection[0]["id"]==103,"watch_skip_failure")
+            proof=restore(selection,home/"restored",spec,get);need(proof["artifactSetSha256"]==first["artifact_set_sha256"],"watch_last_good")
+            second,report=fixed_continuation(home/"second",spec,module,home/"restored",fixture.runner)
+            need(all(v["status"]=="unchanged" for v in report["results"]),"watch_continuation")
+            art["expired"]=True;reject(lambda:latest(cur,sid,get),"last_good_unavailable");art["expired"]=False
+            records["actions/artifacts/300/zip"]=raw+b"tamper";reject(lambda:restore(selection,home/"corrupt",spec,get),"last_good_zip_integrity")
+            with patch.dict(fixture.PAGES,{"dream-energy.fr":"recharge coûte 0,98 €/kWh"}):
+                try:fixed_continuation(home/"changed",spec,module,home/"second",fixture.runner)
+                except (ValueError,RuntimeError):pass
+                else:raise ValueError("watch_price_change_accepted")
+            need(not (home/"changed/manifest.json").exists(),"watch_partial_admitted")
+            return {"status":"fixed_watch_schedule_candidate_pass","signedInitial":init,"firstSetSha256":first["artifact_set_sha256"],"secondSetSha256":second["artifact_set_sha256"],"failedExpiredCorruptRejected":True,"changedPriceRejected":True,"mobiveAcquiredBySameWatch":True,"freshAcquisition":False}
+        w=record("FR:fixed_tariff_watch",watch)
+        base=git("show",P["base"]+":.github/workflows/v9-scheduled.yml")
+        old=yaml.load(base,Loader=yaml.BaseLoader);head=git("rev-parse","HEAD").strip()
+        selected=[];new=base
+        if all_pass:
+            start=new.index("  swiss-shared-projection:\n");end=new.index("\n  fixed-core-renewal:",start)
+            section=new[start:end]
+            section=re.sub(r"(?m)^          ref: [a-f0-9]{40}$","          ref: "+head,section,count=1)
+            extra=["CH:ionity_national","CH:lidl_official","CH:plenitude_official"]
+            section=section.replace("CH:saascharge_official\n","CH:saascharge_official "+" ".join(extra)+"\n",1)
+            marker="      - name: Require complete validated generation"
+            template=section[section.index("      - name: Retain projection CH:saascharge_official"):section.index(marker)]
+            additions="".join(template.replace("CH:saascharge_official",sid).replace("CH_saascharge_official",sid.replace(":","_")) for sid in extra)
+            section=section.replace(marker,additions+marker,1)
+            new=new[:start]+section+new[end:];selected+=extra
+        if w["status"]=="fixed_watch_schedule_candidate_pass":
+            start=new.index("  fixed-core-renewal:\n");end=new.index("\n  independent-residual-renewal:",start)
+            section=new[start:end].replace("  fixed-core-renewal:\n","  fixed-watch-renewal:\n",1)
+            section=re.sub(r"(?m)^    name: .*\n","",section,count=1)
+            section=re.sub(r"(?ms)^    strategy:\n.*?(?=^    steps:)", "",section,count=1)
+            section=re.sub(r"(?m)^          ref: [a-f0-9]{40}$","          ref: "+head,section,count=1)
+            section=section.replace("$"+"{{ matrix.source }}","FR:fixed_tariff_watch").replace("$"+"{{ matrix.slug }}","FR_fixed_tariff_watch")
+            new=new.rstrip()+"\n\n"+section.rstrip()+"\n";selected.append("FR:fixed_tariff_watch")
+        after=yaml.load(new,Loader=yaml.BaseLoader)
+        need({k:v for k,v in old.items() if k!="jobs"}=={k:v for k,v in after.items() if k!="jobs"},"global_schedule_changed")
+        need(all(after["jobs"][k]==v for k,v in old["jobs"].items() if k!="swiss-shared-projection" or not all_pass),"existing_job_changed")
+        if all_pass:
+            job=after["jobs"]["swiss-shared-projection"]
+            need(sum("Acquire national inventory once" in s.get("name","") for s in job["steps"])==1,"shared_national_duplicate")
+            need(all(sum(s.get("with",{}).get("name")=="tcc-v9-collection-"+sid.replace(":","_") for s in job["steps"])==1 for sid in ROUTES),"shared_output_contract")
+        if selected:
+            path=out/"v9-scheduled-expanded-reviewed.yml";path.write_text(new)
+            write(out/"recurring-schedule-candidate.json",{"status":"PASS","base":P["base"],"checkout":head,"sources":selected,"candidateSha256":sha(path.read_bytes()),"newCronExpressions":0,"installed":False,"supplierCalls":0})
+    (out/"v9-scheduled-electroverse.yml.reviewed").write_bytes(candidate)
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":5,"candidateSources":selected,"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "recurringCandidateAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        recurring_candidate_review(out)
+        return
     if "finalResidualRepair" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         final_residual_repair(out)
