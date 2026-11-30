@@ -113,7 +113,8 @@ class SpainFixedCoreTests(unittest.TestCase):
             second=base/"second"
             spain_fixed_core.run(second,seeds=parent,runner=runner_for(pages))
             self.assertEqual([r["status"] for r in spain_fixed_core.validate_output(second,parent)["results"]],["unchanged"]*5)
-            self.assertFalse((second/"data/tariff_history").exists())
+            history=second/"data/tariff_history"
+            self.assertFalse(history.exists() and any(history.iterdir()), "Unchanged renewal must not write a second history entry")
             pages["repsol.es"]=pages["repsol.es"].replace("0,56","0,57")
             with self.assertRaisesRegex(ValueError,"tariff changed"):
                 spain_fixed_core.run(base/"unexpected",seeds=parent,runner=runner_for(pages))

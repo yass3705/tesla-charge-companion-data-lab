@@ -29,12 +29,23 @@ jobs:
           python -m pip install --disable-pip-version-check -q PyYAML
           python scripts/public_safety_check.py .
           python -m py_compile scripts/v9_global_renewal_implementation.py
-      - name: Offline regression suite
+      - name: Offline regression suite (all independent checks)
+        id: regression
         run: |
-          python -m unittest discover -s tests -p test_v9_france_fixed_core.py
-          python -m unittest discover -s tests -p test_v9_spain_fixed_core.py
-          python -m unittest discover -s tests -p test_v9_swiss_national_input.py
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/global-renewal"
+          python - <<'PY'
+          import json, os, subprocess, sys
+          from pathlib import Path
+          suites = ["test_v9_france_fixed_core.py", "test_v9_spain_fixed_core.py", "test_v9_swiss_national_input.py"]
+          results = []
+          for suite in suites:
+              r = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", suite, "-v"], timeout=180, check=False)
+              results.append({"suite": suite, "exitCode": r.returncode, "status": "PASS" if r.returncode == 0 else "FAIL"})
+          Path(os.environ["RUNNER_TEMP"], "global-renewal", "regression-results.json").write_text(json.dumps({"suites": results, "status": "PASS" if all(r["exitCode"] == 0 for r in results) else "FAIL"}, indent=2)+"\n")
+          PY
       - name: Exercise real continuation and shared-parent fixes; verify remaining routes
+        id: implementation
         env:
           GH_TOKEN: ${{ github.token }}
           PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
@@ -54,3 +65,15 @@ jobs:
           path: ${{ runner.temp }}/global-renewal
           if-no-files-found: error
           retention-days: 30
+      - name: Enforce regression gate after retaining all safe evidence
+        if: always() && steps.safety.outputs.safe == 'true'
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"], "global-renewal")
+          r = json.loads((root / "regression-results.json").read_text())
+          p = json.loads((root / "summary.json").read_text())
+          assert r["status"] == "PASS", "Regression gate failed; no installation"
+          assert p["accounted"] == 74 and p["supplierCalls"] == 0, "Global scope incomplete"
+          PY

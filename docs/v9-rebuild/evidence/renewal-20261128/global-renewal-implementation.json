@@ -27,5 +27,12 @@
     "artifactZipBytes": 1077961,
     "nationalSha": "8aa2d9e61412c8d034307617f34dd47119e24ae51eeffc128ea75dbc5635334c"
   },
-  "scope": "Implement exact unchanged continuation regression for FR/ES reviewed parent; patch EWD/Migrol to consume a single pinned Swiss national input without supplier requests, verify with historical national ZIP. Prepare new cadences only for Ouest Charge and FastVolt inventory; Mobive overlaps FR watch, Swiss projections are not fresh tariff observations. Carry every remaining row with actual per-source results and known blockers, no new supplier calls or auto-install."
+  "scope": "Implement exact unchanged continuation regression for FR/ES reviewed parent; patch EWD/Migrol to consume a single pinned Swiss national input without supplier requests, verify with historical national ZIP. Prepare new cadences only for Ouest Charge and FastVolt inventory; Mobive overlaps FR watch, Swiss projections are not fresh tariff observations. Carry every remaining row with actual per-source results and known blockers, no new supplier calls or auto-install.",
+  "retry": {
+    "failedRunId": 46329007757,
+    "jobId": 141554269420,
+    "headSha": "fbae711edd3d01c6b9a892ac537c785f59819277",
+    "cause": "Spain continuation regression incorrectly required history directory absence; validated unchanged rows reached before failing assertion. France 4/4 PASS, Spain 4/5 PASS; Swiss and global implementation not executed; no artifact.",
+    "fix": "Assert no history entries; preserve all guards. Run all suites, independent residual checks, individual receipts, and gate only after safe artifact retention."
+  }
 }

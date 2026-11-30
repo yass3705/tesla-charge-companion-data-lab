@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Actual offline repairs and common candidate review; preserve all residual dispositions."""
-import collections,hashlib,io,json,os,re,runpy,subprocess,sys,tempfile
+import collections,hashlib,io,json,os,re,runpy,subprocess,sys,tempfile,traceback
 from pathlib import Path
 from unittest.mock import patch
 import yaml
@@ -110,6 +110,12 @@ def direct_candidate(rows,out):
     candidate=out/"v9-scheduled-two-new-cadences.yml.reviewed";candidate.write_text(new)
     write(out/"cadence-candidate.json",{"status":"PASS","base":p["base"],"sources":selected,"candidateSha256":sha(candidate.read_bytes()),"installed":False,"preservedCrons":len(crons),"newCrons":len(new_crons),"supplierCalls":0})
     return selected
+def failure(e):
+    # Keep useful deterministic code locations, never raw subprocess output or credential-bearing exceptions.
+    frames=[{"file":Path(t.filename).name,"line":t.lineno,"function":t.name} for t in traceback.extract_tb(e.__traceback__)[-8:]]
+    msg=str(e)
+    safe_code=msg if re.fullmatch(r"[a-z][a-z0-9_]{2,80}",msg) else None
+    return {"exceptionType":type(e).__name__,"reasonCode":safe_code,"trace":frames}
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
     a=p["previous"]
@@ -123,7 +129,7 @@ def main(out):
     result["FR:mobive"].update(status="overlap_identified",overlapCandidates=["FR:fixed_tariff_watch"],nextAction="Retain one Mobive collection contract; do not activate both.")
     def record(sid,action):
         try:result[sid].update(action())
-        except Exception as e:result[sid].update(status="implementation_check_failed",exceptionType=type(e).__name__)
+        except Exception as e:result[sid].update(status="implementation_check_failed",**failure(e))
     with tempfile.TemporaryDirectory() as tmp:
         base=Path(tmp)
         for sid,mod,test in (("FR:fixed_tariff_core",france_fixed_core,frtest),("ES:fixed_tariff_core",spain_fixed_core,estest)):
@@ -132,7 +138,7 @@ def main(out):
         try:
             national=swiss_parent(base)
         except Exception as e:
-            for sid in ("CH:ewd_official","CH:migrol_official"):result[sid].update(status="national_parent_restore_failed",exceptionType=type(e).__name__)
+            for sid in ("CH:ewd_official","CH:migrol_official"):result[sid].update(status="national_parent_restore_failed",**failure(e))
         else:
             for sid,method,prefix in (("CH:ewd_official","swiss_ewd","CH*EWD"),("CH:migrol_official","swiss_migrol","CH*MIG")):
                 folder=base/sid.replace(":","_");folder.mkdir()
@@ -141,9 +147,11 @@ def main(out):
         selected=direct_candidate(rows,out)
         for r in selected:result[r["source"]].update(status="new_cadence_candidate_pass",cronUtc=r["cronUtc"])
     except Exception as e:
-        for sid in p["cadenceCandidates"]:result[sid].update(status="candidate_review_failed",exceptionType=type(e).__name__)
+        for sid in p["cadenceCandidates"]:result[sid].update(status="candidate_review_failed",**failure(e))
     # Carry every remaining route without repeating already verified collection.
     ordered=[result[s] for s in sorted(result)]
+    for row in ordered:
+        write(out/"individual"/(row["source"].replace(":","_")+".json"),row)
     need(len(ordered)==74,"all_routes")
     write(out/"implementation-results.json",{"rows":ordered,"supplierCalls":0,"publication":False,"installed":61})
     write(out/"summary.json",{"status":"COMPLETE","outcomes":dict(collections.Counter(r["status"] for r in ordered)),"accounted":74,"supplierCalls":0,"publication":False})
