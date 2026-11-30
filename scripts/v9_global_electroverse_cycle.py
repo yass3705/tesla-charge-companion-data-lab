@@ -469,8 +469,105 @@ def residual_retry(out):
     for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":len(results),"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"independentOutcomes":{r["source"]:r["independentQualification"]["status"] for r in rows.values() if "independentQualification" in r},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+
+def final_residual_review(out):
+    import importlib, concurrent.futures
+    from scripts.v9_global_operational_suite import test, S, P as suite_plan
+    from v9_rebuild.orchestrator import artifact_digest
+    a=P["finalResidualAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+        prev=json.loads(z.read("summary.json"))
+        candidate=z.read("v9-scheduled-electroverse.yml.reviewed")
+        need(sha(candidate)==prev["candidate"]["candidateSha256"],"prior_admission_candidate")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    targets=set(a["sources"])
+    need(len(targets)==19 and targets=={s for s,r in rows.items() if r["status"]=="contract_implementation_required" and "independentQualification" not in r},"exact_19_scope")
+    with tempfile.TemporaryDirectory() as t:
+        root=Path(t);guard=root/"guard";guard.mkdir()
+        (guard/"sitecustomize.py").write_text("import socket\\ndef denied(*a, **k): raise OSError('offline_network_forbidden')\\nsocket.socket.connect=denied\\nsocket.socket.connect_ex=denied\\nsocket.create_connection=denied\\nsocket.getaddrinfo=denied\\n".replace("\\n","\n"))
+        (guard/"deny.cjs").write_text("const net=require('node:net'); const dns=require('node:dns');const deny=()=>{throw new Error('offline_network_forbidden')};net.Socket.prototype.connect=deny;net.connect=deny;net.createConnection=deny;dns.lookup=deny;dns.resolve=deny;")
+        env=dict(os.environ);env["PYTHONPATH"]=str(guard)+os.pathsep+str(ROOT)+os.pathsep+str(ROOT/"scripts");env["NODE_OPTIONS"]="--require="+str(guard/"deny.cjs")
+        probe=subprocess.run([sys.executable,"-c","import socket; socket.create_connection(('example.invalid',443))"],env=env,capture_output=True,text=True,timeout=10)
+        need(probe.returncode!=0 and "offline_network_forbidden" in probe.stderr,"network_guard")
+        suites=sorted({x for s in targets for x in suite_plan["suites"][s]})
+        tests={}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            jobs={pool.submit(test,s,guard):s for s in suites}
+            for job in concurrent.futures.as_completed(jobs):
+                s=jobs[job]
+                try:tests[s]=job.result()
+                except Exception as e:tests[s]={"status":"FAIL",**err(e)}
+                write(out/"suites"/(s+".json"),tests[s])
+        def one(sid):
+            proof={"status":"contract_still_open","freshAcquisition":False,"recurringQualification":False,"suiteResults":[tests[x] for x in suite_plan["suites"][sid]]}
+            stage=root/sid.replace(":","_");stage.mkdir()
+            spec=S[sid]
+            try:
+                need(all(x["status"]=="PASS" for x in proof["suiteResults"]),"offline_suite")
+                proof["stage"]="signed_input_restore"
+                rec=restore_receipt(spec["evidence"],stage)
+                need(rec["sourceId"]==sid and rec["technicalValidation"]=="PASS","source_receipt")
+                proof.update(artifactId=rec["artifactId"],artifactSetSha256=rec["artifactSetSha256"],acquisitionKind=rec.get("acquisitionKind"))
+                proof["stage"]="actual_validator"
+                mod=importlib.import_module("v9_rebuild."+spec["module"])
+                # Execute validation in a network-denied subprocess. No collector is called.
+                code="import importlib,sys; from pathlib import Path; m=importlib.import_module('v9_rebuild.'+sys.argv[1]); args=[Path(sys.argv[2])]; args.extend(sys.argv[3:]); m.validate_output(*args)"
+                args=[spec["method"]] if spec["module"]=="cwd_script" else []
+                p=subprocess.run([sys.executable,"-c",code,spec["module"],str(stage),*args],cwd=ROOT,env=env,capture_output=True,text=True,timeout=300)
+                need(p.returncode==0,"signed_validator_failed")
+                need(artifact_digest(stage)[0]==rec["artifactSetSha256"],"validator_mutated_signed_input")
+                proof["signedValidatorPass"]=True
+                proof["stage"]="integrity_tamper"
+                fs=rec.get("files",rec.get("sourceFiles"))
+                file=stage/fs[0]["path"];raw=file.read_bytes()
+                file.write_bytes(raw+b" ")
+                try:need(artifact_digest(stage)[0]!=rec["artifactSetSha256"],"tamper_not_detected")
+                finally:file.write_bytes(raw)
+                proof["tamperDetected"]=True
+                # Actual independent archive-derived rebuilds, using signed source inputs only.
+                if sid in {"CH:cpi_finalization","BE:final_gap_archive","GB:midhope_verified","CH:ail_emoti","CH:ebs_ecarup","CH:ewo_ecarup","CH:ecarup_owner","CH:iwb_basel"}:
+                    proof["stage"]="signed_input_rebuild"
+                    dest=root/(sid.replace(":","_")+"-rebuilt")
+                    code="import importlib,sys; from pathlib import Path; from unittest.mock import patch; m=importlib.import_module('v9_rebuild.'+sys.argv[1]); args=[Path(sys.argv[3])]; args.extend(sys.argv[4:]); p=patch.object(m,'ROOT',Path(sys.argv[2])); p.start(); m.run(*args); p.stop()"
+                    p=subprocess.run([sys.executable,"-c",code,spec["module"],str(stage),str(dest),*args],cwd=ROOT,env=env,capture_output=True,text=True,timeout=480)
+                    if p.returncode==0:
+                        proof["actualSignedRebuildPass"]=True
+                        proof["rebuiltSetSha256"]=artifact_digest(dest)[0]
+                    else:
+                        proof["actualSignedRebuildPass"]=False
+                        proof["rebuildExceptionTypes"]=sorted(set(__import__("re").findall(r"^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception)):",p.stderr,__import__("re").M)))
+                if sid=="FR:atlante_fr_it":
+                    import gzip
+                    from scripts.atlante.extract_atlante import make_unified,validate_unified,country_view
+                    from v9_rebuild.atlante_fr_it import OUTPUTS
+                    docs={k:json.loads(gzip.decompress((stage/v).read_bytes())) for k,v in OUTPUTS.items()}
+                    unified=make_unified(docs);validate_unified(unified)
+                    need(all(country_view(unified,k)==v for k,v in docs.items()),"atlante_lossless")
+                    proof["losslessUnifiedParityPass"]=True
+                proof["status"]="signed_offline_checks_pass_recurring_pending"
+                proof["stage"]="recurring_parent_or_acquisition_contract"
+                proof["remainingContract"]=rows[sid].get("recurringReview",{})
+            except Exception as e:proof.update(**err(e))
+            return proof
+        # Run serially to limit artifact storage and avoid redundant supplier traffic.
+        for sid in sorted(targets):
+            rows[sid].update(finalResidualQualification=one(sid),newExecution=True)
+            write(out/"individual"/(sid.replace(":","_")+".json"),rows[sid])
+    (out/"v9-scheduled-electroverse.yml.reviewed").write_bytes(candidate)
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":19,"finalResidualOutcomes":{s:rows[s]["finalResidualQualification"]["status"] for s in sorted(targets)},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "finalResidualAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        final_residual_review(out)
+        return
     if "independentRetry" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         residual_retry(out)
