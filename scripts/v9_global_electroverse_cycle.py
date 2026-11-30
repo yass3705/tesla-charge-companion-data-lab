@@ -199,8 +199,80 @@ def recurring_review(out):
     for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":2,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"historyQualification":rows[FULL]["historyQualification"]["status"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+def status_history_tests(root):
+    import io,zipfile,hashlib
+    from scripts.v9_electroverse_status_history import advance,validate,optional_status
+    from scripts.v9_electroverse_cycle_history import restore
+    from tests.test_v9_electroverse_status import fixture as status_fixture,part
+    root.mkdir()
+    def baseline(name,date):
+        b=root/name;b.mkdir();stage=b/"staged"
+        status_fixture(stage,[])
+        m=ev.read_json(stage/ev.CACHE/"manifest.json");m["generatedAt"]=date
+        ev.write_json(stage/ev.CACHE/"manifest.json",m)
+        seal(b,S[DAILY],stage,parent_sha=None)
+        return b
+    a=baseline("tariff-a","2026-11-28T00:00:00Z")
+    b=baseline("tariff-b","2026-11-29T00:00:00Z")
+    da=validate_baseline(a)[2];db=validate_baseline(b)[2]
+    need(da!=db,"status_history_distinct_parents")
+    calls=[]
+    def runner(command,**kwargs):
+        args=command[2:];cwd=Path(kwargs["cwd"])
+        if args and args[0]=="collect":
+            i=int(args[1]);fp=status.cache_fingerprint(cwd);calls.append((i,fp))
+            save(status.part_path(cwd,i),part(i,fp,{}))
+            save(cwd/status.STATUS_REPORT,{"partition":i,"sourceFingerprint":fp,"complete":True})
+            return subprocess.CompletedProcess(command,0,stdout="",stderr="")
+        if args and args[0] in ("finalize","validate"):return run_isolated_process(command,**kwargs)
+        raise AssertionError("unexpected_status_command")
+    q=advance(root/"one",a,runner=runner)
+    need(q["pending"]["parentSetSha256"]==da and q["pending"]["partitions"]==1,"status_history_initial")
+    prior=root/"one/history";buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(prior.rglob("*")):
+            if f.is_file():z.write(f,f.relative_to(prior).as_posix())
+    raw=buf.getvalue();art={"id":123,"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),"size_in_bytes":len(raw)}
+    def get(path,**kw):return raw
+    restored=root/"restored"
+    need(restore(({}, {}, art),restored,get,validator=validate)==q,"status_history_restore")
+    prior=restored
+    for i in range(1,16):
+        out=root/("resume-"+str(i));q=advance(out,b,previous=prior,runner=runner);prior=out/"history"
+        if i<15:need(q["pending"]["parentSetSha256"]==da and q["pending"]["partitions"]==i+1,"status_history_pinned")
+    need(q["pending"] is None and q["lastGood"]["parentSetSha256"]==da and [i for i,fp in calls]==list(range(16)) and len({fp for i,fp in calls})==1,"status_history_exact_completion")
+    need(optional_status(a,prior)[1]["selected"] is True,"status_history_compatible")
+    need(optional_status(b,prior)[1]["reason"]=="optional_status_provenance_mismatch","status_history_mismatch")
+    n=advance(root/"next",b,previous=prior,runner=runner)
+    need(n["pending"]["parentSetSha256"]==db and n["lastGood"]==q["lastGood"] and calls[-1][0]==0 and calls[-1][1]!=calls[0][1],"status_history_next_generation")
+    need(optional_status(b,root/"next/history")[0] is None,"status_history_nonblocking")
+    cp=root/"next/history/pending/checkpoint.json";x=read(cp);x["parentSetSha256"]=da;write(cp,x)
+    reject(lambda:validate(root/"next/history"),"status_history_checkpoint")
+    need(optional_status(b,root/"next/history")[1]["reason"]=="optional_status_bundle_invalid","status_history_invalid_nonblocking")
+    return {"status":"status_history_fixture_pass","partitionCalls":[i for i,fp in calls],"pinnedParentPreserved":True,"lastGoodPreserved":True,"wrongParentRejected":True,"optionalMismatchNonblocking":True,"supplierCalls":0,"publication":False}
+def status_history_review(out):
+    a=P["statusHistoryAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    need(all(rows[s]["historyQualification"]["status"]=="tariff_history_fixture_pass" for s in (FULL,DAILY)),"tariff_history_required")
+    with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
+        try:proof=status_history_tests(Path(t)/"status-history")
+        except Exception as e:proof={"status":"status_history_fixture_blocked",**err(e)}
+    for sid in (STATUS,OVERLAY):rows[sid].update(statusHistoryQualification=proof,newExecution=True)
+    # A single accounting for all 44, without claiming unrelated methods executed.
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":2,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"statusHistoryQualification":proof["status"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "statusHistoryAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        status_history_review(out)
+        return
     if "historyAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         recurring_review(out)

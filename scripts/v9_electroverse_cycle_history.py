@@ -86,7 +86,7 @@ def retain(out,prior_baseline,result_dir,result,*,chunk_size=ev.CHUNK_SIZE):
     write(out/"cycle.json",describe(out,chunk_size=chunk_size))
     return validate(out,chunk_size=chunk_size)
 
-def restore(selected,out,get,*,chunk_size=ev.CHUNK_SIZE):
+def restore(selected,out,get,*,chunk_size=ev.CHUNK_SIZE,validator=None):
     run,job,a=selected
     raw=get("actions/artifacts/"+str(a["id"])+"/zip",binary=True)
     require(a["digest"]=="sha256:"+hashlib.sha256(raw).hexdigest() and len(raw)==a["size_in_bytes"],"cycle_zip_integrity")
@@ -97,7 +97,7 @@ def restore(selected,out,get,*,chunk_size=ev.CHUNK_SIZE):
         require(sum(i.file_size for i in z.infolist())<=2_000_000_000,"cycle_zip_size")
         for name in names:
             p=out/safe_relative(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(name))
-    return validate(out,chunk_size=chunk_size)
+    return validator(out) if validator is not None else validate(out,chunk_size=chunk_size)
 
 def requested_phase(root,request,*,chunk_size=ev.CHUNK_SIZE):
     m=validate(root,chunk_size=chunk_size)
