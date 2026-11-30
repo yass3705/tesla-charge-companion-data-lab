@@ -90,11 +90,40 @@ def status_tests(root,baseline):
         out=root/("step-"+str(i));r=status_step(out,baseline,pending=prior,runner=runner)
         if i<15:
             need(r["status"]=="checkpoint","status_premature_completion");prior=out/"retained"
-        else:need(r["status"]=="complete","status_completion")
+        else:need(r["status"]=="complete","status_completion_"+r.get("reason","unknown"))
     need(calls==list(range(16)),"status_partition_replay")
     return {"status":"cycle_fixture_pass","partitionCalls":calls,"completed":r,"statusNonblocking":True}
+def retry_status(out):
+    a=P["statusRetry"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"))
+        rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    need(rows[STATUS]["status"]=="cycle_fixture_blocked" and rows[STATUS]["reasonCode"]=="status_completion","prior_status")
+    need(rows[FULL]["status"]==rows[DAILY]["status"]=="cycle_fixture_pass" and rows[OVERLAY]["status"]=="signed_daily_overlay_pass","prior_tariff_proof")
+    with tempfile.TemporaryDirectory() as t, patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
+        from tests.test_v9_electroverse_status import fixture as status_fixture
+        root=Path(t);baseline=root/"status-base";baseline.mkdir();stage=baseline/"staged"
+        status_fixture(stage,[])
+        need(bool(ev.read_json(stage/ev.CACHE/"manifest.json").get("generatedAt")),"status_fixture_date")
+        seal(baseline,S[DAILY],stage,parent_sha=None)
+        r=rows[STATUS]
+        for key in ("exceptionType","reasonCode","trace"):r.pop(key,None)
+        try:r.update(status_tests(root/"status-fixture",baseline),newExecution=True)
+        except Exception as e:r.update(status="cycle_fixture_blocked",newExecution=True,**err(e))
+        r["priorStatusAudit"]={"runId":a["runId"],"artifactId":a["artifactId"],"reasonCode":"status_completion"}
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":1,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "statusRetry" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        retry_status(out)
+        return
     need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
     a=P["previous"]
     with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
