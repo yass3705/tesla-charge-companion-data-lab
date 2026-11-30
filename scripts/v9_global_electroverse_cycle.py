@@ -246,12 +246,12 @@ def status_history_tests(root):
     n=advance(root/"next",b,previous=prior,runner=runner)
     need(n["pending"]["parentSetSha256"]==db and n["lastGood"]==q["lastGood"] and calls[-1][0]==0 and calls[-1][1]!=calls[0][1],"status_history_next_generation")
     need(optional_status(b,root/"next/history")[0] is None,"status_history_nonblocking")
-    cp=root/"next/history/pending/checkpoint.json";x=read(cp);x["parentSetSha256"]=da;write(cp,x)
+    cp=root/"next/history/pending/checkpoint.json";x=json.loads(cp.read_bytes());x["parentSetSha256"]=da;write(cp,x)
     reject(lambda:validate(root/"next/history"),"status_history_checkpoint")
     need(optional_status(b,root/"next/history")[1]["reason"]=="optional_status_bundle_invalid","status_history_invalid_nonblocking")
     return {"status":"status_history_fixture_pass","partitionCalls":[i for i,fp in calls],"pinnedParentPreserved":True,"lastGoodPreserved":True,"wrongParentRejected":True,"optionalMismatchNonblocking":True,"supplierCalls":0,"publication":False}
 def status_history_review(out):
-    a=P["statusHistoryAudit"]
+    a=P.get("statusHistoryRetry",P["statusHistoryAudit"])
     with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
         old=json.loads(z.read("global-results.json"));rows=old["rows"]
         need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
@@ -263,10 +263,14 @@ def status_history_review(out):
         try:proof=status_history_tests(Path(t)/"status-history")
         except Exception as e:proof={"status":"status_history_fixture_blocked",**err(e)}
     for sid in (STATUS,OVERLAY):rows[sid].update(statusHistoryQualification=proof,newExecution=True)
+    if "statusHistoryRetry" in P:
+        for sid in (STATUS,OVERLAY):
+            rows[sid]["priorStatusHistoryAudit"]={"runId":a["runId"],"artifactId":a["artifactId"],"exceptionType":"NameError","failedLine":249}
     # A single accounting for all 44, without claiming unrelated methods executed.
     for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":2,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"statusHistoryQualification":proof["status"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    need(proof["status"]=="status_history_fixture_pass","status_history_qualification_failed")
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
     if "statusHistoryAudit" in P:
