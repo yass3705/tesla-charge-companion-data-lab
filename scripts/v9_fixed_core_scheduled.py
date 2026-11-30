@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Scheduled fixed-core continuation from exact last-good source, never silent rewind."""
+import argparse,hashlib,io,json,os,stat,subprocess,sys,zipfile
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path[:0]=[str(ROOT),str(ROOT/"scripts")]
+from scripts.v9_global_closure import gh,REPO_ID,REPO
+from scripts.v9_g2_operator_unification import restore_receipt
+from scripts.v9_verified_renewal_inputs import require,verified_state,seal,fixed_continuation
+from v9_rebuild.orchestrator import read_sources,artifact_digest,safe_relative
+from v9_rebuild import france_fixed_core,spain_fixed_core
+WORKFLOW=425938005
+TITLE="V9 fixed core renewal"
+CUTOFF="2026-11-30T09:00:00Z"
+MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed_core}
+def digest(raw):return hashlib.sha256(raw).hexdigest()
+def identity(run):
+    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1
+def job_name(sid):return "fixed-core-renewal ("+sid+")"
+def artifact_name(sid):return "tcc-v9-collection-"+sid.replace(":","_")
+def latest(current,sid,get=gh):
+    # Runs ordered newest-first by the API; stop before the rollout boundary.
+    require(identity(current),"current_run_identity")
+    seen=set()
+    for page in range(1,21):
+        data=get(f"actions/workflows/{WORKFLOW}/runs?branch=main&event=schedule&per_page=100&page={page}")
+        runs=data["workflow_runs"]
+        for run in runs:
+            if run["id"] in seen:raise ValueError("history_duplicate_run")
+            seen.add(run["id"])
+            if run["run_number"]>=current["run_number"]:continue
+            if run["created_at"]<CUTOFF:return None
+            if run["display_title"]!=TITLE:continue
+            require(identity(run) and run["status"]=="completed","prior_run_identity")
+            jobs=get(f"actions/runs/{run['id']}/jobs?per_page=100")
+            require(jobs["total_count"]==len(jobs["jobs"]),"jobs_pagination")
+            match=[j for j in jobs["jobs"] if j["name"]==job_name(sid)]
+            require(len(match)==1,"source_job_identity")
+            j=match[0]
+            require(j["run_id"]==run["id"] and j["head_sha"]==run["head_sha"] and j["status"]=="completed","source_job_provenance")
+            if j["conclusion"]!="success":
+                require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"source_job_conclusion")
+                continue
+            data=get(f"actions/runs/{run['id']}/artifacts?per_page=100")
+            require(data["total_count"]==len(data["artifacts"]),"artifacts_pagination")
+            matches=[a for a in data["artifacts"] if a["name"]==artifact_name(sid)]
+            # A previously successful source must have its exact artifact.
+            # Do not silently use older successful generation or initial seed.
+            require(len(matches)==1 and not matches[0]["expired"],"last_good_unavailable")
+            a=matches[0];o=a["workflow_run"]
+            require(o["id"]==run["id"] and o["head_sha"]==run["head_sha"] and o["head_branch"]=="main" and o["repository_id"]==REPO_ID,"last_good_origin")
+            return run,j,a
+        if len(runs)<100:return None
+    raise ValueError("history_pagination_limit")
+def restore(selected,out,spec,get=gh):
+    run,job,a=selected
+    raw=get("actions/artifacts/"+str(a["id"])+"/zip",binary=True)
+    require(a["digest"]=="sha256:"+digest(raw) and a["size_in_bytes"]==len(raw),"last_good_zip_integrity")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        names=z.namelist()
+        require(z.testzip() is None and len(names)==len(set(names)) and not any(stat.S_ISLNK(i.external_attr>>16) for i in z.infolist()),"last_good_zip_structure")
+        m=json.loads(z.read("manifest.json"));require(len(m["sources"])==1,"last_good_manifest")
+        r=m["sources"][0];sid=spec["id"];d=r["artifact_set_sha256"]
+        require(r["source"]==sid and r["status"]=="ok","last_good_source")
+        require(isinstance(d,str) and len(d)==64 and all(c in "0123456789abcdef" for c in d),"last_good_set_sha")
+        prefix="objects/"+sid.replace(":","_")+"/"+d+"/"
+        require(set(names)=={"manifest.json"}|{prefix+f["path"] for f in r["files"]},"last_good_entries")
+        require(not out.exists(),"new_parent_required")
+        for name in names:
+            p=out/safe_relative(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(name))
+    state=verified_state(out,spec)
+    return {"runId":run["id"],"jobId":job["id"],"artifactId":a["id"],"artifactSetSha256":artifact_digest(state)[0],"mode":"last_good"}
+def bootstrap(out,spec,module):
+    out.mkdir();stage=out/"staged";stage.mkdir()
+    r=restore_receipt(spec["evidence"],stage)
+    require(r["sourceId"]==spec["id"] and r["technicalValidation"]=="PASS" and r["acquisitionKind"]=="source_execution","bootstrap_receipt")
+    module.validate_output(stage)
+    require(artifact_digest(stage)[0]==r["artifactSetSha256"],"bootstrap_set")
+    seal(out,spec,stage,parent_sha=None)
+    return {"runId":r["runId"],"artifactId":r["artifactId"],"artifactSetSha256":r["artifactSetSha256"],"mode":"signed_initial"}
+def main():
+    p=argparse.ArgumentParser();p.add_argument("--source",choices=MOD,required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
+    require(os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_EVENT_NAME")=="schedule","scheduled_main_only")
+    require(not a.out.exists() and a.out.resolve()!=ROOT and ROOT not in a.out.resolve().parents,"new_workdir")
+    current=gh("actions/runs/"+os.environ["GITHUB_RUN_ID"])
+    require(current["head_sha"]==os.environ["GITHUB_SHA"] and identity(current),"current_run_provenance")
+    spec=next(s for s in read_sources() if s["id"]==a.source);module=MOD[a.source]
+    a.out.mkdir(parents=True);parent=a.out/"parent";collection=a.out/"collection"
+    prior=latest(current,a.source)
+    proof=restore(prior,parent,spec) if prior else bootstrap(parent,spec,module)
+    # Metadata credential is not passed into the collector subprocess.
+    os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
+    r,report=fixed_continuation(collection,spec,module,parent,subprocess.run)
+    (a.out/"renewal-proof.json").write_text(json.dumps({"source":a.source,"parent":proof,"artifactSetSha256":r["artifact_set_sha256"],"publication":False},indent=2)+"\n")
+    print(json.dumps({"source":a.source,"status":"ok","artifactSetSha256":r["artifact_set_sha256"]}))
+if __name__=="__main__":main()
