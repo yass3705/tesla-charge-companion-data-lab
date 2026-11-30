@@ -28,10 +28,10 @@ jobs:
       - run: |
           set -euo pipefail
           git fetch --no-tags --filter=blob:none --depth=1 origin +refs/heads/main:refs/remotes/origin/main
-          test "$(git rev-parse origin/main)" = "d162ad21af6a49a24975dc790b989f26716333c5"
+          test "$(git rev-parse origin/main)" = "f9d2ab3013e6ac0d22467e6a5f53cc8e7009ca44"
           python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
           python scripts/public_safety_check.py .
-          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py
+          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py scripts/v9_global_post_ebs.py
       - name: Exercise tariff checkpoint continuity and signed daily overlay
         env:
           GH_TOKEN: ${{ github.token }}
@@ -261,7 +261,7 @@ jobs:
           retention-days: 30
 
   live-waat:
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'launch global 21-route resolution')
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && (contains(github.event.head_commit.message, 'launch global 21-route resolution') || contains(github.event.head_commit.message, 'launch global 20-route follow-up'))
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
@@ -278,6 +278,11 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Restore historical WAAT browser toolchain
+        run: |
+          npm install --no-save playwright-core@1.55.0
+          node -e "import('playwright-core').then(m=>{if(!m.chromium)process.exit(1)})"
+          test -x /usr/bin/google-chrome || test -x /usr/bin/google-chrome-stable || test -x /usr/bin/chromium || test -x /usr/bin/chromium-browser
       - name: Execute bounded supplier proof
         env:
           GH_TOKEN: ${{ github.token }}
