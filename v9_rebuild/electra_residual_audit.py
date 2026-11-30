@@ -52,14 +52,23 @@ def validate_output(out: Path) -> dict:
     return report
 
 
-def run(out: Path, *, runner=subprocess.run) -> None:
+def run(out: Path, *, electra_state: Path | None = None, national_state: Path | None = None, runner=subprocess.run) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
         raise ValueError("Electra residual audit must be off checkout")
+    if (electra_state is None) != (national_state is None):
+        raise ValueError("both_explicit_parents_required")
+    if electra_state is not None:
+        from v9_rebuild.electra_france import validate_output as validate_electra
+        validate_electra(electra_state)
+        national_manifest = json.loads((national_state / NATIONAL.parent / 'manifest.json').read_bytes())
+        if national_manifest.get('country', 'FR') != 'FR' or national_manifest.get('dataset') != 'france-irve-static-v9' or national_manifest.get('allSha256') != sha256(national_state / NATIONAL) or national_manifest.get('allBytes') != (national_state / NATIONAL).stat().st_size:
+            raise ValueError('national_parent_integrity')
     for path in (SCRIPT, *INPUTS):
         target = out / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / path, target)
+        origin = ROOT if path == SCRIPT or electra_state is None else national_state if path == NATIONAL else electra_state
+        shutil.copy2(origin / path, target)
     source_manifest = json.loads((out / INPUTS[0]).read_text(encoding="utf-8"))
     if (source_manifest.get("country") != "FR"
             or source_manifest.get("sourceArchive", {}).get("file") != "source-locations.json.gz"
