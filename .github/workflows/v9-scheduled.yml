@@ -653,3 +653,230 @@ jobs:
       - name: Require complete validated source
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safety.outcome }}' = 'success'
+
+  swiss-shared-projection:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3422cf57b59c0ef4e5584d50d0ea5ff271f77bb6
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Acquire national inventory once and project independently
+        id: collect
+        run: |
+          set +e
+          python scripts/v9_swiss_shared_projection.py --out "$RUNNER_TEMP/swiss" --routes CH:ewd_official CH:migrol_official CH:autosense_amag CH:partino_restricted CH:tae_matterhorn CH:fastned_official CH:chevp_evpass CH:shell_evpass CH:saascharge_official
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          test -f "$RUNNER_TEMP/swiss/projections/generation.json"
+      - name: Verify safe output
+        id: safe
+        if: always() && steps.collect.outcome == 'success'
+        run: |
+          python scripts/public_safety_check.py "$RUNNER_TEMP/swiss"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"swiss/projections/generation.json").read_text())
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+              for sid,row in r["rows"].items(): print(sid.replace(":","_")+"="+row["status"],file=f)
+          PY
+      - name: Preserve shared national generation
+        if: always() && steps.safe.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-swiss-national-generation
+          path: |
+            ${{ runner.temp }}/swiss/national/national.json
+            ${{ runner.temp }}/swiss/national/manifest.json
+            ${{ runner.temp }}/swiss/projections/generation.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain projection CH:ewd_official
+        if: always() && steps.safe.outputs.CH_ewd_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_ewd_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_ewd_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_ewd_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:ewd_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_ewd_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_ewd_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_ewd_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_ewd_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:migrol_official
+        if: always() && steps.safe.outputs.CH_migrol_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_migrol_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_migrol_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_migrol_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:migrol_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_migrol_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_migrol_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_migrol_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_migrol_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:autosense_amag
+        if: always() && steps.safe.outputs.CH_autosense_amag == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_autosense_amag
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:autosense_amag
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_autosense_amag != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_autosense_amag
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:partino_restricted
+        if: always() && steps.safe.outputs.CH_partino_restricted == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_partino_restricted
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:partino_restricted
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_partino_restricted != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_partino_restricted
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:tae_matterhorn
+        if: always() && steps.safe.outputs.CH_tae_matterhorn == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_tae_matterhorn
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:tae_matterhorn
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_tae_matterhorn != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_tae_matterhorn
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:fastned_official
+        if: always() && steps.safe.outputs.CH_fastned_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_fastned_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_fastned_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_fastned_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:fastned_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_fastned_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_fastned_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_fastned_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_fastned_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:chevp_evpass
+        if: always() && steps.safe.outputs.CH_chevp_evpass == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_chevp_evpass
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:chevp_evpass
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_chevp_evpass != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_chevp_evpass
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:shell_evpass
+        if: always() && steps.safe.outputs.CH_shell_evpass == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_shell_evpass
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:shell_evpass
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_shell_evpass != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_shell_evpass
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:saascharge_official
+        if: always() && steps.safe.outputs.CH_saascharge_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_saascharge_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:saascharge_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_saascharge_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_saascharge_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Require complete validated generation
+        if: always()
+        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
