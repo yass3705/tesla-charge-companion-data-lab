@@ -106,3 +106,71 @@ def run(root):
     except Exception as e:
         for sid in (*MOVE,*PROJECTIONS):rows.setdefault(sid,{"status":"national_parent_blocked",**err(e)})
     return rows
+
+def retry(root):
+    # Reuse signed public evidence, not checkout versions of archived tariff data.
+    from collections import Counter,defaultdict
+    from v9_rebuild.orchestrator import run_isolated_process
+    rows={}
+    def one(sid,fn):
+        try:rows[sid]=fn()
+        except Exception as e:rows[sid]={"status":"independent_contract_blocked",**err(e)}
+    def mobive_exact():
+        a=root/"mobive";a.mkdir();r=restore_receipt(S[MOBIVE]["evidence"],a)
+        b=root/"watch-signed";r2=bootstrap(b,S[WATCH],france_fixed_watch)
+        source=json.loads((a/"mobive_official_france.json").read_bytes())
+        watched=json.loads((verified_state(b,S[WATCH])/"data/operator_direct/mobive_official_france.json").read_bytes())
+        sa=source["sourceEvidence"];sb=watched["sourceEvidence"]
+        def contract(x):
+            return {k:v for k,v in x.items() if k not in ("refresh","generatedAt","updatedAt","retrievedAt","sourceEvidence")}
+        same=contract(source)==contract(watched)
+        fingerprint=sa["relevantTariffFingerprintSha256"]==sb["relevantTariffFingerprintSha256"]
+        official=sa["officialOnly"] is True and sb["officialOnly"] is True
+        def links(s):return sorted((x["key"],x["url"],x["httpStatus"]) for x in s["sources"])
+        need(same and fingerprint and official and links(sa)==links(sb),"mobive_tariff_or_scope_difference")
+        return {"status":"mobive_tariff_scope_parity_pass","sourceArtifactId":r["artifactId"],"fixedWatchArtifactId":r2["artifactId"],"sameTariffAndScope":True,"sameRelevantTariffFingerprint":True,"sameOfficialSources":True,"rawEvidencePreservedSeparately":True,"recommendation":"one recurring price source; retain official watch provenance and avoid redundant requests","scheduleSelectionPending":True,"freshAcquisition":False}
+    one(MOBIVE,mobive_exact)
+    try:
+        n=root/"national";n.mkdir();pin,m=national(n);d=m["sha256"]
+        groups=json.loads(pin.read_bytes())["EVSEData"]
+        guard=root/"guard";guard.mkdir()
+        (guard/"sitecustomize.py").write_text("import socket\ndef denied(*a, **k): raise OSError('offline_network_forbidden')\nsocket.socket.connect=denied\nsocket.socket.connect_ex=denied\nsocket.create_connection=denied\nsocket.getaddrinfo=denied\n")
+        def runner(command,**kwargs):
+            env=dict(kwargs.pop("env",None) or os.environ)
+            env["PYTHONPATH"]=str(guard)+os.pathsep+env.get("PYTHONPATH","")
+            env["PYTHONDONTWRITEBYTECODE"]="1";env.pop("GH_TOKEN",None);env.pop("GITHUB_TOKEN",None)
+            return run_isolated_process(command,env=env,**kwargs)
+        probe=runner([sys.executable,"-c","import socket; socket.create_connection(('example.invalid',443))"],capture_output=True,text=True,timeout=10)
+        need(probe.returncode!=0 and "offline_network_forbidden" in probe.stderr,"network_guard")
+        def one_move(sid):
+            method=S[sid]["method"];r=receipt(sid);fs={x["path"]:x["sha256"] for x in r["files"]}
+            old=root/(sid.replace(":","_")+"-signed");old.mkdir()
+            restore_receipt(S[sid]["evidence"],old)
+            prior=swiss_move.validate_output(old,method)
+            script=Path("scripts")/swiss_move.METHODS[method][0]
+            paths=(*swiss_move.INPUTS,script,Path("scripts/swiss_national_input.py"))
+            differences=[{"path":str(p),"signedSha256":fs[str(p)],"checkoutSha256":sha((ROOT/p).read_bytes())} for p in paths if sha((ROOT/p).read_bytes())!=fs[str(p)]]
+            b=root/sid.replace(":","_");b.mkdir();stage=b/"staged"
+            with patch.dict(os.environ,TCC_CH_OICP_FILE=str(pin),TCC_CH_OICP_SHA256=d):
+                swiss_move.run(stage,method,runner=runner,input_root=old)
+                result=swiss_move.validate_output(stage,method)
+            need(all(sha((stage/p).read_bytes())==fs[str(p)] for p in swiss_move.INPUTS),"move_signed_inputs_changed")
+            prefix=swiss_move.METHODS[method][3]+"*";identities=defaultdict(list)
+            for g in groups:
+                for rec in g["EVSEDataRecord"]:
+                    k=rec.get("EvseID","")
+                    if isinstance(k,str) and k.startswith(prefix):identities[k].append(g["OperatorID"])
+            duplicates={k for k,v in identities.items() if len(v)>1}
+            ids={x["evseId"] for x in result["evses"]+result["unresolved"]}
+            excluded={x["evseId"] for x in result["unresolved"] if x.get("reason")=="ambiguous_national_identity"}
+            need(ids==set(identities) and excluded==duplicates and not (duplicates & {x["evseId"] for x in result["evses"]}),"move_exact_prefix_and_ambiguity")
+            need(sha(pin.read_bytes())==d,"national_modified")
+            row=seal(b,S[sid],stage,parent_sha=d)
+            return {"status":"move_pinned_projection_pass","nationalSha256":d,"artifactSetSha256":row["artifact_set_sha256"],"signedInputArtifactId":r["artifactId"],"signedTariffFiles":{str(p):fs[str(p)] for p in swiss_move.INPUTS},"checkoutDifferences":differences,"oldEvseCount":prior["nationalEvseCount"],"currentEvseCount":len(ids),"ambiguousNationalIdentities":len(duplicates),"nationalOwnerCounts":dict(Counter(o for v in identities.values() for o in v)),"pricedEvseCount":len(result["evses"]),"freshTariffProof":False,"scope":"national_projection_only","recurringParentIntegrationPending":True}
+        for sid in MOVE:one(sid,lambda sid=sid:one_move(sid))
+        r=project(root/"swiss-projections",pin,d,["CH:ionity_national","CH:lidl_official"])
+        for sid,p in r["rows"].items():
+            rows[sid]={"status":"swiss_pinned_projection_pass" if p["status"]=="ok" else "swiss_pinned_projection_blocked","execution":p,"nationalSha256":d,"freshTariffProof":False,"multicountryRuntimeParityPending":True,"recurringParentIntegrationPending":True}
+    except Exception as e:
+        for sid in (*MOVE,"CH:ionity_national","CH:lidl_official"):rows.setdefault(sid,{"status":"national_parent_blocked",**err(e)})
+    return rows

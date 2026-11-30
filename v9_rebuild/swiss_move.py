@@ -65,7 +65,7 @@ def validate_output(out: Path, method: str) -> dict:
     return payload
 
 
-def run(out: Path, method: str, *, runner=subprocess.run) -> None:
+def run(out: Path, method: str, *, runner=subprocess.run, input_root: Path | None = None) -> None:
     if method not in METHODS:
         raise ValueError("Unknown Swiss MOVE method")
     out = out.resolve()
@@ -74,7 +74,7 @@ def run(out: Path, method: str, *, runner=subprocess.run) -> None:
     for relative in INPUTS:
         target = out / relative
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / relative, target)
+        shutil.copy2((input_root if input_root is not None else ROOT) / relative, target)
     script_name, output, document, _ = METHODS[method]
     script = out / "scripts" / script_name
     script.parent.mkdir(parents=True, exist_ok=True)

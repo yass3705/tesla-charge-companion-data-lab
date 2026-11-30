@@ -49,12 +49,15 @@ for st in src.get("stations") or []:
     et=next(iter(station_types))
     for aeid in st.get("evseIds") or []: atlas_types.setdefault(aeid,set()).add(et)
 
-current={}
+current={}; owners={}; seen_counts={}
 def walk(x,owner=None):
   if isinstance(x,dict):
     if isinstance(x.get("OperatorID"),str): owner=x["OperatorID"]
     eid=x.get("EvseID")
-    if isinstance(eid,str) and eid.startswith("CH*CCI*"): current[eid]=x
+    if isinstance(eid,str) and eid.startswith("CH*CCI*"):
+      current[eid]=x
+      seen_counts[eid]=seen_counts.get(eid,0)+1
+      if owner: owners.setdefault(eid,set()).add(owner)
     for v in x.values(): walk(v,owner)
   elif isinstance(x,list):
     for v in x: walk(v,owner)
@@ -62,6 +65,8 @@ walk(nat)
 
 rows=[]; unresolved=[]
 for eid,rec in sorted(current.items()):
+  if seen_counts[eid]>1:
+    unresolved.append({"evseId":eid,"reason":"ambiguous_national_identity","nationalOwners":sorted(owners.get(eid,set()))});continue
   fac=rec.get("ChargingFacilities") or []
   types=set()
   for f in fac:

@@ -445,8 +445,36 @@ def residual_review(out):
     for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":len(results),"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"independentOutcomes":{sid:proof["status"] for sid,proof in results.items()},"candidate":candidate,"supplierCalls":0,"publication":False})
+def residual_retry(out):
+    from scripts.v9_global_independent_contracts import retry
+    a=P["independentRetry"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+        prev=json.loads(z.read("summary.json"))
+        candidate=z.read("v9-scheduled-electroverse.yml.reviewed")
+        need(sha(candidate)==prev["candidate"]["candidateSha256"],"prior_admission_candidate")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    need(rows["FR:fixed_tariff_watch"]["independentQualification"]["status"]=="fixed_watch_continuation_fixture_pass" and rows["CH:plenitude_official"]["independentQualification"]["status"]=="swiss_pinned_projection_pass","preserved_independent_success")
+    with tempfile.TemporaryDirectory() as t:
+        results=retry(Path(t))
+        need(set(results)==set(a["sources"]),"retry_scope")
+        for sid,proof in results.items():
+            previous=rows[sid].get("independentQualification")
+            rows[sid]["priorIndependentQualification"]={"runId":a["runId"],"artifactId":a["artifactId"],"result":previous}
+            rows[sid].update(independentQualification=proof,newExecution=True)
+    (out/"v9-scheduled-electroverse.yml.reviewed").write_bytes(candidate)
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":len(results),"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"independentOutcomes":{r["source"]:r["independentQualification"]["status"] for r in rows.values() if "independentQualification" in r},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "independentRetry" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        residual_retry(out)
+        return
     if "independentAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         residual_review(out)
