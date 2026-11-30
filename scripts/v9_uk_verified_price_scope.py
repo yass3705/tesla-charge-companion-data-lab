@@ -10,10 +10,12 @@ from scripts.v9_verified_renewal_inputs import require,seal
 from v9_rebuild import uk_open_feeds
 from v9_rebuild.orchestrator import read_sources
 S=next(s for s in read_sources() if s["id"]=="UK:validated_open_feeds")
-def quarantine(payload):
+def quarantine(payload,confirmed=()):
+    confirmed=set(confirmed)
+    require(confirmed<={"POGO-DIRECT-AC","POGO-DIRECT-DC"},"reviewed_manual_scope")
     p=copy.deepcopy(payload);affected=[]
     for s in p["sources"]:
-        manual={str(t["id"]) for t in s["tariffs"] if t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff")}
+        manual={str(t["id"]) for t in s["tariffs"] if (t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff")) and not (s["name"]=="PoGo Charge" and str(t["id"]) in confirmed)}
         if not manual:continue
         s["tariffs"]=[t for t in s["tariffs"] if str(t["id"]) not in manual]
         affected.append({"feed":s["name"],"ids":sorted(manual),"connectors":0})
@@ -38,11 +40,12 @@ def quarantine(payload):
     p["summary"]["partialSources"]=sum(s["summary"]["status"]=="partial" for s in p["sources"])
     p["manualPriceQuarantine"]={"policy":"Manual tariffs not independently revalidated remain unresolved; source-native tariffs unchanged.","affected":affected}
     return p
-def verify(before,after):
+def verify(before,after,confirmed=()):
+    confirmed=set(confirmed)
     require(before["country"]==after["country"]=="GB" and len(before["sources"])==len(after["sources"])==12,"uk_feed_scope")
     require(before["summary"]["totalLocations"]==after["summary"]["totalLocations"] and before["summary"]["totalEvses"]==after["summary"]["totalEvses"] and before["summary"]["totalConnectors"]==after["summary"]["totalConnectors"],"uk_inventory_scope")
     for a,b in zip(before["sources"],after["sources"]):
-        require(a["name"]==b["name"] and [t for t in a["tariffs"] if not (t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff"))]==b["tariffs"],"uk_native_price_scope")
+        require(a["name"]==b["name"] and [t for t in a["tariffs"] if not (t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff")) or (a["name"]=="PoGo Charge" and str(t["id"]) in confirmed)]==b["tariffs"],"uk_native_price_scope")
         require(len(a["locations"])==len(b["locations"]),"uk_locations")
         def strip(c):
             z=copy.deepcopy(c)
@@ -54,14 +57,15 @@ def verify(before,after):
                 for evse in loc.get("evses") or []:evse["connectors"]=[strip(c) for c in evse.get("connectors") or []]
             return z
         require(stripped(a)==stripped(b),"uk_connector_identity")
-        require(not any(t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff") for t in b["tariffs"]),"uk_manual_price_admitted")
+        require(not any((t.get("tcc_manual_exact_override") or t.get("tcc_current_direct_tariff")) and not (b["name"]=="PoGo Charge" and str(t["id"]) in confirmed) for t in b["tariffs"]),"uk_manual_price_admitted")
         for loc in b["locations"]:
             for e in loc.get("evses") or []:
                 for c in e.get("connectors") or []:
                     if c.get("tcc_unverified_manual_tariff_ids"):require("tcc_direct_price_gbp_per_kwh" not in c,"uk_manual_connector_price")
     return {"feeds":len(after["sources"]),"inventoryPreserved":True,"nativeTariffsPreserved":True,"manualPriceCount":sum(len(r["ids"]) for r in after["manualPriceQuarantine"]["affected"]),"affected":after["manualPriceQuarantine"]["affected"],"publication":False}
-def project(source,out):
-    old=uk_open_feeds.validate_output(source);new=quarantine(old);proof=verify(old,new)
+def project(source,out,confirmed=()):
+    old=uk_open_feeds.validate_output(source);new=quarantine(old,confirmed);proof=verify(old,new,confirmed)
+    proof["confirmedManualIds"]=sorted(confirmed)
     require(not out.exists(),"new_uk_output")
     out.mkdir(parents=True);stage=out/"staged"
     for p in (uk_open_feeds.RAW,uk_open_feeds.OUTPUT,uk_open_feeds.REPORT):
