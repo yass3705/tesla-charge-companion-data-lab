@@ -19,9 +19,37 @@ SOURCES=[
 {'name':'ChargePlace Scotland','party_ids':['CPS'],'locations':'https://info.smartcharging.uk/public_feed/locations/2463','tariffs':'https://info.smartcharging.uk/public_feed/locations/2463/tariffs','mode':'offset'},
 {'name':'Evolt Network','party_ids':['SSM','PO2','CP2','SS2'],'locations':'https://info.smartcharging.uk/public_feed/locations/3666','tariffs':'https://info.smartcharging.uk/public_feed/locations/3666/tariffs','mode':'offset'}]
 
+# Serial per-host pacing, including shared provider hosts and retries.
+HOST_GAP={"char.gy":2.0,"api.fuuse.io":5.0,"info.smartcharging.uk":2.0}
+DEFAULT_GAP=1.0
+MAX_RETRY_WAIT=120.0
+HOST_NEXT={}
+HOST_BLOCKED=set()
+
+def pace(url):
+    host=urllib.parse.urlsplit(url).hostname
+    if not host or host in HOST_BLOCKED:
+        raise RuntimeError("provider_host_deferred")
+    now=time.monotonic()
+    delay=HOST_NEXT.get(host,now)-now
+    if delay>0: time.sleep(delay)
+    HOST_NEXT[host]=time.monotonic()+HOST_GAP.get(host,DEFAULT_GAP)
+    return host
+
+def retry_wait(value):
+    if not value:return None
+    import math
+    from email.utils import parsedate_to_datetime
+    try:
+        try: seconds=float(value)
+        except ValueError:seconds=(parsedate_to_datetime(value)-datetime.now(timezone.utc)).total_seconds()
+        return max(0.0,seconds) if math.isfinite(seconds) else None
+    except (ValueError,TypeError,OverflowError):return None
+
 def request_json(url,timeout=90,retries=7):
     last=None
     for attempt in range(retries):
+        host=pace(url)
         req=urllib.request.Request(url,headers={'User-Agent':UA,'Accept':'application/json'})
         try:
             with urllib.request.urlopen(req,timeout=timeout) as r:
@@ -29,16 +57,19 @@ def request_json(url,timeout=90,retries=7):
         except (urllib.error.HTTPError,urllib.error.URLError,TimeoutError,json.JSONDecodeError) as e:
             last=f'{type(e).__name__}: {e}'
             transient_codes=(429,500,502,503,504)
-            is_chargy_403=isinstance(e,urllib.error.HTTPError) and e.code==403 and 'char.gy' in url
+            is_chargy_403=isinstance(e,urllib.error.HTTPError) and e.code==403 and host=='char.gy'
             if isinstance(e,urllib.error.HTTPError) and e.code not in transient_codes and not is_chargy_403: break
-            retry_after=None
-            if isinstance(e,urllib.error.HTTPError):
-                try: retry_after=float(e.headers.get('Retry-After')) if e.headers.get('Retry-After') else None
-                except Exception: retry_after=None
-            if is_chargy_403:
-                time.sleep(min(120,15*(attempt+1)))
-            else:
-                time.sleep(retry_after if retry_after is not None else min(60,3*(2**attempt)))
+            advertised=retry_wait(e.headers.get('Retry-After')) if isinstance(e,urllib.error.HTTPError) and e.headers else None
+            if advertised is not None and advertised>MAX_RETRY_WAIT:
+                HOST_BLOCKED.add(host)
+                raise RuntimeError("provider_retry_after_exceeds_run_budget") from e
+            delay=min(120,15*(attempt+1)) if is_chargy_403 else min(60,3*(2**attempt))
+            if advertised is not None: delay=max(delay,advertised)
+            if attempt+1==retries:
+                if isinstance(e,urllib.error.HTTPError) and (e.code==429 or is_chargy_403 or advertised is not None):
+                    HOST_BLOCKED.add(host)
+                break
+            HOST_NEXT[host]=max(HOST_NEXT[host],time.monotonic()+delay)
     raise RuntimeError(f'GET failed for {url}: {last}')
 
 def array_from_payload(payload):
