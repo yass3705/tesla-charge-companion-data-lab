@@ -33,7 +33,7 @@ def reviewed_wave(head):
                 or git("diff", "--name-only", DRIVECO_INSTALLED, head) != SCHEDULE_PATH):
             return None
         blob = git("rev-parse", head + ":" + SCHEDULE_PATH)
-        for candidate in (WAVE_YAML, WAVE_DIR / "v9-scheduled-wave-2.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-3.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-4.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-4-dependencies.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-5.yml.reviewed", WAVE_DIR / "v9-scheduled-global-six.yml.reviewed", WAVE_DIR / "v9-scheduled-two-new-cadences.yml.reviewed"):
+        for candidate in (WAVE_YAML, WAVE_DIR / "v9-scheduled-wave-2.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-3.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-4.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-4-dependencies.yml.reviewed", WAVE_DIR / "v9-scheduled-wave-5.yml.reviewed", WAVE_DIR / "v9-scheduled-global-six.yml.reviewed", WAVE_DIR / "v9-scheduled-two-new-cadences.yml.reviewed", WAVE_DIR / "v9-scheduled-kilowatt-chain.yml.reviewed"):
             if candidate.is_file() and blob == git("hash-object", str(candidate)):
                 return candidate
     except subprocess.CalledProcessError:
@@ -46,18 +46,20 @@ def wave_plans(head):
     if review is None:
         return ()
     plans = [WAVE_DIR / "proposed-cadences.json"]
-    if review.name in {"v9-scheduled-wave-2.yml.reviewed", "v9-scheduled-wave-3.yml.reviewed", "v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed"}:
+    if review.name in {"v9-scheduled-wave-2.yml.reviewed", "v9-scheduled-wave-3.yml.reviewed", "v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "wave-2-cadences.json")
-    if review.name in {"v9-scheduled-wave-3.yml.reviewed", "v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed"}:
+    if review.name in {"v9-scheduled-wave-3.yml.reviewed", "v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "wave-3-cadences.json")
-    if review.name in {"v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed"}:
+    if review.name in {"v9-scheduled-wave-4.yml.reviewed", "v9-scheduled-wave-4-dependencies.yml.reviewed", "v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "wave-4-cadences.json")
-    if review.name in {"v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed"}:
+    if review.name in {"v9-scheduled-wave-5.yml.reviewed", "v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "wave-5-cadences.json")
-    if review.name in {"v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed"}:
+    if review.name in {"v9-scheduled-global-six.yml.reviewed", "v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "global-renewal-install-review.json")
-    if review.name == "v9-scheduled-two-new-cadences.yml.reviewed":
+    if review.name in {"v9-scheduled-two-new-cadences.yml.reviewed", "v9-scheduled-kilowatt-chain.yml.reviewed"}:
         plans.append(WAVE_DIR / "two-new-cadences-reviewed.json")
+    if review.name == "v9-scheduled-kilowatt-chain.yml.reviewed":
+        plans.append(WAVE_DIR / "kilowatt-chain-reviewed.json")
     return tuple(json.loads(plan.read_bytes()) for plan in plans)
 
 
