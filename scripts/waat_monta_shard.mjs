@@ -8,6 +8,14 @@ const SHARD_INDEX=Math.max(0,Number(process.env.WAAT_SHARD_INDEX||0));
 const CONCURRENCY=Math.max(1,Math.min(3,Number(process.env.WAAT_CONCURRENCY||2)));
 const MAX_MATCH_M=180;
 const EXTRA_MATCH_M=30;
+const SHARED_MAP=process.env.WAAT_SHARED_MAP==='1';
+const publicLoc=o=>{const m=String(o?.location||'').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);return m?[+m[1],+m[2]]:null};
+function publicCandidates(raw,xy){
+  const seen=new Set(),out=[];
+  for(const g of raw){const key=`${g.document||'group'}:${g.id}`;if(seen.has(key))continue;seen.add(key);const m=distM(xy,publicLoc(g));if(m!=null&&m>1800)continue;
+    const c={key,document:g.document,id:g.id,identifier:g.identifier,name:g.name,operator_name:g.operator_name,operator_id:g.operator_id,team_id:g.team_id,location:g.location,address1:g.address1,city:g.city,zip:g.zip,max_kw:g.max_kw,min_kw:g.min_kw,type_label:g.type_label,price_label:g.price_label,kwh_sales_fixed_prices:g.kwh_sales_fixed_prices,currency:g.currency,visibility:g.visibility,distanceM:m};out.push(JSON.parse(JSON.stringify(c)));}
+  return out;
+}
 const WAAT_RE=/(^|[^a-z0-9])(waat|fr\s*\*?\s*wa2|frwa2)([^a-z0-9]|$)/i;
 if(SHARD_INDEX>=SHARD_COUNT)throw new Error(`invalid shard ${SHARD_INDEX}/${SHARD_COUNT}`);
 
@@ -142,18 +150,20 @@ async function worker(){
   if(page)await page.setExtraHTTPHeaders(safeHeaders);
   while(true){
     const idx=cursor++; if(idx>=stations.length)break;
-    const st=stations[idx],[lat,lng]=st.coordinates,dLat=0.0020,dLon=0.0028;
-    const url=`https://api.monta.app/api/v1/charge_points/map?top=${lat+dLat}&bottom=${lat-dLat}&left=${lng-dLon}&right=${lng+dLon}&zoom=17&center_lat=${lat}&center_lng=${lng}&segmented=1&busy_all=1&busy_queue=1&passive=1`;
-    let status=null,error=null,items=[];
+    const st=stations[idx],[lat,lng]=st.coordinates,dLat=SHARED_MAP?0.012:0.0020,dLon=SHARED_MAP?0.018:0.0028;
+    const url=`https://api.monta.app/api/v1/charge_points/map?top=${lat+dLat}&bottom=${lat-dLat}&left=${lng-dLon}&right=${lng+dLon}&zoom=${SHARED_MAP?15:17}&center_lat=${lat}&center_lng=${lng}&segmented=1&busy_all=1&busy_queue=1&passive=1`;
+    let status=null,error=null,items=[],publicMap=null,mapCalls=0;
     for(let attempt=0;attempt<4;attempt++){
       try{
+        mapCalls++;
         const r=page?await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000}):null;
         status=fixture?fixture[st.stationIdNormalized]?.status??null:r?.status()??null;
         const txt=page?await r?.text():null;
         let j=fixture?fixture[st.stationIdNormalized]?.data??null:null;
         if(page)try{j=JSON.parse(txt||'')}catch{}
-        if(status===200&&j){
+        if(status===200&&j&&['list','single_list'].some(k=>Array.isArray(j[k]))&&['list','single_list'].every(k=>j[k]==null||Array.isArray(j[k]))){
           const raw=[...(j.list||[]),...(j.single_list||[])];
+          if(SHARED_MAP)publicMap={calls:mapCalls,groups:publicCandidates(raw,st.coordinates)};
           const dedup=[...new Map(raw.map(x=>[`${x.document||''}:${x.id}`,x])).values()];
           const nearby=dedup.map(x=>({x,d:distM(st.coordinates,loc(x))})).filter(y=>WAAT_RE.test(String(y.x?.operator_name||y.x?.operator||''))&&y.d!=null&&y.d<=MAX_MATCH_M).sort((a,b)=>a.d-b.d);
           if(nearby.length){const limit=Math.min(MAX_MATCH_M,Math.max(35,nearby[0].d+EXTRA_MATCH_M));items=nearby.filter(y=>y.d<=limit).map(y=>sanitizeGroup(y.x,y.d));}
@@ -169,6 +179,7 @@ async function worker(){
     const safeConfigs=integrationConfigs(unique,configs);
     const rankableGroups=unique.filter(g=>g.rankable);
     results[idx]={stationId:st.stationId,stationIdNormalized:st.stationIdNormalized,stationName:st.stationName,address:st.address,cityCodeInsee:st.cityCodeInsee,coordinates:st.coordinates,evseIds:(st.evses||[]).map(e=>e.evseIdNormalized),powerKwValues:st.powerKwValues||[],physicalKinds:[...new Set((st.evses||[]).flatMap(evseKinds))],distinctRankablePricesEur:[...new Set(rankableGroups.map(g=>g.directEurPerKwh))],physicalConfigs:configs,mapHttpStatus:status,mapError:error,montaGroups:unique,rankableGroups,integrationConfigs:safeConfigs,rankableDirect:safeConfigs.some(c=>c.rankable),blockingReason:safeConfigs.some(c=>c.rankable)?null:(unique.length?'no_safe_config_match':'no_close_waat_group_found')};
+    if(SHARED_MAP)results[idx].publicMap=publicMap;
     completed++; if(completed%25===0||completed===stations.length)console.log(`WAAT shard ${SHARD_INDEX}: ${completed}/${stations.length}`);
   }
   if(page)await page.close();
@@ -177,7 +188,7 @@ await Promise.all(Array.from({length:CONCURRENCY},worker));
 if(browser)await browser.close();
 
 const valid=results.filter(Boolean);
-const out={schemaVersion:'2.0.0',dataset:'waat-monta-direct-tariffs-shard',operator:'WAAT',country:'FR',generatedAt:new Date().toISOString(),shardIndex:SHARD_INDEX,shardCount:SHARD_COUNT,sourceInventoryStations:all.length,stations:valid};
+const out={schemaVersion:'2.0.0',dataset:'waat-monta-direct-tariffs-shard',operator:'WAAT',country:'FR',generatedAt:new Date().toISOString(),shardIndex:SHARD_INDEX,shardCount:SHARD_COUNT,sourceInventoryStations:all.length,...(SHARED_MAP?{sharedMapScope:'public_zoom15_wide_v1'}:{}),stations:valid};
 fs.mkdirSync('data/shards',{recursive:true});
 const path=`data/shards/waat_monta_shard_${SHARD_INDEX}.json.gz`;
 fs.writeFileSync(path,zlib.gzipSync(Buffer.from(JSON.stringify(out))));
