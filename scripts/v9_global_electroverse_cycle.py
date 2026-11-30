@@ -106,7 +106,7 @@ def main(out):
     need(len(rows)==44,"remaining_scope")
     with tempfile.TemporaryDirectory() as t:
         root=Path(t)
-        with patch.dict(os.environ,ELECTROVERSE_API_KEY="fixture-only"):
+        with patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
             try:
                 for sid,result in tariff_tests(root/"tariff-fixture").items():rows[sid].update(result,newExecution=True)
             except Exception as e:
