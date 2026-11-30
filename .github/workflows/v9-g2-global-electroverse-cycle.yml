@@ -31,7 +31,7 @@ jobs:
           test "$(git rev-parse origin/main)" = "d162ad21af6a49a24975dc790b989f26716333c5"
           python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
           python scripts/public_safety_check.py .
-          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py
+          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py
       - name: Exercise tariff checkpoint continuity and signed daily overlay
         env:
           GH_TOKEN: ${{ github.token }}
@@ -189,5 +189,117 @@ jobs:
         with:
           name: tcc-v9-uk-manual-price-watch
           path: ${{ runner.temp }}/uk-watch/proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  live-swiss-official:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'launch global 21-route resolution')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Execute bounded supplier proof
+        run: python scripts/v9_residual_supplier_proofs.py --mode official --out "$RUNNER_TEMP/residual"
+      - name: Verify proof safety
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/residual/proof.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-live-swiss-official-proof
+          path: ${{ runner.temp }}/residual/proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  live-atlas:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'launch global 21-route resolution')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Execute bounded supplier proof
+        run: python scripts/v9_residual_supplier_proofs.py --mode atlas --out "$RUNNER_TEMP/residual"
+      - name: Verify proof safety
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/residual/proof.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-live-atlas-proof
+          path: ${{ runner.temp }}/residual/proof.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify retained atlas and national candidate
+        id: safe_payload
+        run: |
+          test -d "$RUNNER_TEMP/residual/payload"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/residual/payload"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/residual/national"
+        continue-on-error: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.safe_payload.outcome == 'success'
+        with:
+          name: tcc-v9-atlas-residual-candidate
+          path: |
+            ${{ runner.temp }}/residual/payload
+            ${{ runner.temp }}/residual/national
+          if-no-files-found: error
+          retention-days: 30
+
+  live-waat:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'launch global 21-route resolution')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Execute bounded supplier proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_residual_supplier_proofs.py --mode waat --out "$RUNNER_TEMP/residual"
+      - name: Verify proof safety
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/residual/proof.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-live-waat-proof
+          path: ${{ runner.temp }}/residual/proof.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify complete shared-map candidate
+        id: safe_payload
+        run: |
+          test -f "$RUNNER_TEMP/residual/combined/shared-map-proof.json"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/residual/combined"
+        continue-on-error: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.safe_payload.outcome == 'success'
+        with:
+          name: tcc-v9-waat-shared-live-candidate
+          path: ${{ runner.temp }}/residual/combined
           if-no-files-found: error
           retention-days: 30
