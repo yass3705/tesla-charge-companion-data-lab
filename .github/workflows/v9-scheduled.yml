@@ -662,7 +662,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 3422cf57b59c0ef4e5584d50d0ea5ff271f77bb6
+          ref: df994ec2e6d31fd6c7b7d5c36ecd7384a31d5e10
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -671,7 +671,7 @@ jobs:
         id: collect
         run: |
           set +e
-          python scripts/v9_swiss_shared_projection.py --out "$RUNNER_TEMP/swiss" --routes CH:ewd_official CH:migrol_official CH:autosense_amag CH:partino_restricted CH:tae_matterhorn CH:fastned_official CH:chevp_evpass CH:shell_evpass CH:saascharge_official
+          python scripts/v9_swiss_shared_projection.py --out "$RUNNER_TEMP/swiss" --routes CH:ewd_official CH:migrol_official CH:autosense_amag CH:partino_restricted CH:tae_matterhorn CH:fastned_official CH:chevp_evpass CH:shell_evpass CH:saascharge_official CH:ionity_national CH:lidl_official CH:plenitude_official
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           test -f "$RUNNER_TEMP/swiss/projections/generation.json"
@@ -876,6 +876,66 @@ jobs:
           path: |
             ${{ runner.temp }}/swiss/projections/CH_saascharge_official/manifest.json
             ${{ runner.temp }}/swiss/projections/CH_saascharge_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:ionity_national
+        if: always() && steps.safe.outputs.CH_ionity_national == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_ionity_national
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_ionity_national/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_ionity_national/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:ionity_national
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_ionity_national != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_ionity_national
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_ionity_national/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_ionity_national/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:lidl_official
+        if: always() && steps.safe.outputs.CH_lidl_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_lidl_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_lidl_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_lidl_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:lidl_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_lidl_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_lidl_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_lidl_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_lidl_official/failures/*/attempt-*/process.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain projection CH:plenitude_official
+        if: always() && steps.safe.outputs.CH_plenitude_official == 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_plenitude_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure CH:plenitude_official
+        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_plenitude_official != 'ok'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-CH_plenitude_official
+          path: |
+            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/manifest.json
+            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30
       - name: Require complete validated generation
@@ -1192,3 +1252,42 @@ jobs:
       - name: Require complete validated chain
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+
+  fixed-watch-renewal:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: df994ec2e6d31fd6c7b7d5c36ecd7384a31d5e10
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Renew from last verified generation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: FR:fixed_tariff_watch
+        run: python scripts/v9_fixed_core_scheduled.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
+      - name: Retain verified generation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_fixed_tariff_watch
+          path: |
+            ${{ runner.temp }}/fixed/collection/manifest.json
+            ${{ runner.temp }}/fixed/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain renewal provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-fixed-proof-FR_fixed_tariff_watch
+          path: ${{ runner.temp }}/fixed/renewal-proof.json
+          if-no-files-found: error
+          retention-days: 30
