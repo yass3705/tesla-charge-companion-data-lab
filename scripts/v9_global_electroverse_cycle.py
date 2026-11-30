@@ -854,6 +854,11 @@ def recurring_candidate_review(out):
 
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "resolutionAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        from scripts.v9_global_resolution import audit
+        audit(out,P,git)
+        return
     if "allRemainingAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         from scripts.v9_global_final_residual import audit
