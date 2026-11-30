@@ -118,8 +118,93 @@ def retry_status(out):
     for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":1,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+def history_tests(root):
+    import copy,io,zipfile,hashlib
+    from scripts.v9_electroverse_cycle_history import latest,retain,restore,requested_phase,TITLE,JOB,ARTIFACT
+    from scripts.v9_global_closure import REPO_ID
+    root.mkdir();baseline=fixture_baseline(root/"initial")
+    a=Collector(fail_once="b")
+    first=tariff_step(root/"first",baseline,"full",runner=a,chunk_size=2)
+    s=retain(root/"state-one",baseline,root/"first",first,chunk_size=2)
+    need(s["pending"]["mode"]=="full","retained_full")
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w",compression=zipfile.ZIP_DEFLATED) as z:
+        for p in sorted((root/"state-one").rglob("*")):
+            if p.is_file():z.write(p,p.relative_to(root/"state-one").as_posix())
+    raw=buf.getvalue();wf=425938005
+    def run(i,n):
+        return {"id":i,"run_number":n,"workflow_id":wf,"head_branch":"main","event":"schedule","display_title":TITLE,"repository":{"id":REPO_ID},"run_attempt":1,"head_sha":str(i%10)*40,"status":"completed","created_at":"2026-12-01T04:00:00Z"}
+    cur,failed,old=run(105,5),run(104,4),run(103,3)
+    job={"id":200,"name":JOB,"run_id":103,"head_sha":old["head_sha"],"status":"completed","conclusion":"success"}
+    badjob={**job,"run_id":104,"head_sha":failed["head_sha"],"conclusion":"failure"}
+    art={"id":300,"name":ARTIFACT,"expired":False,"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),"size_in_bytes":len(raw),"workflow_run":{"id":103,"head_sha":old["head_sha"],"head_branch":"main","repository_id":REPO_ID}}
+    key=f"actions/workflows/{wf}/runs?branch=main&event=schedule&per_page=100&page=1"
+    records={key:{"workflow_runs":[cur,failed,old]},"actions/runs/104/jobs?per_page=100":{"jobs":[badjob],"total_count":1},"actions/runs/103/jobs?per_page=100":{"jobs":[job],"total_count":1},"actions/runs/103/artifacts?per_page=100":{"artifacts":[art],"total_count":1},"actions/artifacts/300/zip":raw}
+    def get(path,**kw):return copy.deepcopy(records[path])
+    def select():return latest(cur,wf,REPO_ID,"2026-11-30T00:00:00Z",get)
+    selected=select();need(selected[0]["id"]==103,"cycle_failed_job_skip")
+    need(restore(selected,root/"restored",get,chunk_size=2)==s,"cycle_restore_exact")
+    need(requested_phase(root/"restored","daily",chunk_size=2)=="full","cycle_priority_daily")
+    need(requested_phase(root/"restored","status",chunk_size=2)=="full","cycle_priority_status")
+    b=root/"restored/baseline";p=root/"restored/pending"
+    second=tariff_step(root/"second",b,"daily",pending=p,runner=a,chunk_size=2)
+    q=retain(root/"state-two",b,root/"second",second,chunk_size=2)
+    need(q["baselineSetSha256"]==s["baselineSetSha256"] and q["pending"] is not None,"cycle_last_good")
+    b=root/"state-two/baseline";p=root/"state-two/pending"
+    third=tariff_step(root/"third",b,"status",pending=p,runner=a,chunk_size=2)
+    final=retain(root/"state-three",b,root/"third",third,chunk_size=2)
+    need(final["pending"] is None and final["baselineSetSha256"]!=s["baselineSetSha256"] and a.selections==[["a","b"],["b"],["c"]],"cycle_complete_no_replay")
+    need(requested_phase(root/"state-three","daily",chunk_size=2)=="daily","cycle_daily_after_full")
+    art["expired"]=True;reject(select,"cycle_state_unavailable");art["expired"]=False
+    records["actions/runs/103/artifacts?per_page=100"]={"artifacts":[],"total_count":0}
+    reject(select,"cycle_state_unavailable")
+    records["actions/runs/103/artifacts?per_page=100"]={"artifacts":[art],"total_count":1}
+    art["workflow_run"]["head_sha"]="a"*40;reject(select,"cycle_artifact_origin");art["workflow_run"]["head_sha"]=old["head_sha"]
+    records["actions/artifacts/300/zip"]=raw+b"tamper"
+    reject(lambda:restore(selected,root/"corrupt",get,chunk_size=2),"cycle_zip_integrity")
+    records["actions/artifacts/300/zip"]=raw
+    records[key]={"workflow_runs":[cur]}
+    need(select() is None,"cycle_bootstrap_only_first")
+    return {"status":"tariff_history_fixture_pass","failedJobSkipped":True,"missingExpiredWrongOriginCorruptRejected":True,"pendingPriority":True,"selections":a.selections,"completed":final,"supplierCalls":0,"publication":False}
+def recurring_review(out):
+    a=P["historyAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"))
+        rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    need(all(rows[s]["status"]=="cycle_fixture_pass" for s in (FULL,DAILY,STATUS)) and rows[OVERLAY]["status"]=="signed_daily_overlay_pass","cycle_prior_proof")
+    with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
+        try:
+            proof=history_tests(Path(t)/"history")
+            for sid in (FULL,DAILY):rows[sid].update(historyQualification=proof,newExecution=True)
+        except Exception as e:
+            for sid in (FULL,DAILY):rows[sid].update(historyQualification={"status":"tariff_history_fixture_blocked",**err(e)},newExecution=True)
+    # Keep every prior disposition and review exact parents against the current
+    # workflow. A source mentioned in a workflow is not proof of a recurring job.
+    import yaml
+    workflow=git("show",P["base"]+":.github/workflows/v9-scheduled.yml")
+    w=yaml.load(workflow,Loader=yaml.BaseLoader)
+    jobs=w["jobs"];crons=[x["cron"] for x in w["on"]["schedule"]]
+    need(len(crons)==37,"prior_cron_scope")
+    for sid,r in rows.items():
+        parents=[]
+        for p in r.get("parentContracts",[]):
+            source=p["source"]
+            matches=[name for name,j in jobs.items() if source in json.dumps(j)]
+            parents.append({"source":source,"workflowMentions":matches,"previouslyScheduled":p.get("parentScheduled"),"currentGenerationVerified":False})
+        r["recurringReview"]={"group":r.get("implementationGroup"),"parents":parents,"sourceWorkflowMentions":[name for name,j in jobs.items() if sid in json.dumps(j)],"cadenceInstalledByAudit":False}
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":2,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"historyQualification":rows[FULL]["historyQualification"]["status"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "historyAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        recurring_review(out)
+        return
     if "statusRetry" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         retry_status(out)
