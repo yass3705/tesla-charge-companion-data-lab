@@ -16,7 +16,7 @@ MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed
 def digest(raw):return hashlib.sha256(raw).hexdigest()
 def identity(run):
     return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1
-def job_name(sid):return "fixed-watch-renewal" if sid=="FR:fixed_tariff_watch" else "fixed-core-renewal ("+sid+")"
+def job_name(sid):return {"FR:fixed_tariff_watch":"fixed-watch-renewal","FR:belib":"belib-last-good-renewal"}.get(sid,"fixed-core-renewal ("+sid+")")
 def artifact_name(sid):return "tcc-v9-collection-"+sid.replace(":","_")
 def latest(current,sid,get=gh):
     # Runs ordered newest-first by the API; stop before the rollout boundary.
@@ -29,14 +29,14 @@ def latest(current,sid,get=gh):
             if run["id"] in seen:raise ValueError("history_duplicate_run")
             seen.add(run["id"])
             if run["run_number"]>=current["run_number"]:continue
-            cutoff="2026-11-30T16:24:02Z" if sid=="FR:fixed_tariff_watch" else CUTOFF
+            cutoff={"FR:fixed_tariff_watch":"2026-11-30T16:24:02Z","FR:belib":"2026-11-30T16:40:00Z"}.get(sid,CUTOFF)
             if run["created_at"]<cutoff:return None
             if run["display_title"]!=TITLE:continue
             require(identity(run) and run["status"]=="completed","prior_run_identity")
-            jobs=get(f"actions/runs/{run['id']}/jobs?per_page=100")
-            require(jobs["total_count"]==len(jobs["jobs"]),"jobs_pagination")
-            match=[j for j in jobs["jobs"] if j["name"]==job_name(sid)]
-            if not match and sid=="FR:fixed_tariff_watch":
+            from scripts.v9_electroverse_cycle_history import all_items
+            jobs=all_items(get,f"actions/runs/{run['id']}/jobs?per_page=100","jobs")
+            match=[j for j in jobs if j["name"]==job_name(sid)]
+            if not match and sid in {"FR:fixed_tariff_watch","FR:belib"}:
                 # Earlier scheduled runs before watch installation do not contain this job.
                 continue
             require(len(match)==1,"source_job_identity")
@@ -45,9 +45,8 @@ def latest(current,sid,get=gh):
             if j["conclusion"]!="success":
                 require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"source_job_conclusion")
                 continue
-            data=get(f"actions/runs/{run['id']}/artifacts?per_page=100")
-            require(data["total_count"]==len(data["artifacts"]),"artifacts_pagination")
-            matches=[a for a in data["artifacts"] if a["name"]==artifact_name(sid)]
+            data=all_items(get,f"actions/runs/{run['id']}/artifacts?per_page=100","artifacts")
+            matches=[a for a in data if a["name"]==artifact_name(sid)]
             # A previously successful source must have its exact artifact.
             # Do not silently use older successful generation or initial seed.
             require(len(matches)==1 and not matches[0]["expired"],"last_good_unavailable")
