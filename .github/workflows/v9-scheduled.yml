@@ -1263,7 +1263,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: df994ec2e6d31fd6c7b7d5c36ecd7384a31d5e10
+          ref: 010bbc85e925bbc8818cde77b677a37dd608d38e
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -1288,6 +1288,64 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tcc-v9-fixed-proof-FR_fixed_tariff_watch
+          path: ${{ runner.temp }}/fixed/renewal-proof.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Derive Mobive without another supplier request
+        id: mobive
+        continue-on-error: true
+        run: |
+          python scripts/v9_residual_renewals.py --source FR:mobive --parent "$RUNNER_TEMP/fixed/collection" --out "$RUNNER_TEMP/mobive"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/mobive"
+      - name: Retain derived Mobive generation
+        if: steps.mobive.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_mobive
+          path: |
+            ${{ runner.temp }}/mobive/manifest.json
+            ${{ runner.temp }}/mobive/objects
+          if-no-files-found: error
+          retention-days: 30
+
+  belib-last-good-renewal:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 010bbc85e925bbc8818cde77b677a37dd608d38e
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Ensure PDF text parser exists
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Renew from last verified generation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: FR:belib
+        run: python scripts/v9_residual_renewals.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
+      - name: Retain verified generation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_belib
+          path: |
+            ${{ runner.temp }}/fixed/collection/manifest.json
+            ${{ runner.temp }}/fixed/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain renewal provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-fixed-proof-FR_belib
           path: ${{ runner.temp }}/fixed/renewal-proof.json
           if-no-files-found: error
           retention-days: 30
