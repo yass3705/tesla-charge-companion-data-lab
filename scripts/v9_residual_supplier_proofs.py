@@ -66,10 +66,11 @@ def collect_atlas(out):
     return {"status":"fresh_atlas_review","rows":rows,"requests":calls,"requestBudget":600,"providerLimitHalted":halt,"nationalSha256":d,"automaticTariffAdmission":0}
 def waat(out):
     inventory=out/"inventory";r=signed("FR:waat_inventory",inventory)
+    previous=out/"previous";p=signed("FR:waat_monta_sharded",previous)
+    os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
     # One wide map per station, then detail requests only. Compare against previous narrow map
     # as a diagnostic, not as proof that different generations have identical coverage.
     result=chain(out/"combined",inventory)
-    previous=out/"previous";p=signed("FR:waat_monta_sharded",previous)
     old=ws.validate_output(previous);new=ws.validate_output(out/"combined/shards")
     def index(doc):
         return {s["stationIdNormalized"]:{g["montaGroupId"] for g in s.get("montaGroups") or []} for s in doc["stations"]}
