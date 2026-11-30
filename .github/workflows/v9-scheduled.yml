@@ -33,6 +33,8 @@ on:
     - cron: '47 3 * * *'
     - cron: '43 3 * * *'
     - cron: '17,47 * * * *'
+    - cron: '53 5 * * *'
+    - cron: '23 4 * * 5'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -425,14 +427,14 @@ jobs:
           retention-days: 30
 
   global-qualified-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *","53 5 * * *","23 4 * * 5"]'), github.event.schedule)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '47 3 * * *' && '[{"source":"GB:eco_movement_pcpr","slug":"GB_eco_movement_pcpr","ref":"3e70a3075f893e9149d322322be3cb6d34e4ba43","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '47 3 * * *' && '[{"source":"GB:eco_movement_pcpr","slug":"GB_eco_movement_pcpr","ref":"3e70a3075f893e9149d322322be3cb6d34e4ba43","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:ouestcharge","slug":"FR_ouestcharge","ref":"c645b1c32863b19a3dfe9077439ba9fb0d0cc570","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '23 4 * * 5' && '[{"source":"MA:fastvolt_inventory","slug":"MA_fastvolt_inventory","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
