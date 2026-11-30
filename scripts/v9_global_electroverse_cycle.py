@@ -336,8 +336,92 @@ def scheduled_review(out):
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":4,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"scheduledQualification":proof["status"],"candidate":candidate,"supplierCalls":0,"publication":False})
     need(proof["status"]=="scheduled_entrypoint_fixture_pass" and candidate["status"]=="candidate_review_required","scheduled_qualification_failed")
+def admission_fixture(root):
+    import copy,io,zipfile,hashlib
+    from scripts.v9_electroverse_scheduled import tariff_advance,status_advance,WORKFLOW
+    from scripts.v9_electroverse_admission import locate,proof,admit
+    from scripts.v9_electroverse_cycle_history import TITLE,JOB,ARTIFACT
+    from scripts.v9_global_closure import REPO_ID
+    root.mkdir();b=fixture_baseline(root/"initial");a=Collector(fail_once="b")
+    first,m=tariff_advance(root/"one","full",initial=b,runner=a,chunk_size=2)
+    need(admit(root/"no-partial","full",root/"one/state",json.loads((root/"one/result.json").read_bytes()),chunk_size=2,build_overlay=False)=={},"admission_checkpoint_not_emitted")
+    s=status_advance(root/"defer",root/"one/state",runner=lambda *a,**k:None,chunk_size=2)
+    need(admit(root/"no-deferred","status",root/"defer/state",s,chunk_size=2)=={},"admission_deferred_not_emitted")
+    second,m=tariff_advance(root/"two","daily",previous=root/"one/state",runner=a,chunk_size=2)
+    third,m=tariff_advance(root/"three","daily",previous=root/"two/state",runner=a,chunk_size=2)
+    result=json.loads((root/"three/result.json").read_bytes())
+    rows=admit(root/"complete","daily",root/"three/state",result,chunk_size=2,build_overlay=False)
+    need(set(rows)=={FULL} and rows[FULL]["artifactSetSha256"]==m["baselineSetSha256"],"admission_actual_phase")
+    tampered=copy.deepcopy(result);tampered["state"]["baselineSetSha256"]="0"*64
+    reject(lambda:admit(root/"tamper","daily",root/"three/state",tampered,chunk_size=2),"admission_state_mismatch")
+    run={"id":300,"run_number":1,"workflow_id":WORKFLOW,"head_branch":"main","event":"schedule","display_title":TITLE,"repository":{"id":REPO_ID},"run_attempt":1,"head_sha":"1"*40,"status":"in_progress"}
+    j={"id":301,"name":JOB,"run_id":300,"head_sha":run["head_sha"],"status":"completed","conclusion":"success"}
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,"w") as z:z.writestr("result.json",json.dumps(result))
+    raw=buf.getvalue()
+    art={"id":302,"name":JOB+"-proof","expired":False,"digest":"sha256:"+hashlib.sha256(raw).hexdigest(),"size_in_bytes":len(raw),"workflow_run":{"id":300,"head_sha":run["head_sha"],"head_branch":"main","repository_id":REPO_ID}}
+    state={**art,"id":303,"name":ARTIFACT}
+    records={"actions/runs/300/jobs?per_page=100":{"jobs":[j],"total_count":1},"actions/runs/300/artifacts?per_page=100":{"artifacts":[state,art],"total_count":2},"actions/artifacts/302/zip":raw}
+    def get(path,**kw):return copy.deepcopy(records[path])
+    selected,pr=locate(run,JOB,[ARTIFACT,JOB+"-proof"],get)
+    need(selected[2]["id"]==303 and proof(pr,get)==result,"admission_exact_provenance")
+    j["conclusion"]="failure";reject(lambda:locate(run,JOB,[ARTIFACT,JOB+"-proof"],get),"admission_producer");j["conclusion"]="success"
+    art["expired"]=True;reject(lambda:locate(run,JOB,[ARTIFACT,JOB+"-proof"],get),"admission_artifact_unavailable");art["expired"]=False
+    records["actions/artifacts/302/zip"]=raw+b"tamper";reject(lambda:proof(pr,get),"admission_proof_zip")
+    return {"status":"admission_fixture_pass","checkpointsExcluded":True,"deferredStatusExcluded":True,"actualPhasePreserved":True,"tamperedProofRejected":True,"failedProducerRejected":True,"supplierCalls":0,"publication":False}
+def admission_candidate(out):
+    import yaml
+    from scripts.v9_electroverse_scheduled import DAILY_CRON,FULL_CRON,STATUS_CRON,STATUS_JOB
+    from scripts.v9_electroverse_cycle_history import JOB
+    q=schedule_candidate(out)
+    path=out/"v9-scheduled-electroverse.yml.reviewed";raw=path.read_text()
+    old=yaml.load(raw,Loader=yaml.BaseLoader)
+    head=git("rev-parse","HEAD").strip()
+    def expr(t):return "$"+"{{ "+t+" }}"
+    # Diagnostic proof upload cannot invalidate already durable provider state.
+    tail=raw.index("\n  "+JOB+":")
+    front,evjobs=raw[:tail],raw[tail:]
+    evjobs=evjobs.replace("      - name: Retain phase result\n","      - name: Retain phase result\n        continue-on-error: true\n")
+    raw=front+evjobs
+    lines=["  electroverse-admission:","    needs: ["+JOB+", "+STATUS_JOB+"]","    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && (needs."+JOB+".result == 'success' || needs."+STATUS_JOB+".result == 'success')","    runs-on: ubuntu-24.04","    timeout-minutes: 60","    permissions:","      contents: read","      actions: read","    steps:","      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262","        with:","          ref: "+head,"          persist-credentials: false","      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065","        with:","          python-version: '3.11'","      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020","        with:","          node-version: '22'","      - name: Admit only complete current generations and offline overlay","        env:","          GH_TOKEN: "+expr("github.token"),"          SLOT: "+expr("github.event.schedule"),'        run: python scripts/v9_electroverse_admission.py --cron "$SLOT" --out "$RUNNER_TEMP/ev-admission"',"      - name: Safety check and expose admission decisions","        id: safe","        run: |",'          python scripts/public_safety_check.py "$RUNNER_TEMP/ev-admission/result" "$RUNNER_TEMP/ev-admission/provenance.json"','          python - <<\'PY\'',"          import json,os","          from pathlib import Path",'          p=Path(os.environ["RUNNER_TEMP"])/"ev-admission/result/admission.json"','          rows=json.loads(p.read_bytes())["rows"]','          with open(os.environ["GITHUB_OUTPUT"],"a") as f:','              for sid in ("FR:electroverse_full","FR:electroverse_daily","FR:electroverse_status","FR:electroverse_overlay"): print(sid.replace(":","_")+"="+rows.get(sid,{}).get("status","absent"),file=f)',"          PY","      - name: Retain admission proof","        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02","        with:","          name: tcc-v9-electroverse-admission-proof","          path: |","            "+expr("runner.temp")+"/ev-admission/result/admission.json","            "+expr("runner.temp")+"/ev-admission/provenance.json","          if-no-files-found: error","          retention-days: 30"]
+    for sid in (FULL,DAILY,STATUS,OVERLAY):
+        slug=sid.replace(":","_")
+        lines+=["      - name: Retain validated "+sid,"        if: steps.safe.outputs."+slug+" == 'ok'","        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02","        with:","          name: tcc-v9-collection-"+slug,"          path: |","            "+expr("runner.temp")+"/ev-admission/result/collections/"+slug+"/manifest.json","            "+expr("runner.temp")+"/ev-admission/result/collections/"+slug+"/objects","          if-no-files-found: error","          retention-days: 30"]
+    raw=raw.rstrip()+"\n\n"+"\n".join(lines)+"\n"
+    after=yaml.load(raw,Loader=yaml.BaseLoader)
+    need(set(after["jobs"])-set(old["jobs"])=={"electroverse-admission"} and all(after["jobs"][k]==v for k,v in old["jobs"].items() if k not in (JOB,STATUS_JOB)),"admission_other_jobs")
+    need("ELECTROVERSE_API_KEY" not in json.dumps(after["jobs"]["electroverse-admission"]),"admission_no_key")
+    path.write_text(raw)
+    q.update(candidateSha256=sha(path.read_bytes()),status="admission_candidate_review_required",collectionArtifactAndOverlayAdmissionPending=False,productionImporterPending=True,overlaySeparated=True,quotaPolicy={"tariffHistoricalPacingUnchanged":True,"statusHistoricalRunLimit":1500,"statusFailureBudget":48,"statusRequestDelayMs":800,"providerQuotaKnown":False,"statusActivationPending":True})
+    return q
+def admission_review(out):
+    a=P["admissionAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+        prev=json.loads(z.read("summary.json"))
+        need(prev["scheduledQualification"]=="scheduled_entrypoint_fixture_pass" and sha(z.read("v9-scheduled-electroverse.yml.reviewed"))==prev["candidate"]["candidateSha256"],"prior_schedule_candidate")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
+        try:proof=admission_fixture(Path(t)/"admission")
+        except Exception as e:proof={"status":"admission_fixture_blocked",**err(e)}
+    for sid in (FULL,DAILY,STATUS,OVERLAY):rows[sid].update(admissionQualification=proof,newExecution=True)
+    candidate={"status":"not_generated"}
+    if proof["status"]=="admission_fixture_pass":
+        try:candidate=admission_candidate(out)
+        except Exception as e:candidate={"status":"candidate_blocked",**err(e)}
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":4,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"admissionQualification":proof["status"],"candidate":candidate,"supplierCalls":0,"publication":False})
+    need(proof["status"]=="admission_fixture_pass" and candidate["status"]=="admission_candidate_review_required","admission_qualification_failed")
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "admissionAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        admission_review(out)
+        return
     if "scheduledAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         scheduled_review(out)

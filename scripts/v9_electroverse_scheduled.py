@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scheduled Electroverse entrypoint, no public promotion or supplier discovery."""
-import argparse,os,shutil,sys
+import argparse,os,shutil,subprocess,sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/"scripts")]
@@ -82,7 +82,7 @@ def previous(current,out,*,statuses=False,get=gh):
 
 def optional_previous(current,out):
     try:return previous(current,out,statuses=True),None
-    except (OSError,ValueError,TypeError,KeyError,RuntimeError):return None,"optional_status_history_unavailable"
+    except (OSError,ValueError,TypeError,KeyError,RuntimeError,subprocess.SubprocessError):return None,"optional_status_history_unavailable"
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--cron",required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
@@ -96,16 +96,6 @@ def main():
         s=previous(current,a.out/"prior-status",statuses=True)
         status_advance(a.out/"result",t,previous=s)
     else:
-        s,reason=optional_previous(current,a.out/"prior-status")
         initial=bootstrap(a.out/"initial") if t is None else None
-        r,state=tariff_advance(a.out/"result",mode,previous=t,initial=initial)
-        # Overlay is separately diagnostic: tariff checkpoint and complete data remain valid.
-        if r["status"]=="complete":
-            b=a.out/"result/state/baseline"
-            bundle,selection=sh.optional_status(b,s)
-            try:
-                q=overlay_step(a.out/"overlay",b,status_bundle=bundle,runner=clean_runner)
-                write(a.out/"overlay-result.json",{"status":"complete","execution":q,"statusHistoryIssue":reason,"statusSelection":selection,"publication":False})
-            except Exception as e:
-                write(a.out/"overlay-result.json",{"status":"blocked","exceptionType":type(e).__name__,"publication":False})
+        tariff_advance(a.out/"result",mode,previous=t,initial=initial)
 if __name__=="__main__":main()
