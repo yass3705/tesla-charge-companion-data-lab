@@ -1575,7 +1575,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 9349adc22853a760910814478434222d1d81528e
+          ref: 4bad5a9596c40b66cf5ebb0e5cdafd32730037e2
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -1639,5 +1639,32 @@ jobs:
           path: |
             ${{ runner.temp }}/ecarup/result/collections/CH_ewo_ecarup/manifest.json
             ${{ runner.temp }}/ecarup/result/collections/CH_ewo_ecarup/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Derive EBS from the verified eCarUp generation
+        id: ebs
+        if: steps.safe.outcome == 'success'
+        continue-on-error: true
+        run: |
+          python scripts/v9_ebs_scheduled_extension.py --parent "$RUNNER_TEMP/ecarup" --out "$RUNNER_TEMP/ebs"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/ebs"
+      - name: Retain verified EBS collection
+        if: steps.ebs.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-CH_ebs_ecarup
+          path: |
+            ${{ runner.temp }}/ebs/collection/manifest.json
+            ${{ runner.temp }}/ebs/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain EBS provenance
+        if: steps.ebs.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-ebs-generation-proof
+          path: ${{ runner.temp }}/ebs/proof.json
           if-no-files-found: error
           retention-days: 30
