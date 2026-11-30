@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fresh one-generation eCarUp chain; no archived data or unbounded retry."""
-import argparse,collections,hashlib,json,math,os,re,shutil,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
+import argparse,collections,hashlib,http.client,json,math,os,re,shutil,subprocess,sys,time,urllib.error,urllib.parse,urllib.request
 from datetime import datetime,timezone
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -15,17 +15,29 @@ RAW=Path("data/switzerland/ecarup-public-stations.json")
 URL="https://ecarup.com/api/stations"
 GRID=[(45.75+i*.11,5.75+j*.16) for i in range(22) for j in range(33)]
 S={s["id"]:s for s in read_sources()}
-def collect_raw(path,*,grid=GRID,get=urllib.request.urlopen,sleep=time.sleep):
+def fetch_rows(url,*,get=urllib.request.urlopen,sleep=time.sleep):
+    """Retry transport truncation only; never retry HTTP status failures."""
+    for attempt in range(3):
+        try:
+            with get(urllib.request.Request(url,headers={"User-Agent":"eCarUp/2.6.0 Android TCC-readonly","Accept":"application/json"}),timeout=35) as response:
+                require(response.status==200,"ecarup_http_status")
+                data=json.load(response)
+            require(isinstance(data,list),"ecarup_response_schema")
+            return data,attempt
+        except urllib.error.HTTPError:
+            raise
+        except (http.client.IncompleteRead, http.client.RemoteDisconnected, TimeoutError, ConnectionResetError):
+            if attempt==2:raise
+            sleep((5,15)[attempt])
+def collect_raw(path,*,grid=GRID,get=urllib.request.urlopen,sleep=time.sleep,diagnostic=None):
     require(not path.exists(),"new_raw_required")
-    rows={};conflicts=set();attempted=0
+    rows={};conflicts=set();attempted=0;retries=0
     for lat,lon in grid:
         q=urllib.parse.urlencode({"location":f"{lat:.5f},{lon:.5f}","includePartners":"true","onlyAvailable":"false"})
         attempted+=1
-        # A rate-limit or forbidden response terminates this generation. No retry.
-        with get(urllib.request.Request(URL+"?"+q,headers={"User-Agent":"eCarUp/2.6.0 Android TCC-readonly","Accept":"application/json"}),timeout=35) as response:
-            require(response.status==200,"ecarup_http_status")
-            data=json.load(response)
-        require(isinstance(data,list),"ecarup_response_schema")
+        if diagnostic is not None:diagnostic.update(gridIndex=attempted,completedGridUnits=attempted-1,transportRetries=retries)
+        data,extra=fetch_rows(URL+"?"+q,get=get,sleep=sleep)
+        retries+=extra
         for s in data:
             require(isinstance(s,dict),"ecarup_station_schema")
             sid=s.get("ID");a=s.get("Latitude");b=s.get("Longitude")
@@ -44,9 +56,9 @@ def collect_raw(path,*,grid=GRID,get=urllib.request.urlopen,sleep=time.sleep):
     for sid in conflicts:rows.pop(sid,None)
     require(bool(rows) and attempted==len(grid),"ecarup_incomplete_grid")
     ops=collections.Counter((s["ContactDetails"].get("OperatorName") or "").strip() for s in rows.values())
-    doc={"schemaVersion":1,"country":"CH","source":"eCarUp public Android-app API","endpoint":URL,"queryFormat":"location=lat,lng&includePartners=true&onlyAvailable=false","requestCount":attempted,"errorCount":0,"stationCount":len(rows),"operatorCount":len(ops),"operatorSummary":[{"operatorName":k,"stationCount":v} for k,v in ops.most_common()],"errors":[],"stations":list(rows.values()),"quarantinedConflictCount":len(conflicts),"retrievedAt":datetime.now(timezone.utc).isoformat()}
+    doc={"schemaVersion":1,"country":"CH","source":"eCarUp public Android-app API","endpoint":URL,"queryFormat":"location=lat,lng&includePartners=true&onlyAvailable=false","requestCount":attempted+retries,"gridUnits":attempted,"transportRetries":retries,"errorCount":0,"stationCount":len(rows),"operatorCount":len(ops),"operatorSummary":[{"operatorName":k,"stationCount":v} for k,v in ops.most_common()],"errors":[],"stations":list(rows.values()),"quarantinedConflictCount":len(conflicts),"retrievedAt":datetime.now(timezone.utc).isoformat()}
     path.parent.mkdir(parents=True,exist_ok=True);write(path,doc)
-    return {"requests":attempted,"stations":len(rows),"quarantinedConflicts":len(conflicts),"rawSha256":sha(path.read_bytes())}
+    return {"requests":attempted+retries,"gridUnits":attempted,"transportRetries":retries,"stations":len(rows),"quarantinedConflicts":len(conflicts),"rawSha256":sha(path.read_bytes())}
 def run_chain(root,pin,d,raw,*,runner=subprocess.run):
     require(not root.exists(),"new_chain")
     require(sha(pin.read_bytes())==d,"national_pin");validate(pin.read_bytes())
@@ -90,7 +102,7 @@ def main():
     report={"status":"blocked","publication":False,"admitted":False,"freshAcquisition":False}
     try:
         d=acquire(a.out/"national");pin=a.out/"national/national.json";raw=a.out/"raw.json"
-        report["nationalSha256"]=d;report["raw"]=collect_raw(raw);report["freshAcquisition"]=True
+        report["nationalSha256"]=d;report["transportProgress"]={};report["raw"]=collect_raw(raw,diagnostic=report["transportProgress"]);report["freshAcquisition"]=True
         report["rows"]=run_chain(a.out/"chain",pin,d,raw)
         report["status"]="fresh_shared_generation_pass" if all(r["status"]=="ok" for r in report["rows"].values()) else "partial_chain_blocked"
     except urllib.error.HTTPError as e:report.update(httpStatus=e.code,stopOnProviderError=True)
