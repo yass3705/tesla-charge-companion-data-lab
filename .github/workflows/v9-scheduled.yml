@@ -1,5 +1,5 @@
 name: V9 scheduled collections
-run-name: ${{ github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
+run-name: ${{github.event.schedule == '23 5 * * 3' && 'V9 fixed core renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
 on:
   schedule:
     - cron: '37 3 * * *'
@@ -38,6 +38,7 @@ on:
     - cron: '17 2 * * *'
     - cron: '17 2 * * 1'
     - cron: '17 6 * * 0'
+    - cron: '23 5 * * 3'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -880,3 +881,47 @@ jobs:
       - name: Require complete validated generation
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+
+  fixed-core-renewal:
+    name: fixed-core-renewal (${{ matrix.source }})
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON('[{"source":"FR:fixed_tariff_core","slug":"FR_fixed_tariff_core"},{"source":"ES:fixed_tariff_core","slug":"ES_fixed_tariff_core"}]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Renew from last verified generation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: ${{ matrix.source }}
+        run: python scripts/v9_fixed_core_scheduled.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
+      - name: Retain verified generation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/fixed/collection/manifest.json
+            ${{ runner.temp }}/fixed/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain renewal provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-fixed-proof-${{ matrix.slug }}
+          path: ${{ runner.temp }}/fixed/renewal-proof.json
+          if-no-files-found: error
+          retention-days: 30
