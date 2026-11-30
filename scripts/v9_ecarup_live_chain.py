@@ -38,6 +38,7 @@ def collect_raw(path,*,grid=GRID,get=urllib.request.urlopen,sleep=time.sleep,dia
         if diagnostic is not None:diagnostic.update(gridIndex=attempted,completedGridUnits=attempted-1,transportRetries=retries)
         data,extra=fetch_rows(URL+"?"+q,get=get,sleep=sleep)
         retries+=extra
+        if diagnostic is not None:diagnostic.update(completedGridUnits=attempted,transportRetries=retries)
         for s in data:
             require(isinstance(s,dict),"ecarup_station_schema")
             sid=s.get("ID");a=s.get("Latitude");b=s.get("Longitude")
