@@ -271,8 +271,77 @@ def status_history_review(out):
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":2,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"statusHistoryQualification":proof["status"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     need(proof["status"]=="status_history_fixture_pass","status_history_qualification_failed")
+def scheduled_fixture(root):
+    from scripts.v9_electroverse_scheduled import tariff_advance,status_advance,request,DAILY_CRON,FULL_CRON,STATUS_CRON
+    root.mkdir();b=fixture_baseline(root/"initial");a=Collector(fail_once="b")
+    first,m=tariff_advance(root/"one",request(FULL_CRON),initial=b,runner=a,chunk_size=2)
+    need(first["status"]=="checkpoint","scheduled_first_checkpoint")
+    def forbid(*args,**kwargs):raise AssertionError("unexpected_provider_phase")
+    r=status_advance(root/"status-deferred",root/"one/state",runner=forbid,chunk_size=2)
+    need(r["status"]=="deferred" and r["reason"]=="tariff_pending","scheduled_status_deferred")
+    second,m=tariff_advance(root/"two",request(DAILY_CRON),previous=root/"one/state",runner=a,chunk_size=2)
+    need(second["status"]=="checkpoint" and second["mode"]=="full","scheduled_full_priority")
+    third,m=tariff_advance(root/"three",request(DAILY_CRON),previous=root/"two/state",runner=a,chunk_size=2)
+    need(third["status"]=="complete" and third["mode"]=="full" and m["pending"] is None,"scheduled_full_complete")
+    need(a.selections==[["a","b"],["b"],["c"]] and (root/"three/collection/manifest.json").is_file(),"scheduled_exact_retries")
+    need(request(STATUS_CRON)=="status","scheduled_status_slot")
+    reject(lambda:request("0 0 * * *"),"electroverse_cron")
+    return {"status":"scheduled_entrypoint_fixture_pass","onePhasePerSlot":True,"statusDeferredDuringPendingTariffs":True,"exactRetries":a.selections,"completed":m,"supplierCalls":0,"publication":False}
+def schedule_candidate(out):
+    import yaml
+    from scripts.v9_electroverse_scheduled import DAILY_CRON,FULL_CRON,STATUS_CRON,STATUS_JOB,STATUS_ARTIFACT
+    from scripts.v9_electroverse_cycle_history import JOB,ARTIFACT,TITLE
+    base=git("show",P["base"]+":.github/workflows/v9-scheduled.yml")
+    old=yaml.load(base,Loader=yaml.BaseLoader)
+    crons=[x["cron"] for x in old["on"]["schedule"]];new_crons=[DAILY_CRON,FULL_CRON,STATUS_CRON]
+    need(len(crons)==37 and not set(crons)&set(new_crons),"schedule_overlap")
+    head=git("rev-parse","HEAD").strip()
+    def expr(t):return "$"+"{{ "+t+" }}"
+    condition="("+" || ".join("github.event.schedule == '"+x+"'" for x in new_crons)+")"
+    oldname=old["run-name"];prefix="$"+"{{"
+    newname=oldname.replace(prefix,prefix+" "+condition+" && '"+TITLE+"' || ",1)
+    group=old["concurrency"]["group"]
+    need(prefix in group,"schedule_group")
+    newgroup=group.replace(prefix,prefix+" "+condition+" && 'electroverse' || ",1)
+    new=base.replace("run-name: "+oldname,"run-name: "+newname,1).replace("group: "+group,"group: "+newgroup,1).replace("  workflow_dispatch:\n","".join("    - cron: '"+x+"'\n" for x in new_crons)+"  workflow_dispatch:\n",1)
+    def job(name,slots,artifact):
+        cond=" || ".join("github.event.schedule == '"+s+"'" for s in slots)
+        return "\n".join(["  "+name+":","    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && ("+cond+")","    runs-on: ubuntu-24.04","    timeout-minutes: 180","    permissions:","      contents: read","      actions: read","    steps:","      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262","        with:","          ref: "+head,"          persist-credentials: false","      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065","        with:","          python-version: '3.11'","      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020","        with:","          node-version: '22'","      - name: Verify checkout safety","        run: python scripts/public_safety_check.py .","      - name: Advance exactly one provider phase","        env:","          GH_TOKEN: "+expr("github.token"),"          ELECTROVERSE_API_KEY: "+expr("secrets.ELECTROVERSE_API_KEY"),"          SLOT: "+expr("github.event.schedule"),'        run: python scripts/v9_electroverse_scheduled.py --cron "$SLOT" --out "$RUNNER_TEMP/ev"',"      - name: Verify retained state",'        run: python scripts/public_safety_check.py "$RUNNER_TEMP/ev/result/state"',"      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02","        with:","          name: "+artifact,"          path: "+expr("runner.temp")+"/ev/result/state","          if-no-files-found: error","          retention-days: 30","      - name: Retain phase result","        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02","        with:","          name: "+name+"-proof","          path: "+expr("runner.temp")+"/ev/result/result.json","          if-no-files-found: error","          retention-days: 30"])
+    new=new.rstrip()+"\n\n"+job(JOB,[DAILY_CRON,FULL_CRON],ARTIFACT)+"\n\n"+job(STATUS_JOB,[STATUS_CRON],STATUS_ARTIFACT)+"\n"
+    after=yaml.load(new,Loader=yaml.BaseLoader)
+    need([x["cron"] for x in after["on"]["schedule"]]==crons+new_crons,"schedule_scope")
+    need({k:v for k,v in after["on"].items() if k!="schedule"}=={k:v for k,v in old["on"].items() if k!="schedule"},"schedule_triggers")
+    need(set(after["jobs"])-set(old["jobs"])=={JOB,STATUS_JOB} and all(after["jobs"][k]==v for k,v in old["jobs"].items()),"schedule_existing_jobs")
+    need(all(after[k]==old[k] for k in old if k not in ("run-name","concurrency","on","jobs")),"schedule_global")
+    path=out/"v9-scheduled-electroverse.yml.reviewed";path.write_text(new)
+    return {"status":"candidate_review_required","candidateSha256":sha(path.read_bytes()),"checkout":head,"dailyCronUtc":DAILY_CRON,"fullCronUtc":FULL_CRON,"proposedStatusCronUtc":STATUS_CRON,"existingCrons":37,"candidateCrons":40,"installed":False,"statusQuotaReviewPending":True,"collectionArtifactAndOverlayAdmissionPending":True,"publication":False}
+def scheduled_review(out):
+    a=P["scheduledAudit"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    need(all(rows[s]["statusHistoryQualification"]["status"]=="status_history_fixture_pass" for s in (STATUS,OVERLAY)),"status_history_required")
+    with tempfile.TemporaryDirectory() as t,patch.dict(os.environ,ELECTROVERSE_API_KEY="placeholder"):
+        try:proof=scheduled_fixture(Path(t)/"scheduled")
+        except Exception as e:proof={"status":"scheduled_entrypoint_fixture_blocked",**err(e)}
+    for sid in (FULL,DAILY,STATUS,OVERLAY):rows[sid].update(scheduledQualification=proof,newExecution=True)
+    candidate={"status":"not_generated"}
+    if proof["status"]=="scheduled_entrypoint_fixture_pass":
+        try:candidate=schedule_candidate(out)
+        except Exception as e:candidate={"status":"candidate_blocked",**err(e)}
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":4,"outcomes":dict(collections.Counter(r["status"] for r in rows.values())),"scheduledQualification":proof["status"],"candidate":candidate,"supplierCalls":0,"publication":False})
+    need(proof["status"]=="scheduled_entrypoint_fixture_pass" and candidate["status"]=="candidate_review_required","scheduled_qualification_failed")
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "scheduledAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        scheduled_review(out)
+        return
     if "statusHistoryAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         status_history_review(out)

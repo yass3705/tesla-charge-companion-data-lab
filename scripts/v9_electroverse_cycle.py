@@ -59,8 +59,8 @@ def restore_checkpoint(bundle,destination,mode,parent_digest,*,chunk_size=ev.CHU
     require(p==checkpoint_proof(state,mode,parent_digest,chunk_size=chunk_size),"checkpoint_integrity")
     shutil.copytree(state,destination)
 def ensure_no_rewind(old,new):
-    a=checked(old);b=checked(new)
-    require(all(pk in b and timestamp(b[pk])>=timestamp(when) for pk,when in a.items() if pk in mapped(new)),"checked_at_rewind")
+    a=checked(old);b=checked(new);ids=mapped(new)
+    require(all(pk in b and timestamp(b[pk])>=timestamp(when) for pk,when in a.items() if pk in ids),"checked_at_rewind")
 def tariff_step(out,baseline,request,*,pending=None,runner=run_isolated_process,chunk_size=ev.CHUNK_SIZE,full_budget=1800):
     require(not out.exists(),"new_generation_required")
     _,source,parent_digest=validate_baseline(baseline)

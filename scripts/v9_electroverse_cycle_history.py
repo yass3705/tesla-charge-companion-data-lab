@@ -17,7 +17,7 @@ def identity(run,workflow,repository):
             and run.get("event")=="schedule" and run.get("display_title")==TITLE
             and run.get("repository",{}).get("id")==repository and run.get("run_attempt")==1)
 
-def latest(current,workflow,repository,cutoff,get):
+def latest(current,workflow,repository,cutoff,get,*,job=JOB,artifact=ARTIFACT):
     require(identity(current,workflow,repository),"current_cycle_identity")
     seen=set()
     last_number=current["run_number"]
@@ -34,7 +34,7 @@ def latest(current,workflow,repository,cutoff,get):
             require(identity(run,workflow,repository) and run["status"]=="completed","prior_cycle_identity")
             jobs=get(f"actions/runs/{rid}/jobs?per_page=100")
             require(jobs["total_count"]==len(jobs["jobs"]),"cycle_jobs_pagination")
-            match=[j for j in jobs["jobs"] if j["name"]==JOB]
+            match=[j for j in jobs["jobs"] if j["name"]==job]
             require(len(match)==1,"cycle_job_identity")
             j=match[0]
             require(j["run_id"]==rid and j["head_sha"]==run["head_sha"] and j["status"]=="completed","cycle_job_provenance")
@@ -43,7 +43,7 @@ def latest(current,workflow,repository,cutoff,get):
                 continue
             data=get(f"actions/runs/{rid}/artifacts?per_page=100")
             require(data["total_count"]==len(data["artifacts"]),"cycle_artifacts_pagination")
-            matches=[a for a in data["artifacts"] if a["name"]==ARTIFACT]
+            matches=[a for a in data["artifacts"] if a["name"]==artifact]
             require(len(matches)==1 and not matches[0]["expired"],"cycle_state_unavailable")
             a=matches[0];o=a["workflow_run"]
             require(o["id"]==rid and o["head_sha"]==run["head_sha"] and o["head_branch"]=="main" and o["repository_id"]==repository,"cycle_artifact_origin")
