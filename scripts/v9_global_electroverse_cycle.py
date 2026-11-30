@@ -562,8 +562,130 @@ def final_residual_review(out):
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
     write(out/"summary.json",{"accounted":44,"newExecutions":19,"finalResidualOutcomes":{s:rows[s]["finalResidualQualification"]["status"] for s in sorted(targets)},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
 
+
+def final_residual_repair(out):
+    """Repair actual execution failures, retain all other reports unchanged."""
+    from scripts.v9_global_operational_suite import S
+    from scripts.v9_global_recurring_chains import national
+    from scripts.v9_global_closure import safe_path
+    from v9_rebuild import cwd_script,belib,swiss_bundle
+    from v9_rebuild.orchestrator import artifact_digest
+    import importlib,re
+    a=P["finalResidualRepair"]
+    with archive(a["runId"],a["headSha"],a["artifactId"],a["artifactZipSha256"],a["artifactZipBytes"]) as z:
+        old=json.loads(z.read("global-results.json"));rows=old["rows"]
+        need(old["installed"]==91 and old["supplierCalls"]==0 and old["publication"] is False,"prior_scope")
+        need(len(rows)==len({r["source"] for r in rows})==44,"prior_scope")
+        need(all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in rows),"prior_rows")
+        prev=json.loads(z.read("summary.json"))
+        candidate=z.read("v9-scheduled-electroverse.yml.reviewed")
+        need(sha(candidate)==prev["candidate"]["candidateSha256"],"prior_admission_candidate")
+    rows={r["source"]:dict(r,newExecution=False) for r in rows}
+    targets={s for s,r in rows.items() if r.get("finalResidualQualification",{}).get("status")=="contract_still_open" or r.get("finalResidualQualification",{}).get("actualSignedRebuildPass") is False}
+    need(targets==set(a["sources"]) and len(targets)==7,"repair_scope")
+    def exact_bundle(stage):
+        rec=json.loads((ROOT/S["CH:swiss_bundle"]["evidence"]).read_bytes())
+        fs=rec["files"];prefix="objects/CH_swiss_bundle/"+rec["artifactSetSha256"]+"/"
+        with archive(rec["runId"],rec["runHeadSha"],rec["artifactId"],rec["artifactZipSha256"],None) as z:
+            m=json.loads(z.read("manifest.json"))
+            matching=[r for r in m["sources"] if r["source"]=="CH:swiss_bundle"]
+            need(len(matching)==1 and matching[0]["status"]=="ok" and matching[0]["artifact_set_sha256"]==rec["artifactSetSha256"],"bundle_exact_manifest")
+            need(matching[0]["files"]==sorted(fs,key=lambda f:f["path"]),"bundle_manifest_files")
+            for f in fs:
+                p=stage/safe_path(f["path"]);raw=z.read(prefix+f["path"])
+                need(len(raw)==f["bytes"] and sha(raw)==f["sha256"],"bundle_file_integrity")
+                p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+        need(artifact_digest(stage)[0]==rec["artifactSetSha256"],"bundle_set_integrity")
+        return rec
+    with tempfile.TemporaryDirectory() as t:
+        root=Path(t);guard=root/"guard";guard.mkdir()
+        (guard/"sitecustomize.py").write_text("import socket\ndef denied(*a, **k): raise OSError('offline_network_forbidden')\nsocket.socket.connect=denied\nsocket.socket.connect_ex=denied\nsocket.create_connection=denied\nsocket.getaddrinfo=denied\n")
+        env={k:v for k,v in os.environ.items() if not re.search(r"TOKEN|SECRET|API_KEY|PASSWORD|PASS$|SUBSCRIPTION_KEY",k,re.I)}
+        env["PYTHONPATH"]=str(guard)+os.pathsep+str(ROOT)+os.pathsep+str(ROOT/"scripts")
+        probe=subprocess.run([sys.executable,"-c","import socket; socket.create_connection(('example.invalid',443))"],env=env,capture_output=True,text=True,timeout=10)
+        need(probe.returncode!=0 and "offline_network_forbidden" in probe.stderr,"network_guard")
+        n=root/"national";n.mkdir();pin,m=national(n);d=m["sha256"]
+        def invoke(code,args,env2):
+            p=subprocess.run([sys.executable,"-c",code,*map(str,args)],env=env2,cwd=ROOT,capture_output=True,text=True,timeout=900)
+            return p
+        def diagnostic(p):
+            return {"returnCode":p.returncode,"exceptionTypes":sorted(set(re.findall(r"^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception)):",p.stderr,re.M)))}
+        def compare_payload(a,b):
+            def normal(v):
+                if isinstance(v,dict):return {k:normal(x) for k,x in v.items() if k not in ("generatedAt","updatedAt","retrievedAt")}
+                if isinstance(v,list):return [normal(x) for x in v]
+                return v
+            return normal(json.loads(a.read_bytes()))==normal(json.loads(b.read_bytes()))
+        for sid in sorted(targets):
+            prior=rows[sid]["finalResidualQualification"];proof={"status":"repair_blocked","freshAcquisition":False,"recurringQualification":False,"priorRunId":a["runId"],"priorResult":prior}
+            stage=root/(sid.replace(":","_")+"-signed");stage.mkdir();dest=root/(sid.replace(":","_")+"-rebuilt")
+            try:
+                spec=S[sid];proof["stage"]="restore"
+                rec=exact_bundle(stage) if sid=="CH:swiss_bundle" else restore_receipt(spec["evidence"],stage)
+                need(rec["sourceId"]==sid and rec["technicalValidation"]=="PASS","source_receipt")
+                proof.update(artifactId=rec["artifactId"],artifactSetSha256=rec["artifactSetSha256"])
+                proof["stage"]="validate_signed"
+                if sid=="FR:belib":
+                    belib.validate_output(stage)
+                    proof["signedValidatorPass"]=True
+                    proof["status"]="belib_signed_chain_validated_recurring_pending"
+                elif sid=="CH:swiss_bundle":
+                    # Exact object prefix avoids the ambiguous national-file suffix.
+                    swiss_bundle.validate_output(stage)
+                    proof["signedValidatorPass"]=True
+                    source=root/"bundle-input";source.mkdir()
+                    for name in swiss_bundle.verify_inputs(stage,built=True):
+                        p=source/name;p.parent.mkdir(parents=True,exist_ok=True)
+                        original=stage/("input_snapshot/"+name if name==str(swiss_bundle.NATIONAL) else name)
+                        shutil.copy2(original,p)
+                    shutil.copy2(stage/"input-manifest.json",source/"input-manifest.json")
+                    proof["stage"]="bundle_rebuild"
+                    p=invoke("from pathlib import Path; import sys; from v9_rebuild.swiss_bundle import run; run(Path(sys.argv[1]),Path(sys.argv[2]))",[dest,source],env)
+                    proof.update(rebuildProcess=diagnostic(p))
+                    need(p.returncode==0,"bundle_rebuild_failed")
+                    need(compare_payload(stage/swiss_bundle.BUNDLE,dest/swiss_bundle.BUNDLE),"bundle_semantic_parity")
+                    proof.update(actualSignedRebuildPass=True,rebuiltSetSha256=artifact_digest(dest)[0],status="bundle_exact_rebuild_pass_recurring_pending")
+                else:
+                    method=spec["method"];env2=dict(env)
+                    if sid in {"CH:ecarup_owner","CH:ewo_ecarup"}:
+                        need(rec["nationalParent"]["responseSha256"]==d,"national_parent_mismatch")
+                        env2.update(TCC_CH_OICP_FILE=str(pin),TCC_CH_OICP_SHA256=d)
+                        proof["nationalSha256"]=d
+                    validator="import sys; from pathlib import Path; from v9_rebuild.cwd_script import validate_output; validate_output(Path(sys.argv[1]),sys.argv[2])"
+                    p=invoke(validator,[stage,method],env2);proof["validatorProcess"]=diagnostic(p)
+                    need(p.returncode==0,"signed_validator_failed")
+                    proof["signedValidatorPass"]=True
+                    proof["stage"]="actual_rebuild"
+                    # Use exact signed data and current method code explicitly, not a missing script in the archive.
+                    shutil.copytree(stage,dest)
+                    script=ROOT/cwd_script.METHODS[method][0]
+                    output=Path(cwd_script.METHODS[method][1])
+                    proof["methodSha256"]=sha(script.read_bytes())
+                    (dest/output).unlink()
+                    p=subprocess.run([sys.executable,str(script)],env=env2,cwd=dest,capture_output=True,text=True,timeout=600)
+                    proof["rebuildProcess"]=diagnostic(p)
+                    need(p.returncode==0,"historical_method_failed")
+                    p=invoke(validator,[dest,method],env2)
+                    proof["rebuiltValidatorProcess"]=diagnostic(p);need(p.returncode==0,"rebuilt_validator_failed")
+                    need(compare_payload(stage/output,dest/output),"rebuild_semantic_parity")
+                    proof.update(actualSignedRebuildPass=True,rebuiltSetSha256=artifact_digest(dest)[0],status="signed_rebuild_pass_recurring_pending")
+                need(artifact_digest(stage)[0]==rec["artifactSetSha256"],"signed_input_mutation")
+                proof["stage"]="recurring_contract"
+            except Exception as e:proof.update(**err(e))
+            rows[sid].update(finalResidualRepair=proof,newExecution=True)
+            write(out/"individual"/(sid.replace(":","_")+".json"),rows[sid])
+        need(sha(pin.read_bytes())==d,"national_modified")
+    (out/"v9-scheduled-electroverse.yml.reviewed").write_bytes(candidate)
+    for sid,r in sorted(rows.items()):write(out/"individual"/(sid.replace(":","_")+".json"),r)
+    write(out/"global-results.json",{"rows":list(rows.values()),"installed":91,"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+    write(out/"summary.json",{"accounted":44,"newExecutions":7,"repairOutcomes":{s:rows[s]["finalResidualRepair"]["status"] for s in sorted(targets)},"candidate":prev["candidate"],"supplierCalls":0,"publication":False,"carriedFromRun":a["runId"]})
+
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "finalResidualRepair" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        final_residual_repair(out)
+        return
     if "finalResidualAudit" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         final_residual_review(out)
