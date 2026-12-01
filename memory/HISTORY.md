@@ -1,5 +1,9 @@
 ## 2026-12-01 — TCC V9
 
+Run 46735313777 lot 17+3 vérifié, CLI informé via manifeste 834a194 ; run 46739097105 PASS, delta 46740291347 lancé sur 92222b2 (restauration et terminal CH). Voir V9_REBUILD_PROGRESS.md. Aucune publication.
+
+## 2026-12-01 — TCC V9
+
 Finalisation tchat recentrée et qualification globale [46735313777](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/46735313777), commit 84737d0 ; preuves et limites dans V9_REBUILD_PROGRESS.md. Registre de dispositions versionné, pas de publication.
 
 ## 2026-12-01 — Producteur direct DRIVECO identifié pour le canonique France

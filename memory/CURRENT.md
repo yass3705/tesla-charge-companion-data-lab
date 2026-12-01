@@ -1,3 +1,7 @@
+# 1er décembre 2026 — TCC V9, lot CLI vérifié et automatisation dérivée
+
+20 fichiers vérifiés (run 46735313777, ZIP 15536221221), lot CLI prêt pour parité/recette, [passage de relais](GITHUB_HANDOFF_20261201_VERIFIED.md). Run 46739097105 PASS, état 319 fichiers. Qualification delta 46740291347 en cours avant installation du job dérivé. Main/Production inchangés ; aucune fraîcheur globale ni admission. Voir V9_REBUILD_PROGRESS.md.
+
 # 1er décembre 2026 — TCC V9 : lot global tchat en cours
 
 Voir [V9_REBUILD_PROGRESS.md](V9_REBUILD_PROGRESS.md) et [registre de dispositions](../migration/v9/g2-finalization-dispositions-20261201.json). 135/135 traités au pilotage, non PASS strict. Deux préparations d'import réelles PASS ; lot 46735313777 lancé sur 84737d0. Aucun changement Production/CLI. Vérifier résultat avant installation/admission.
