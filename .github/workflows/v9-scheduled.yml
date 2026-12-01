@@ -1928,7 +1928,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           STATE_SEED: '{"runId":46740291347,"headSha":"92222b22d6878b4260b25ccfffb385f9ef2514fa","artifactId":15539210378,"sha256":"4f4ecd6b72e08178e4ae7876410f183c5f4568823f0b0f7929a816698b83db03","bytes":15956425}'
-        run: python scripts/v9_g2_recurring_derived.py --out "$RUNNER_TEMP/derived"
+        run: python -m scripts.v9_g2_recurring_derived --out "$RUNNER_TEMP/derived"
       - name: Verify safe output
         run: python scripts/public_safety_check.py "$RUNNER_TEMP/derived"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -1958,7 +1958,7 @@ jobs:
       - name: Validate exact canonical imports in isolated receiver
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/v9_g2_general_import.py --out "$RUNNER_TEMP/canonical-imports"
+        run: python -m scripts.v9_g2_general_import --out "$RUNNER_TEMP/canonical-imports"
       - name: Verify safe output
         run: python scripts/public_safety_check.py "$RUNNER_TEMP/canonical-imports"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
