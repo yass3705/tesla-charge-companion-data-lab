@@ -31,7 +31,7 @@ jobs:
           test "$(git rev-parse origin/main)" = "f9d2ab3013e6ac0d22467e6a5f53cc8e7009ca44"
           python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
           python scripts/public_safety_check.py .
-          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py scripts/v9_global_post_ebs.py scripts/v9_global_post_waat.py scripts/v9_global_bound_inputs.py v9_rebuild/france_canonical.py scripts/v9_waat_exact_identity.py
+          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py scripts/v9_global_post_ebs.py scripts/v9_global_post_waat.py scripts/v9_global_bound_inputs.py v9_rebuild/france_canonical.py scripts/v9_waat_exact_identity.py scripts/v9_global_waat_handoff.py scripts/v9_izivia_irve_candidate.py
       - name: Exercise tariff checkpoint continuity and signed daily overlay
         env:
           GH_TOKEN: ${{ github.token }}
@@ -306,5 +306,47 @@ jobs:
         with:
           name: tcc-v9-waat-shared-live-candidate
           path: ${{ runner.temp }}/residual/combined
+          if-no-files-found: error
+          retention-days: 30
+
+  live-izivia-irve:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'launch IZIVIA signed IRVE renewal candidate')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Capture official pricing for signed IRVE station candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
+        run: python scripts/v9_izivia_irve_candidate.py --out "$RUNNER_TEMP/izivia"
+      - name: Verify retained proof
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/izivia/proof.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-izivia-irve-proof
+          path: ${{ runner.temp }}/izivia/proof.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify complete candidate
+        id: candidate
+        continue-on-error: true
+        run: |
+          test -f "$RUNNER_TEMP/izivia/candidate/manifest.json"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/izivia/candidate"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.candidate.outcome == 'success'
+        with:
+          name: tcc-v9-izivia-irve-candidate
+          path: ${{ runner.temp }}/izivia/candidate
           if-no-files-found: error
           retention-days: 30
