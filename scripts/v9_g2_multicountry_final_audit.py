@@ -59,6 +59,21 @@ def component_report(state,groups,active):
                 if not any(x[0] is c for x in bound):
                     p=c.get("provenance",{});p=p if isinstance(p,dict) else {}
                     row["otherComponents"].append({"role":c.get("role"),"path":p.get("originalPath"),"countries":c.get("candidateCountries",c.get("countryCounts")),"disposition":"preserved historical or scope reference; no current exact binding, never infer from brand"})
+            # Audit each nested country/role even where one sibling already has a binding.
+            for c in d["components"]:
+                v=c.get("payload")
+                if not isinstance(v,dict):continue
+                for country,parts in v.get("countryComponents",{}).items():
+                    for role,payload in parts.items():
+                        if any(b[1] is parts and b[2]==role for b in bound):continue
+                        p=v.get("provenanceByCountry",{}).get(country,{})
+                        proof=p.get(role,p)
+                        if not isinstance(proof,dict):proof={}
+                        row["otherComponents"].append({"role":role,"country":country,"source":proof.get("sourceId"),"sourceActive":proof.get("sourceId") in active,"path":proof.get("originalPath"),"fileProofs":proof.get("files",[]),"disposition":"explicit nested historical/derived component without exact renewable path; preserve scope"})
+                for country,payload in v.get("countryPayloads",{}).items():
+                    if any(b[1] is v["countryPayloads"] and b[2]==country for b in bound):continue
+                    p=v.get("provenanceByCountry",{}).get(country,{})
+                    row["otherComponents"].append({"country":country,"role":"countryPayload","source":p.get("sourceId"),"sourceActive":p.get("sourceId") in active,"path":p.get("originalPath"),"disposition":"explicit country payload without exact renewable path; preserve scope"})
             if op=="powerdot":
                 part=[c["payload"] for c in d["components"] if c.get("role")=="historical_scope_requires_country_check"];need(len(part)==1,"powerdot_unique_historical_scope")
                 co=collections.Counter((x.get("networkCountryCode"),(x.get("location") or {}).get("countryCode")) for x in part[0]["chargers"])

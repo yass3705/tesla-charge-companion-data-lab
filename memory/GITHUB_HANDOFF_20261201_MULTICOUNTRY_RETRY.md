@@ -1,0 +1,3 @@
+# 2026-12-01 — Reprise audit multi-pays
+
+Run 46758277123 en échec sur assertion powerdot_fr_exact_active : erreur de contrôle (clés (source, job) au lieu des identifiants source). Artefact 15547385727 : SHA256/CRC vérifiés, 320 entrées, 17 enveloppes présentes. Les huit reçus planifiés et leur historique sont passés avant cette assertion ; FR:powerdot_official est effectivement présent dans la matrice active. Correction f428dae, ajout du contrôle exhaustif des composants pays/rôles imbriqués (notamment Lidl, Plenitude, AVIA) et relance du lot sans collecte. Correctif Python main 9c15153 inchangé ; liaison NL Ubitricity encore à qualifier avant installation.
