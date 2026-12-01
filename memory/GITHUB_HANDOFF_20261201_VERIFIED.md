@@ -1,0 +1,5 @@
+# Passage de relais vérifié — 1er décembre 2026
+
+Le [reçu du lot 46735313777](../docs/v9-rebuild/evidence/renewal-20261128/g2-verified-chat-handoff-46735313777.json) fournit les 20 fichiers candidats, leurs empreintes et les limites de provenance. Le CLI peut maintenant exploiter le lot immuable 15536221221 pour la parité, l'intégration et la recette (pas de publication). 17 enveloppes opérateur, 3 agrégats FR/CH construits, 4 réceptions planifiées réelles. 204/240 entrées FR et 39/53 entrées CH sont historiques explicitement épinglées ; aucune fraîcheur globale affirmée.
+
+ChatGPT conserve l'installation des renouvellements automatiques et le suivi des premiers vrais résultats ; run de qualification 46739097105 en cours, commit ff3810a. Les cinq surveillances partielles et les chaînes dont les preuves manquent ne sont pas déclarées strictement validées. Ne pas réouvrir les 135 transferts traités sauf incident concret. Ne pas modifier le runtime ou les anciens chemins avant les tests CLI.
