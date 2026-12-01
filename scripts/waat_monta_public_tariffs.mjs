@@ -19,6 +19,8 @@ if(Boolean(sharedMapPath)!==Boolean(sharedMapSha))throw new Error('shared map pa
 const sharedMapRaw=sharedMapPath?fs.readFileSync(sharedMapPath):null;
 if(sharedMapRaw&&sha(sharedMapRaw)!==sharedMapSha)throw new Error('shared map digest mismatch');
 const sharedMap=sharedMapRaw?JSON.parse(sharedMapRaw.toString('utf8')):null;
+const narrowEvidence=process.env.WAAT_PUBLIC_NARROW_EVIDENCE==='1';
+if(narrowEvidence&&(!sharedMap||sharedMap.scope!=='public_zoom17_narrow_evidence_v1'))throw new Error('narrow evidence map required');
 const checkpointPath=process.env.WAAT_PUBLIC_CHECKPOINT;
 if(sharedMap&&checkpointPath)throw new Error('shared map checkpoint not qualified');
 const checkpointSha=process.env.WAAT_PUBLIC_CHECKPOINT_SHA256;
@@ -132,7 +134,7 @@ async function worker(){
   }
 }
 if(sharedMap){
-  if(sharedMap.schemaVersion!==1||sharedMap.scope!=='public_zoom15_wide_v1'||sharedMap.inventorySha256!==sha(fs.readFileSync(INV))||!Array.isArray(sharedMap.stations)||sharedMap.stations.length!==stationKeys.length)throw new Error('shared map inventory mismatch');
+  if(sharedMap.schemaVersion!==1||sharedMap.scope!==(narrowEvidence?'public_zoom17_narrow_evidence_v1':'public_zoom15_wide_v1')||sharedMap.inventorySha256!==sha(fs.readFileSync(INV))||!Array.isArray(sharedMap.stations)||sharedMap.stations.length!==stationKeys.length)throw new Error('shared map inventory mismatch');
   for(let i=0;i<stationKeys.length;i++){
     const v=sharedMap.stations[i];if(v.stationKey!==stationKeys[i]||!Number.isInteger(v.calls)||v.calls<1||!Array.isArray(v.groups)||new Set(v.groups.map(g=>g.key)).size!==v.groups.length||v.groups.some(g=>!g||typeof g.key!=='string'||g.key!==`${g.document||'group'}:${g.id}`||Object.keys(g).some(k=>!mapFields.has(k))))throw new Error('shared map station contract');
     mapCalls+=v.calls;installMap(v.stationKey,v.groups);
@@ -178,7 +180,7 @@ const outputStations=stations.map(s=>{
   const m=(matches.get(sid)||[]).filter(x=>directKeys.has(x.key)).map(x=>({key:x.key,distanceM:x.distanceM,name:x.name,operator_name:x.operator_name,price_label:x.price_label}));
   return {stationId:s.stationId,stationIdNormalized:s.stationIdNormalized,stationName:s.stationName,address:s.address,coordinates:s.coordinates,evseIdsIrve:s.evseIds||[],maxPowerKw:s.maxPowerKw,montaMatches:m,rankableDirect:false,blockingReason:m.length?'pricing_normalization_pending':'no_current_direct_waat_monta_match'};
 });
-const payload={schemaVersion:'2.0.0',dataset:'waat-monta-public-direct-tariffs-france',operator:'WAAT',operatorPrefix:'FR*WA2',country:'FR',generatedAt:new Date().toISOString(),source:{name:'Monta Web Map public guest API',map:'https://maps.monta.app/',api:'https://api.monta.app/api/v1/',auth:'anonymous public web-map guest session; credential never persisted'},scope:{operatorDirectOnly:true,roamingIncluded:false,residentialIncluded:false,guestPublicApi:true,pricesFailClosedUntilNormalized:true,...(sharedMap?{sharedMapSha256:sharedMapSha,additionalStationMapCalls:0}:{})},counts:{irveStationCount:stations.length,mapCalls,mapErrors,mapErrorStatuses,mapGroupsSeen:groups.size,candidateGroupCount:candidateKeys.size,directWaatGroupCount:direct.length,detailErrors,stationsWithDirectMontaMatch:outputStations.filter(x=>x.montaMatches.length).length},directGroups:direct,stations:outputStations};
+const payload={schemaVersion:'2.0.0',dataset:'waat-monta-public-direct-tariffs-france',operator:'WAAT',operatorPrefix:'FR*WA2',country:'FR',generatedAt:new Date().toISOString(),source:{name:'Monta Web Map public guest API',map:'https://maps.monta.app/',api:'https://api.monta.app/api/v1/',auth:'anonymous public web-map guest session; credential never persisted'},scope:{operatorDirectOnly:true,roamingIncluded:false,residentialIncluded:false,guestPublicApi:true,pricesFailClosedUntilNormalized:true,...(sharedMap?{sharedMapSha256:sharedMapSha,additionalStationMapCalls:0,...(narrowEvidence?{partialNarrowEvidenceOnly:true,sharedMapScope:sharedMap.scope}:{})}:{})},counts:{irveStationCount:stations.length,mapCalls,mapErrors,mapErrorStatuses,mapGroupsSeen:groups.size,candidateGroupCount:candidateKeys.size,directWaatGroupCount:direct.length,detailErrors,stationsWithDirectMontaMatch:outputStations.filter(x=>x.montaMatches.length).length},directGroups:direct,stations:outputStations};
 fs.mkdirSync('data/national',{recursive:true});fs.mkdirSync('data/reports',{recursive:true});
 fs.writeFileSync(OUT,zlib.gzipSync(Buffer.from(JSON.stringify(payload)),{level:9}));
 const priceLabels={};for(const x of direct){const p=String(x.group?.price_label??'').trim();if(p)priceLabels[p]=(priceLabels[p]||0)+1}

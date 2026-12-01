@@ -854,6 +854,11 @@ def recurring_candidate_review(out):
 
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "waatNarrowEvidenceAudit" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        from scripts.v9_waat_narrow_evidence import audit
+        audit(out,P,git)
+        return
     if "remaining17Operational" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         from scripts.v9_swiss_remaining_renewals import audit

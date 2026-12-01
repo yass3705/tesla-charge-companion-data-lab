@@ -9,6 +9,8 @@ const CONCURRENCY=Math.max(1,Math.min(3,Number(process.env.WAAT_CONCURRENCY||2))
 const MAX_MATCH_M=180;
 const EXTRA_MATCH_M=30;
 const SHARED_MAP=process.env.WAAT_SHARED_MAP==='1';
+const RETAIN_NARROW=process.env.WAAT_RETAIN_NARROW_MAP==='1';
+if(SHARED_MAP&&RETAIN_NARROW)throw new Error('conflicting WAAT map scopes');
 const publicLoc=o=>{const m=String(o?.location||'').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);return m?[+m[1],+m[2]]:null};
 function publicCandidates(raw,xy){
   const seen=new Set(),out=[];
@@ -163,7 +165,7 @@ async function worker(){
         if(page)try{j=JSON.parse(txt||'')}catch{}
         if(status===200&&j&&['list','single_list'].some(k=>Array.isArray(j[k]))&&['list','single_list'].every(k=>j[k]==null||Array.isArray(j[k]))){
           const raw=[...(j.list||[]),...(j.single_list||[])];
-          if(SHARED_MAP)publicMap={calls:mapCalls,groups:publicCandidates(raw,st.coordinates)};
+          if(SHARED_MAP||RETAIN_NARROW)publicMap={calls:mapCalls,groups:publicCandidates(raw,st.coordinates)};
           const dedup=[...new Map(raw.map(x=>[`${x.document||''}:${x.id}`,x])).values()];
           const nearby=dedup.map(x=>({x,d:distM(st.coordinates,loc(x))})).filter(y=>WAAT_RE.test(String(y.x?.operator_name||y.x?.operator||''))&&y.d!=null&&y.d<=MAX_MATCH_M).sort((a,b)=>a.d-b.d);
           if(nearby.length){const limit=Math.min(MAX_MATCH_M,Math.max(35,nearby[0].d+EXTRA_MATCH_M));items=nearby.filter(y=>y.d<=limit).map(y=>sanitizeGroup(y.x,y.d));}
@@ -179,7 +181,7 @@ async function worker(){
     const safeConfigs=integrationConfigs(unique,configs);
     const rankableGroups=unique.filter(g=>g.rankable);
     results[idx]={stationId:st.stationId,stationIdNormalized:st.stationIdNormalized,stationName:st.stationName,address:st.address,cityCodeInsee:st.cityCodeInsee,coordinates:st.coordinates,evseIds:(st.evses||[]).map(e=>e.evseIdNormalized),powerKwValues:st.powerKwValues||[],physicalKinds:[...new Set((st.evses||[]).flatMap(evseKinds))],distinctRankablePricesEur:[...new Set(rankableGroups.map(g=>g.directEurPerKwh))],physicalConfigs:configs,mapHttpStatus:status,mapError:error,montaGroups:unique,rankableGroups,integrationConfigs:safeConfigs,rankableDirect:safeConfigs.some(c=>c.rankable),blockingReason:safeConfigs.some(c=>c.rankable)?null:(unique.length?'no_safe_config_match':'no_close_waat_group_found')};
-    if(SHARED_MAP)results[idx].publicMap=publicMap;
+    if(SHARED_MAP||RETAIN_NARROW)results[idx].publicMap=publicMap;
     completed++; if(completed%25===0||completed===stations.length)console.log(`WAAT shard ${SHARD_INDEX}: ${completed}/${stations.length}`);
   }
   if(page)await page.close();
@@ -188,7 +190,7 @@ await Promise.all(Array.from({length:CONCURRENCY},worker));
 if(browser)await browser.close();
 
 const valid=results.filter(Boolean);
-const out={schemaVersion:'2.0.0',dataset:'waat-monta-direct-tariffs-shard',operator:'WAAT',country:'FR',generatedAt:new Date().toISOString(),shardIndex:SHARD_INDEX,shardCount:SHARD_COUNT,sourceInventoryStations:all.length,...(SHARED_MAP?{sharedMapScope:'public_zoom15_wide_v1'}:{}),stations:valid};
+const out={schemaVersion:'2.0.0',dataset:'waat-monta-direct-tariffs-shard',operator:'WAAT',country:'FR',generatedAt:new Date().toISOString(),shardIndex:SHARD_INDEX,shardCount:SHARD_COUNT,sourceInventoryStations:all.length,...(SHARED_MAP?{sharedMapScope:'public_zoom15_wide_v1'}:RETAIN_NARROW?{sharedMapScope:'public_zoom17_narrow_evidence_v1'}:{}),stations:valid};
 fs.mkdirSync('data/shards',{recursive:true});
 const path=`data/shards/waat_monta_shard_${SHARD_INDEX}.json.gz`;
 fs.writeFileSync(path,zlib.gzipSync(Buffer.from(JSON.stringify(out))));
