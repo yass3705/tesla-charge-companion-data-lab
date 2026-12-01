@@ -31,7 +31,7 @@ jobs:
           test "$(git rev-parse origin/main)" = "f9d2ab3013e6ac0d22467e6a5f53cc8e7009ca44"
           python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
           python scripts/public_safety_check.py .
-          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py scripts/v9_global_post_ebs.py scripts/v9_global_post_waat.py scripts/v9_global_bound_inputs.py v9_rebuild/france_canonical.py scripts/v9_waat_exact_identity.py scripts/v9_global_waat_handoff.py scripts/v9_izivia_irve_candidate.py scripts/v9_izivia_capped_tariff_review.py
+          python -m py_compile scripts/v9_global_electroverse_cycle.py scripts/v9_electroverse_cycle.py scripts/v9_global_residual_round.py scripts/v9_residual_renewals.py scripts/v9_global_next_residual.py v9_rebuild/electra_residual_audit.py scripts/v9_global_after_electroverse.py scripts/v9_electra_residual_scheduled.py scripts/v9_waat_shared_map.py scripts/v9_global_final_residual.py scripts/v9_global_residual_live.py scripts/v9_global_resolution.py scripts/v9_bump_scheduled.py scripts/v9_uk_verified_price_scope.py scripts/v9_ecarup_live_chain.py scripts/v9_atlante_live_unified.py scripts/v9_global_post_bump.py scripts/v9_global_post_ecarup.py scripts/v9_ecarup_scheduled.py scripts/v9_uk_manual_price_watch.py scripts/v9_global_post_ecarup_install.py scripts/v9_ebs_shared_input.py scripts/v9_global_remaining_21.py scripts/v9_ebs_scheduled_extension.py scripts/v9_residual_supplier_proofs.py scripts/v9_global_post_ebs.py scripts/v9_global_post_waat.py scripts/v9_global_bound_inputs.py v9_rebuild/france_canonical.py scripts/v9_waat_exact_identity.py scripts/v9_global_waat_handoff.py scripts/v9_izivia_irve_candidate.py scripts/v9_izivia_capped_tariff_review.py scripts/v9_swiss_official_scope.py scripts/v9_qovoltis_diagnostic.py
       - name: Exercise tariff checkpoint continuity and signed daily overlay
         env:
           GH_TOKEN: ${{ github.token }}
@@ -348,5 +348,29 @@ jobs:
         with:
           name: tcc-v9-izivia-irve-candidate
           path: ${{ runner.temp }}/izivia/candidate
+          if-no-files-found: error
+          retention-days: 30
+
+  live-qovoltis-diagnostic:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/rebuild/v9-20261020' && github.event_name == 'push' && github.run_attempt == 1 && contains(github.event.head_commit.message, 'diagnose Qovoltis scheduled failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Exercise existing official Qovoltis predicates without publication
+        run: python scripts/v9_qovoltis_diagnostic.py --out "$RUNNER_TEMP/qovoltis"
+      - name: Verify proof safety
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/qovoltis"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-qovoltis-diagnostic
+          path: ${{ runner.temp }}/qovoltis
           if-no-files-found: error
           retention-days: 30
