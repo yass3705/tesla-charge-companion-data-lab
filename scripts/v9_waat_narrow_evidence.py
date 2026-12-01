@@ -23,6 +23,9 @@ def export_map(shards,target):
     return sha(target.read_bytes())
 def detail(shards,inventory,out,map_path,fixture=None):
     digest=export_map(shards,map_path)
+    return detail_from_map(inventory,out,map_path,digest,fixture)
+def detail_from_map(inventory,out,map_path,digest,fixture=None):
+    need(sha(map_path.read_bytes())==digest,"map_digest")
     def runner(command,**kw):
         env=dict(kw.pop("env"));env.update(WAAT_PUBLIC_SHARED_MAP=str(map_path),WAAT_PUBLIC_SHARED_MAP_SHA256=digest,WAAT_PUBLIC_NARROW_EVIDENCE="1")
         return subprocess.run(command,env=env,**kw)

@@ -88,7 +88,10 @@ def main():
         require(bool(a.waat_adapter_sha),"inventory_adapter_pin")
         restore_waat(raw,parent,a.waat_adapter_sha);out.mkdir()
         os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
-        rows=waat_chain(out,parent)
+        if os.environ.get("WAAT_NARROW_EVIDENCE_CAPTURE")=="1":
+            from scripts.v9_waat_scheduled_evidence import capture_runner
+            rows=waat_chain(out,parent,runner=capture_runner(a.out/"narrow-map.json"))
+        else:rows=waat_chain(out,parent)
     else:
         pin,digest=restore_national(raw,parent,run)
         os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
