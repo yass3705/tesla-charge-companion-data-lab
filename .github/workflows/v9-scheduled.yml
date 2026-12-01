@@ -1937,3 +1937,33 @@ jobs:
           path: ${{ runner.temp }}/derived
           if-no-files-found: error
           retention-days: 30
+
+  import-canonical-candidates:
+    needs: derive-import-candidates
+    if: always() && !cancelled() && needs.derive-import-candidates.result == 'success' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: a9722dbe15d0b96bc003c0edf7ee21dc1ef28b06
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Validate exact canonical imports in isolated receiver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/v9_g2_general_import.py --out "$RUNNER_TEMP/canonical-imports"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/canonical-imports"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-isolated-canonical-imports
+          path: ${{ runner.temp }}/canonical-imports
+          if-no-files-found: error
+          retention-days: 30
