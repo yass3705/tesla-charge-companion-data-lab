@@ -1,3 +1,7 @@
+# 1er décembre 2026 — TCC V9 : lot global tchat en cours
+
+Voir [V9_REBUILD_PROGRESS.md](V9_REBUILD_PROGRESS.md) et [registre de dispositions](../migration/v9/g2-finalization-dispositions-20261201.json). 135/135 traités au pilotage, non PASS strict. Deux préparations d'import réelles PASS ; lot 46735313777 lancé sur 84737d0. Aucun changement Production/CLI. Vérifier résultat avant installation/admission.
+
 ## 2026-12-01 — Producteur direct DRIVECO identifié pour le canonique France
 
 [Reçu de vérification](../docs/v9-rebuild/evidence/renewal-20261128/g2-fr-canonical-driveco-owner.json). Pour data/operator_direct/driveco_evse_tariffs.json, les deux producteurs répertoriés livraient des SHA de fichier différents. La vérification hors réseau des ZIP 15427470222 et 15480593636, des deux adaptateurs épinglés et de la preuve d’admission 15482000834 montre que FR:driveco_evse est l’émetteur direct validé. FR:electroverse_overlay emporte une copie d’entrée pour sa construction eMSP. Les documents diffèrent uniquement par generatedAt, la date de la copie remontant au 19 octobre. Utiliser cette preuve pour préparer le rattachement au producteur direct dans le prochain lot du canonique. Le registre de sélection n’a pas été modifié. FR conserve 35/240 chemins liés et un candidat supplémentaire vérifié. Aucun changement de classement ou de publication.
