@@ -1075,14 +1075,14 @@ jobs:
     needs: reviewed-renewal
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 6 * * 3'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 130
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 03b4b1cc31b68c442d38bb887c0761a106b4850f
+          ref: be10ecf45b0f7062b0288f2efc09b3a4dc936a85
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -1093,6 +1093,7 @@ jobs:
       - name: Restore exact current-run parent and execute chain
         id: collect
         env:
+          WAAT_NARROW_EVIDENCE_CAPTURE: '1'
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
@@ -1163,6 +1164,26 @@ jobs:
       - name: Require complete validated chain
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+      - name: Collect supplemental partial WAAT evidence
+        id: narrow_detail
+        if: steps.safe.outcome == 'success' && steps.collect.outputs.code == '0'
+        continue-on-error: true
+        run: |
+          set +e
+          python scripts/v9_waat_scheduled_evidence.py --chain "$RUNNER_TEMP/chain" --out "$RUNNER_TEMP/narrow-evidence"
+          code=$?
+          test -f "$RUNNER_TEMP/narrow-evidence/proof.json" || exit 1
+          python scripts/public_safety_check.py "$RUNNER_TEMP/narrow-evidence" || exit 1
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Retain partial WAAT evidence or sanitized failure
+        if: steps.narrow_detail.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-waat-narrow-partial-evidence
+          path: ${{ runner.temp }}/narrow-evidence
+          if-no-files-found: error
+          retention-days: 30
 
   powerup-same-run-chain:
     needs: swiss-shared-projection
