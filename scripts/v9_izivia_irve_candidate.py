@@ -43,10 +43,10 @@ def input_generation(root):
     need(sum(counts.values())==668 and len(stations)==counts["known_exact_station_evse"]+counts["candidate_new_requires_official_identity"],"input_scope")
     return {"stations":stations}, {"irveArtifactId":a["artifactId"],"irveSetSha256":a["artifactSetSha256"],"irveAllSha256":m["allSha256"],"panReferenceArtifactId":b["artifactId"],"panReferenceSetSha256":b["artifactSetSha256"],"inputCounts":dict(counts),"inputLedger":ledger,"freshNationalAcquisition":False}
 
-def run(out):
+def run(out,prepared=None):
     with tempfile.TemporaryDirectory() as t:
         temp=Path(t);root=temp/"signed";root.mkdir()
-        doc,proof=input_generation(root)
+        doc,proof=input_generation(root) if prepared is None else prepared
         work=temp/"work";work.mkdir()
         p=work/iz.NATIONAL;p.parent.mkdir(parents=True)
         p.write_bytes(gzip.compress(json.dumps(doc,ensure_ascii=False,separators=(",",":")).encode(),mtime=0))
