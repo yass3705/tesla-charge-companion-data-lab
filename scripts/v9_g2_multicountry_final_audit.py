@@ -76,7 +76,8 @@ def audit(out,plan,git):
     for p in a["prepared"]:
         r,q=audited_receipts(p);runs.append(r);receipts.extend(q)
     need(len(receipts)==8 and len({q["sourceId"] for q in receipts})==8,"eight_actual_receipts")
-    active,unknown=routes(git("show",plan["base"]+":.github/workflows/v9-scheduled.yml"))
+    producer_routes,unknown=routes(git("show",plan["base"]+":.github/workflows/v9-scheduled.yml"))
+    active={v["source"] for v in producer_routes.values()}
     need(not unknown,"all_scheduled_producers_mapped")
     # Verify live history API against the exact five artifact receipts, rather
     # than fetching suppliers or simulating network activity.
