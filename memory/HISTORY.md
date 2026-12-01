@@ -1,5 +1,9 @@
 ## 2026-12-01 — TCC V9
 
+Run 46743295651 PASS, 17 imports isolés vérifiés, 12 routes préservées, main 6fefde0a installé. [Note de reprise](GITHUB_HANDOFF_20261201_IMPORT_INSTALLED.md). Premier run planifié attendu.
+
+## 2026-12-01 — TCC V9
+
 Run 46740291347 PASS, installation ciblée main 736f7138. Qualification de l'import général par contrats existants sur branche rebuild ; voir V9_REBUILD_PROGRESS.md.
 
 ## 2026-12-01 — TCC V9
