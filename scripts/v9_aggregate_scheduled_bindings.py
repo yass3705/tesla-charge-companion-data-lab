@@ -81,7 +81,7 @@ def bindings(ledger,objects,root):
             sid,q,state,f=hit[0];b=(state/path).read_bytes()
             need(len(b)==f["bytes"] and sha(b)==f["sha256"],"bound_file")
             staged.append((path,b))
-            result[path]={"status":"verified_scheduled_binding","source":sid,"runId":q["runId"],"jobId":q["jobId"],"artifactId":q["artifactId"],"artifactSetSha256":q["artifactSetSha256"],"sha256":f["sha256"],"bytes":f["bytes"],"configuredOwners":owners,"historicalSha256":v.get("sha256")}
+            result[path]={"status":"verified_scheduled_binding","source":sid,"runId":q["runId"],"jobId":q["jobId"],"artifactId":q["artifactId"],"artifactSetSha256":q["artifactSetSha256"],"sha256":f["sha256"],"bytes":f["bytes"],"configuredOwners":owners,"historicalSha256":v.get("sha256"),"scheduledWorkflowHeadSha":q["scheduledWorkflowHeadSha"],"fromCurrentMainHead":q["fromCurrentMainHead"],"producerCheckoutSha":q["producerCheckoutSha"],"producerCompletedAt":q["producerCompletedAt"],"latestGenerationProved":False}
             continue
         result[path]={"status":status,"configuredOwners":owners,"historicalSha256":v.get("sha256")}
     root.mkdir(parents=True)
@@ -89,7 +89,8 @@ def bindings(ledger,objects,root):
         f=root/path;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(b)
     need(set(path for path,_ in staged)=={p for p,v in result.items() if v["status"]=="verified_scheduled_binding"},"staged_scope")
     need(all(sha((root/path).read_bytes())==result[path]["sha256"] for path,_ in staged),"staged_hash")
-    return {"status":"partial_explicit_scheduled_inputs","requiredPaths":len(ledger),"verifiedPaths":len(staged),"counts":dict(collections.Counter(v["status"] for v in result.values())),"paths":result,"completeGeneration":len(staged)==len(ledger),"historicalFallbackUsed":False,"automaticPublication":False}
+    current=sum(v["status"]=="verified_scheduled_binding" and v["fromCurrentMainHead"] for v in result.values())
+    return {"status":"partial_explicit_scheduled_inputs","requiredPaths":len(ledger),"verifiedPaths":len(staged),"verifiedCurrentMainPaths":current,"verifiedEarlierMainPaths":len(staged)-current,"counts":dict(collections.Counter(v["status"] for v in result.values())),"paths":result,"completeGeneration":len(staged)==len(ledger),"latestGenerationProved":False,"historicalFallbackUsed":False,"automaticPublication":False}
 
 def audit(out,plan,git):
     a=plan["scheduledBindingAudit"]
@@ -110,10 +111,22 @@ def audit(out,plan,git):
         root=Path(t)
         refs=producer_refs(git("show",plan["base"]+":.github/workflows/v9-scheduled.yml"))
         groups=collections.defaultdict(list)
+        route_failures={}; old_refs={plan["base"]:refs}
         for p in a["scheduledParents"]:
-            need(p["source"] in refs,"reviewed_producer_ref")
-            groups[refs[p["source"]]].append(p["source"])
-        producer={};producer_failures={}
+            sid=p["source"]; run_head=p.get("runHeadSha",plan["base"])
+            try:
+                need(sid in refs,"reviewed_producer_ref")
+                need(re.fullmatch(r"[a-f0-9]{40}",run_head) is not None,"scheduled_workflow_sha")
+                if run_head not in old_refs:
+                    subprocess.run(["git","fetch","--no-tags","--depth=1","--filter=blob:none","origin",run_head],cwd=ROOT,check=True,capture_output=True,timeout=300)
+                    old_refs[run_head]=producer_refs(git("show",run_head+":.github/workflows/v9-scheduled.yml"))
+                if run_head!=plan["base"]:
+                    need(p.get("expectedProducerRef")==refs[sid],"pinned_earlier_producer_ref")
+                need(old_refs[run_head].get(sid)==refs[sid],"reviewed_producer_route_changed")
+                if "expectedProducerRef" in p:need(p["expectedProducerRef"]==refs[sid],"pinned_producer_ref")
+                groups[refs[sid]].append(sid)
+            except Exception as e:route_failures[sid]={"status":"blocked","source":sid,"scheduledWorkflowHeadSha":run_head,**err(e)}
+        producer={};producer_failures=dict(route_failures)
         for ref,ids in groups.items():
             try:producer.update(load_producer_specs(root,ref,ids))
             except Exception as e:
@@ -123,7 +136,9 @@ def audit(out,plan,git):
             try:
                 if sid in producer_failures:
                     reports[sid]=producer_failures[sid];continue
-                q,state=parent(root/sid.replace(":","_"),p,plan["base"],refs[sid],producer[sid])
+                run_head=p.get("runHeadSha",plan["base"])
+                q,state=parent(root/sid.replace(":","_"),p,run_head,refs[sid],producer[sid])
+                q.update(scheduledWorkflowHeadSha=run_head,reviewedCurrentMainHeadSha=plan["base"],fromCurrentMainHead=run_head==plan["base"],sameProducerRefAsCurrent=True,latestGenerationProved=False)
                 objects[sid]=(q,state)
             except Exception as e:q={"status":"blocked","source":sid,**err(e)}
             reports[sid]=q
@@ -134,9 +149,10 @@ def audit(out,plan,git):
             # Retain exact references and hashes, not duplicate raw supplier payloads.
             write(out/"aggregate-inputs"/(sid.replace(":","_")+".json"),q)
             r.update(newExecution=True,scheduledBindingReview=q)
-    write(out/"scheduled-parent-results.json",{"objects":reports,"unpairedArtifacts":a["unpairedArtifacts"],"verifiedSources":len(objects),"selectedSources":len(reports),"producerCheckoutCount":len(groups),"publication":False})
+    current_sources=sum(q["fromCurrentMainHead"] for q,_ in objects.values())
+    write(out/"scheduled-parent-results.json",{"objects":reports,"unpairedArtifacts":a["unpairedArtifacts"],"verifiedSources":len(objects),"verifiedCurrentMainSources":current_sources,"verifiedEarlierMainSources":len(objects)-current_sources,"selectedSources":len(reports),"producerCheckoutCount":len(groups),"latestGenerationProved":False,"observedSeparateFailure":a.get("observedSeparateFailure"),"publication":False})
     for sid,r in sorted(rows.items()):
         r.setdefault("scheduledBindingReview",{"status":"prior_gate_preserved"})
         write(out/"individual"/(sid.replace(":","_")+".json"),r)
     write(out/"global-results.json",{"rows":list(rows.values()),"installed":107,"publication":False,"supplierCalls":0,"carriedFromRun":a["runId"]})
-    write(out/"summary.json",{"accounted":28,"activeRemaining":20,"installed":107,"newExecutions":3,"verifiedScheduledSources":len(objects),"selectedScheduledSources":len(reports),"aggregateVerifiedPaths":{sid:rows[sid]["scheduledBindingReview"]["verifiedPaths"] for sid in ("FR:canonical","FR:treated_reliability","CH:swiss_bundle")},"publication":False})
+    write(out/"summary.json",{"accounted":28,"activeRemaining":20,"installed":107,"newExecutions":3,"verifiedScheduledSources":len(objects),"verifiedCurrentMainSources":current_sources,"verifiedEarlierMainSources":len(objects)-current_sources,"selectedScheduledSources":len(reports),"aggregateVerifiedPaths":{sid:rows[sid]["scheduledBindingReview"]["verifiedPaths"] for sid in ("FR:canonical","FR:treated_reliability","CH:swiss_bundle")},"aggregateEarlierMainPaths":{sid:rows[sid]["scheduledBindingReview"]["verifiedEarlierMainPaths"] for sid in ("FR:canonical","FR:treated_reliability","CH:swiss_bundle")},"latestGenerationProved":False,"publication":False})
