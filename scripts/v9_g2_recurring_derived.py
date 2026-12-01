@@ -234,6 +234,10 @@ def update_operators(state,receipts):
     for x in m:
         if x.get("kind") not in ("inventory_only","separate_native_contract") and x.get("sourceId"):multi[(x["family"],x["path"])].add(x["sourceId"])
     source_map={k:next(iter(v)) for k,v in multi.items() if len(v)==1}
+    # The existing DOT-NL collector includes the exact official UB2 PAYG overlay.
+    # A previous envelope treated it as a legacy-only component; the approved
+    # producer and exact path are now verified in the scheduled receipt.
+    source_map[("ubitricity","data/operator_direct/ubitricity_nl_payg_exact_overlay.json")]="NL:dotnl"
     changed=[];blocked=[];considered=set()
     for op,file in sorted(ops.items()):
         p=state/"operators"/file;raw=p.read_bytes();doc=json.loads(gzip.decompress(raw))
@@ -263,6 +267,11 @@ def update_operators(state,receipts):
                         if not newer(q,prior):continue
                         try:
                             b,proof=get_raw(path,q,f);v=json_payload(path,b);compatible(parent[key],v)
+                            if op=="ubitricity" and sid=="NL:dotnl":
+                                need(v.get("dataset")=="nl-ubitricity-direct-payg-exact-overlay" and v.get("country")=="NL" and v.get("partyId")=="UB2" and v.get("policy")==parent[key].get("policy"),"ubitricity_nl_exact_scope")
+                                if c.get("role")=="nl_historical_only_legacy_unavailable":
+                                    c["role"]="nl_exact_overlay_verified_receipt"
+                                    c["qualification"]="verified_scheduled_input_not_fresh_tariff_assertion"
                             parent[key]=v;old["renewalReceipt"]=proof
                             if old is c:
                                 old.update(sourceRun=q["runId"],sourceArtifact=q["artifactId"],sourceSha256=proof["sha256"],sourceBytes=proof["bytes"])
