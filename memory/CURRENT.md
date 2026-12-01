@@ -1,3 +1,7 @@
+# 1er décembre 2026 — TCC V9, renouvellement dérivé installé
+
+Run 46740291347 PASS, main 736f7138 job dérivé installé. Premier résultat planifié à vérifier. Qualification globale import isolé des contrats existants en cours ; conserver distinction CLI et absence d'admission. Voir V9_REBUILD_PROGRESS.md.
+
 # 1er décembre 2026 — TCC V9, lot CLI vérifié et automatisation dérivée
 
 20 fichiers vérifiés (run 46735313777, ZIP 15536221221), lot CLI prêt pour parité/recette, [passage de relais](GITHUB_HANDOFF_20261201_VERIFIED.md). Run 46739097105 PASS, état 319 fichiers. Qualification delta 46740291347 en cours avant installation du job dérivé. Main/Production inchangés ; aucune fraîcheur globale ni admission. Voir V9_REBUILD_PROGRESS.md.

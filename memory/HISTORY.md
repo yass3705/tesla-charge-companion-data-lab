@@ -1,5 +1,9 @@
 ## 2026-12-01 — TCC V9
 
+Run 46740291347 PASS, installation ciblée main 736f7138. Qualification de l'import général par contrats existants sur branche rebuild ; voir V9_REBUILD_PROGRESS.md.
+
+## 2026-12-01 — TCC V9
+
 Run 46735313777 lot 17+3 vérifié, CLI informé via manifeste 834a194 ; run 46739097105 PASS, delta 46740291347 lancé sur 92222b2 (restauration et terminal CH). Voir V9_REBUILD_PROGRESS.md. Aucune publication.
 
 ## 2026-12-01 — TCC V9
