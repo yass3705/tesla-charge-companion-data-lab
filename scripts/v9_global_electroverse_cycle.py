@@ -854,6 +854,11 @@ def recurring_candidate_review(out):
 
 def main(out):
     out.mkdir(parents=True,exist_ok=True)
+    if "derivedRenewalRepair" in P:
+        need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
+        from scripts.v9_g2_recurring_derived import audit_delta
+        audit_delta(out,P,git)
+        return
     if "derivedRenewal" in P:
         need(git("rev-parse",P["base"]+":.github/workflows/v9-scheduled.yml").strip()==P["mainWorkflowBlob"],"main_workflow_blob")
         from scripts.v9_g2_recurring_derived import audit

@@ -13,7 +13,7 @@ from scripts.v9_g2_finish_chat import open_pin,collect,prepared,select_fr,select
 from scripts.v9_global_parent_chains import err
 from scripts.v9_global_import_transport import eligible_run,fetch_workflow
 from scripts.v9_electroverse_cycle_history import all_items
-from scripts.v9_swiss_remaining_renewals import verify_national
+from scripts.v9_swiss_remaining_renewals import verify_national,PRODUCER
 from scripts.v9_swiss_shared_projection import ROUTES
 from v9_rebuild import france_canonical as fc,swiss_bundle as sb,swiss_integration as si
 from scripts.atlante.extract_atlante import validate_unified
@@ -43,7 +43,7 @@ def unpack_state(z,out):
     m=json.loads(z.read(prefix+"state-manifest.json"))
     need(m["schemaVersion"]==1 and m["files"],"state_manifest")
     for path,digest in m["files"].items():
-        raw=z.read(prefix+"state/"+safe_path(path));need(sha(raw)==digest,"state_payload_sha")
+        raw=z.read(prefix+"state/"+safe_path(path).as_posix());need(sha(raw)==digest,"state_payload_sha")
         stage_path(out/"state",path,raw)
     (out/"state-manifest.json").write_bytes(z.read(prefix+"state-manifest.json"))
     return verify_state(out)
@@ -117,6 +117,8 @@ def national_generation(rid,receipts):
     r=gh("actions/runs/"+str(rid));need(eligible_run(r),"national_scheduled_origin")
     jobs=all_items(gh,f"actions/runs/{rid}/jobs?per_page=100","jobs");j,=[x for x in jobs if x["name"]=="swiss-shared-projection"]
     need(j["conclusion"]=="success" and j["head_sha"]==r["head_sha"] and j["run_id"]==rid,"national_job")
+    body=yaml.load(fetch_workflow(r["head_sha"]),Loader=yaml.BaseLoader)
+    need(body["jobs"]["swiss-shared-projection"]["steps"][0]["with"]["ref"]==PRODUCER,"national_producer_pin")
     arts=all_items(gh,f"actions/runs/{rid}/artifacts?per_page=100","artifacts");a,=[x for x in arts if x["name"]=="tcc-v9-swiss-national-generation"]
     with archive(rid,r["head_sha"],a["id"],a["digest"].split(":",1)[1],a["size_in_bytes"]) as z:
         raw=z.read("national/national.json");m=json.loads(z.read("national/manifest.json"));g=json.loads(z.read("projections/generation.json"))
@@ -128,8 +130,52 @@ def national_generation(rid,receipts):
         q=by[sid];v=g["rows"][sid]
         need(v["status"]=="ok" and v["nationalSha256"]==d and v["artifactSetSha256"]==q["artifactSetSha256"],"projection_generation_binding")
     return raw,d,a["id"],by
+def same_run_proof(rid,name,file,jobname):
+    r=gh("actions/runs/"+str(rid));need(eligible_run(r),"proof_scheduled_origin")
+    jobs=all_items(gh,f"actions/runs/{rid}/jobs?per_page=100","jobs");j,=[x for x in jobs if x["name"]==jobname]
+    need(j["conclusion"]=="success" and j["head_sha"]==r["head_sha"] and j["run_id"]==rid,"chain_job")
+    arts=all_items(gh,f"actions/runs/{rid}/artifacts?per_page=100","artifacts");a,=[x for x in arts if x["name"]==name]
+    with archive(rid,r["head_sha"],a["id"],a["digest"].split(":",1)[1],a["size_in_bytes"]) as z:
+        need(set(z.namelist())=={file},"proof_archive_entries");p=json.loads(z.read(file))
+    need(p["publication"] is False,"chain_no_publication")
+    return p,a["id"]
+
+def powerup_inputs(rid,d,national_aid,by):
+    parent="CH:powerup_monta";terminal="CH:powerup_closeout"
+    if not {parent,terminal}<=set(by):return {},{"status":"deferred_missing_complete_chain"}
+    p,aid=same_run_proof(rid,"tcc-v9-powerup-chain-proof","chain-result.json","powerup-same-run-chain")
+    need(p["mode"]=="powerup" and p["parent"]["runId"]==rid and p["parent"]["artifactId"]==national_aid,"powerup_parent")
+    a,b=p["rows"][parent],p["rows"][terminal]
+    need(a["status"]==b["status"]=="ok" and a["nationalSha256"]==d and a["artifactSetSha256"]==by[parent]["artifactSetSha256"]==b["parentSetSha256"] and b["artifactSetSha256"]==by[terminal]["artifactSetSha256"],"powerup_exact_chain")
+    path="data/switzerland/powerup-monta-direct-tariffs.json"
+    f,=[f for f in by[parent]["files"] if f["path"]==path];raw,_=get_raw(path,by[parent],f)
+    q=by[terminal];f,=[f for f in q["files"] if f["path"]=="inputs/powerup-initial.json"];embedded,_=get_raw(f["path"],q,f)
+    need(raw==embedded,"powerup_embedded_initial")
+    f,=[f for f in q["files"] if f["path"]==path];raw,rec=get_raw(path,q,f);rec.update(chainProofArtifactId=aid,nationalSha256=d,freshTariffProof=False)
+    return {path:(raw,rec)},{"status":"same_generation_terminal_verified","proofArtifactId":aid}
+
+def ecarup_inputs(rid,d,national_aid,by):
+    ids={"CH:ecarup_owner","CH:ecarup_coordinate","CH:ecarup_finalization","CH:ewo_ecarup"}
+    if not ids<=set(by):return {},{"status":"deferred_missing_complete_chain"}
+    p,aid=same_run_proof(rid,"tcc-v9-ecarup-generation-proof","proof.json","ecarup-shared-renewal")
+    need(p["status"]=="complete" and p["nationalSha256"]==d and p["parent"]["artifactId"]==national_aid and p["parent"]["runId"]==rid,"ecarup_parent")
+    for sid in ids:
+        v=p["rows"][sid];need(v["status"]=="ok" and v["nationalSha256"]==d and v["rawSha256"]==p["rawSha256"] and v["artifactSetSha256"]==by[sid]["artifactSetSha256"],"ecarup_same_generation")
+    paths={"data/switzerland/ecarup-owner-direct-tariffs.json":"CH:ecarup_finalization","data/switzerland/ecarup-owner-coordinate-safe-overlay.json":"CH:ecarup_finalization","data/switzerland/ewo-ecarup-direct-tariffs.json":"CH:ewo_ecarup"}
+    result={}
+    for path,sid in paths.items():
+        q=by[sid];f,=[x for x in q["files"] if x["path"]==path];raw,rec=get_raw(path,q,f);rec.update(chainProofArtifactId=aid,nationalSha256=d);result[path]=(raw,rec)
+    ebs="CH:ebs_ecarup";ebs_status="not_available"
+    if ebs in by:
+        try:
+            e,eid=same_run_proof(rid,"tcc-v9-ebs-generation-proof","proof.json","ecarup-shared-renewal")
+            need(e["status"]=="complete" and e["nationalSha256"]==d and e["rawSha256"]==p["rawSha256"] and e["parentSetSha256"]==by["CH:ecarup_owner"]["artifactSetSha256"] and e["artifactSetSha256"]==by[ebs]["artifactSetSha256"],"ebs_exact_chain")
+            path="data/switzerland/ebs-ecarup-direct-tariffs.json";q=by[ebs];f,=[x for x in q["files"] if x["path"]==path];raw,rec=get_raw(path,q,f);rec.update(chainProofArtifactId=eid,nationalSha256=d);result[path]=(raw,rec);ebs_status="verified"
+        except Exception as e:ebs_status="blocked"
+    return result,{"status":"same_generation_terminal_verified","proofArtifactId":aid,"ebs":ebs_status}
+
 def update_ch(state,receipts):
-    path=state/"ch-selection.json";sel=read_json(path);owners=read_json(state/"owners.json")["ch"];changed=[];blocked=[]
+    path=state/"ch-selection.json";sel=read_json(path);owners=read_json(state/"owners.json")["ch"];changed=[];blocked=[];chains={}
     national=str(sb.NATIONAL);rids=sorted({q["runId"] for q in receipts if q["sourceId"] in ROUTES and q["runId"]>sel[national].get("runId",0)},reverse=True)
     for rid in rids[:1]:
         staged={};proofs={}
@@ -141,8 +187,14 @@ def update_ch(state,receipts):
                 q=by[sid];f,=[f for f in q["files"] if f["path"]==p];raw,proof=get_raw(p,q,f)
                 compatible(json_payload(p,(state/"ch"/p).read_bytes()),json_payload(p,raw));staged[p]=raw;proofs[p]=proof
             need(len(staged)==len(ROUTES)+1,"national_projection_complete")
-            # PowerUp and eCarUp are separate chains. Preserve their historical signed
-            # scope until their own exact same-generation terminal proof is checked.
+            for name,fn in (("powerup",powerup_inputs),("ecarup",ecarup_inputs)):
+                try:
+                    inputs,proof=fn(rid,d,aid,by)
+                    for path,(raw,rec) in inputs.items():
+                        need(path in sel,"chain_path_in_bundle");compatible(json_payload(path,(state/"ch"/path).read_bytes()),json_payload(path,raw))
+                    for path,(raw,rec) in inputs.items():staged[path]=raw;proofs[path]=rec
+                    chains[name]=proof
+                except Exception as e:chains[name]={"status":"blocked_last_good_preserved",**err(e)}
             for p,raw in staged.items():stage_path(state/"ch",p,raw);sel[p]=proofs[p];changed.append(p)
         except Exception as e:blocked.append({"runId":rid,"scope":"national_projection",**err(e)})
     # Swisscharge is a separately sealed source, not a projection of this OICP generation.
@@ -155,7 +207,7 @@ def update_ch(state,receipts):
                 raw,proof=get_raw(p,q,f);compatible(json_payload(p,(state/"ch"/p).read_bytes()),json_payload(p,raw))
                 stage_path(state/"ch",p,raw);sel[p]=proof;changed.append(p)
             except Exception as e:blocked.append({"source":q["sourceId"],"path":p,**err(e)})
-    write(path,sel);return {"changed":sorted(set(changed)),"blocked":blocked,"separateChainsRetained":["CH:powerup_closeout","CH:ecarup_finalization","CH:ebs_ecarup","CH:ewo_ecarup"]}
+    write(path,sel);return {"changed":sorted(set(changed)),"blocked":blocked,"chainResults":chains}
 def component_bindings(doc,op,source_map):
     # Yield exact paths, owners and mutable payload locations. Never bind by brand alone.
     for c in doc.get("components",[]):
@@ -211,8 +263,12 @@ def update_operators(state,receipts):
                         if not newer(q,prior):continue
                         try:
                             b,proof=get_raw(path,q,f);v=json_payload(path,b);compatible(parent[key],v)
-                            if parent[key]==v:continue
                             parent[key]=v;old["renewalReceipt"]=proof
+                            if old is c:
+                                old.update(sourceRun=q["runId"],sourceArtifact=q["artifactId"],sourceSha256=proof["sha256"],sourceBytes=proof["bytes"])
+                            else:
+                                old.update(sourceId=sid,sourceRun=q["runId"],sourceArtifact=q["artifactId"],originalPath=path,originalFileSha256=proof["sha256"],latestGenerationProved=False)
+                                if "derivedComponentUpdate" in c:c["derivedComponentUpdate"]["latestRenewalReceipt"]=proof
                             updates.append({"source":sid,"path":path,"proof":proof})
                         except Exception as e:blocked.append({"operator":op,"source":sid,"path":path,**err(e)})
             need(doc["publication"] is False and doc["runtimeAdmission"] is False,"operator_not_admitted")
@@ -256,6 +312,7 @@ def prior_state(current,seed,out):
         r=gh("actions/runs/"+str(o["id"]));need(r["workflow_id"]==current["workflow_id"] and r["event"]=="schedule","state_workflow")
         jobs=all_items(gh,f"actions/runs/{o['id']}/jobs?per_page=100","jobs");match=[j for j in jobs if j["name"]==JOB]
         if len(match)!=1 or match[0]["conclusion"]!="success":continue
+        need(match[0]["run_id"]==o["id"] and match[0]["head_sha"]==o["head_sha"],"state_job_origin")
         need(not a["expired"],"last_verified_state_expired")
         with open_pin(pin_for(a)) as z:return unpack_state(z,out)
     with open_pin(seed) as z:return unpack_state(z,out)
@@ -272,6 +329,7 @@ def receipt_history(current,meta):
             jobs=all_items(gh,f"actions/runs/{o['id']}/jobs?per_page=100","jobs")
             hit=[j for j in jobs if j["name"]=="prepare-import-inputs" and j["conclusion"]=="success"]
             if len(hit)!=1:continue
+            need(hit[0]["run_id"]==o["id"] and hit[0]["head_sha"]==o["head_sha"],"receipt_job_origin")
             need(not a["expired"],"prepared_receipt_expired")
             with open_pin(pin_for(a)) as z:
                 res=json.loads(z.read("result.json"));need(res["runId"]==o["id"] and res["sourceHead"]==o["head_sha"] and res["publication"] is False and res["runtimeAdmission"] is False,"receipt_origin")
@@ -309,6 +367,56 @@ def audit(out,plan,git):
     candidate=candidate_workflow(body,head,{"runId":0,"headSha":head,"artifactId":0,"sha256":"pending","bytes":0})
     (out/"v9-scheduled-derived-reviewed.template.yml").write_text(candidate)
     write(out/"summary.json",{"status":"candidate_pass","actualInputs":len(q),"families":17,"threeAggregateCandidates":True,"statePaths":len(verify_state(seed)["files"]),"idempotentReplay":True,"tamperedStateRejected":True,"workflowTemplateSha256":sha(candidate.encode()),"newCronExpressions":0,"firstActualSchedulePending":True,"supplierCalls":0,"publication":False,"runtimeAdmission":False})
+def audit_delta(out,plan,git):
+    """Reuse the previous qualification state if it passed; test the runtime restore
+    path and previously verified PowerUp chain. No new supplier requests."""
+    import io,zipfile
+    a=plan["derivedRenewalRepair"];r=gh("actions/runs/"+str(a["priorRunId"]))
+    need(r["head_sha"]==a["priorHeadSha"] and r["status"]=="completed","prior_audit_identity")
+    seed=out/"bootstrap"
+    if r["conclusion"]=="success":
+        jobs=all_items(gh,f"actions/runs/{r['id']}/jobs?per_page=100","jobs");j,=[j for j in jobs if j["name"]=="audit"]
+        need(j["conclusion"]=="success" and j["head_sha"]==r["head_sha"],"prior_audit_success")
+        arts=all_items(gh,f"actions/runs/{r['id']}/artifacts?per_page=100","artifacts");x,=[x for x in arts if x["name"]=="tcc-v9-global-electroverse-cycle"]
+        with open_pin(pin_for(x)) as z:
+            prev=json.loads(z.read("summary.json"));need(prev["status"]=="candidate_pass" and prev["idempotentReplay"] and prev["tamperedStateRejected"],"prior_candidate_proof")
+            m=unpack_state(z,seed)
+    else:
+        seed.mkdir();bootstrap(seed,plan);m=verify_state(seed)
+    q=[]
+    for p in plan["chatFinalization"]["prepared"]:
+        rr,_=prepared(p);q.extend(rr.values())
+    result=derive(seed,q,dict(m["meta"],appliedReceipts=sorted(q["artifactId"] for q in q)))
+    before=digest_paths(seed/"state")
+    fr=update_fr(seed/"state",q);ch=update_ch(seed/"state",q);op=update_operators(seed/"state",q)
+    need(not fr["changed"] and not ch["changed"] and not op["changed"] and before==digest_paths(seed/"state"),"idempotent_delta")
+    # Test the exact ZIP restore contract, both bootstrap-prefixed and live state.
+    for prefix in ("","bootstrap/"):
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,"w",compression=zipfile.ZIP_DEFLATED) as z:
+            for path in sorted((seed/"state").rglob("*")):
+                if path.is_file():z.write(path,prefix+path.relative_to(seed).as_posix())
+            z.write(seed/"state-manifest.json",prefix+"state-manifest.json")
+        with zipfile.ZipFile(b) as z,tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"restore";unpack_state(z,p);need(digest_paths(p/"state")==before,"state_zip_roundtrip")
+            f=next(x for x in (p/"state/fr").rglob("*") if x.is_file());f.write_bytes(f.read_bytes()+b"\n")
+            try:verify_state(p)
+            except ValueError:pass
+            else:raise ValueError("tampered_restored_state_accepted")
+    # Reuse the two full signed PowerUp receipts already reviewed, not a new
+    # national acquisition; this exercises exact terminal ownership in real data.
+    proof=json.loads((ROOT/"docs/v9-rebuild/evidence/renewal-20261128/g2-swiss-input-paths-46725337992.json").read_bytes())
+    pw=proof["powerUp"];by={v["sourceId"]:v for v in (pw["parentReceipt"],pw["terminalReceipt"])}
+    paths,p=powerup_inputs(proof["sourceRunId"],proof["national"]["rawNationalSha256"],proof["national"]["artifactId"],by)
+    need(p["status"]=="same_generation_terminal_verified" and len(paths)==1,"actual_powerup_terminal")
+    need(powerup_inputs(proof["sourceRunId"],proof["national"]["rawNationalSha256"],proof["national"]["artifactId"],{})[1]["status"]=="deferred_missing_complete_chain","missing_chain_fail_closed")
+    # eCarUp has no fresh complete scheduled Wednesday generation yet; keep explicit.
+    need(ecarup_inputs(proof["sourceRunId"],proof["national"]["rawNationalSha256"],proof["national"]["artifactId"],{})[1]["status"]=="deferred_missing_complete_chain","missing_ecarup_fail_closed")
+    body=git("show",plan["base"]+":.github/workflows/v9-scheduled.yml");head=git("rev-parse","HEAD").strip()
+    candidate=candidate_workflow(body,head,{"runId":0,"headSha":head,"artifactId":0,"sha256":"pending","bytes":0})
+    (out/"v9-scheduled-derived-reviewed.template.yml").write_text(candidate)
+    write(out/"summary.json",{"status":"candidate_pass","priorQualificationRun":r["id"],"priorConclusion":r["conclusion"],"actualPreparedInputs":len(q),"families":17,"threeAggregateCandidates":True,"statePaths":len(verify_state(seed)["files"]),"idempotentReplay":True,"tamperedStateRejected":True,"stateArchiveRoundtrip":True,"actualPowerUpTerminalProof":p,"ecarupFirstLiveProofPending":True,"workflowTemplateSha256":sha(candidate.encode()),"newCronExpressions":0,"firstActualSchedulePending":True,"supplierCalls":0,"publication":False,"runtimeAdmission":False})
+
 def main():
     p=argparse.ArgumentParser();p.add_argument("--out",type=Path,required=True);a=p.parse_args()
     need(not a.out.exists() and not a.out.resolve().is_relative_to(ROOT),"isolated_output")
