@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bind verified scheduled objects, never manufacture missing aggregate inputs."""
-import collections,json,tempfile,shutil,re
+import collections,json,tempfile,shutil,re,subprocess,sys,os
+import yaml
 from pathlib import Path
 from scripts.v9_global_closure import write,sha,gh,REPO_ID,safe_path
 from scripts.v9_g2_final_six_batch import archive,need
@@ -9,9 +10,44 @@ from scripts.v9_residual_renewals import S
 from scripts.v9_verified_renewal_inputs import verified_state
 from scripts.v9_fixed_core_scheduled import WORKFLOW,restore
 from v9_rebuild.orchestrator import artifact_digest
+ROOT=Path(__file__).resolve().parents[1]
 
-def parent(root,p,base):
-    sid=p["source"];spec=S[sid]
+def producer_refs(workflow):
+    doc=yaml.safe_load(workflow)
+    job=doc['jobs']['direct-evidence'];checkout=job['steps'][0]['with']['ref']
+    default=re.fullmatch(r"\$\{\{ matrix\.ref \|\| '([a-f0-9]{40})' \}\}",checkout)
+    need(default is not None,'direct_checkout_contract')
+    refs={v['source']:v.get('ref',default.group(1)) for v in job['strategy']['matrix']['include']}
+    reviewed=doc['jobs']['reviewed-renewal'];need(reviewed['steps'][0]['with']['ref']=='${{ matrix.ref }}','reviewed_checkout_contract')
+    expr=reviewed['strategy']['matrix']['include']
+    for block in re.findall(r"'\s*(\[\{.*?\}\])\s*'",expr):
+        for v in json.loads(block):
+            need(v['source'] not in refs,'duplicate_route')
+            refs[v['source']]=v['ref']
+    need(all(re.fullmatch(r'[a-f0-9]{40}',v) for v in refs.values()),'producer_ref_format')
+    return refs
+
+def load_producer_specs(root,ref,ids):
+    # The reviewed workflow chooses a specific source-code checkout; verify the
+    # registry using that checkout, not the current consumer adapter digest.
+    need(re.fullmatch(r'[a-f0-9]{40}',ref) is not None,'producer_sha')
+    subprocess.run(['git','fetch','--no-tags','--depth=1','--filter=blob:none','origin',ref],cwd=ROOT,check=True,capture_output=True,timeout=300)
+    work=root/ref
+    try:
+        subprocess.run(['git','worktree','add','--detach',str(work),ref],cwd=ROOT,check=True,capture_output=True,timeout=420)
+        got=subprocess.check_output(['git','rev-parse','HEAD'],cwd=work,text=True).strip();need(got==ref,'producer_checkout')
+        env={k:v for k,v in os.environ.items() if not re.search(r'TOKEN|SECRET|API_KEY|PASSWORD',k,re.I)}
+        env['PYTHONPATH']=str(work)+os.pathsep+str(work/'scripts')
+        code="import json,sys; from v9_rebuild.orchestrator import read_sources; wanted=set(sys.argv[1:]); print(json.dumps({s['id']:s for s in read_sources() if s['id'] in wanted}))"
+        raw=subprocess.check_output([sys.executable,'-c',code,*sorted(ids)],cwd=work,env=env,text=True,timeout=180)
+        out=json.loads(raw);need(set(out)==set(ids),'producer_registry_scope');return out
+    finally:
+        if work.exists():subprocess.run(['git','worktree','remove','--force',str(work)],cwd=ROOT,capture_output=True,timeout=180,check=True)
+
+
+def parent(root,p,base,producer_ref,spec):
+    sid=p["source"];consumer=S[sid]
+    need(spec['id']==sid and spec['module']==consumer['module'] and spec['output_file']==consumer['output_file'] and spec['secret_names']==consumer['secret_names'],'consumer_contract_mismatch')
     r=gh("actions/runs/"+str(p["runId"]))
     need(r["head_sha"]==base and r["head_branch"]=="main" and r["event"]=="schedule" and r["status"]=="completed" and r["repository"]["id"]==REPO_ID and r["workflow_id"]==WORKFLOW and r["run_attempt"]==1,"scheduled_run_identity")
     j=gh("actions/jobs/"+str(p["jobId"]))
@@ -22,7 +58,7 @@ def parent(root,p,base):
     state=verified_state(root,spec)
     digest,files=artifact_digest(state)
     need(info["artifactSetSha256"]==digest,"scheduled_set")
-    return {"status":"verified_scheduled_object","source":sid,"runId":r["id"],"jobId":j["id"],"artifactId":a["id"],"artifactZipSha256":p["sha256"],"artifactSetSha256":digest,"registryManifestSha256":spec["manifest_sha256"],"files":files,"producerCompletedAt":j.get("completed_at"),"collectionManifestSha256":sha((root/"manifest.json").read_bytes())},state
+    return {"status":"verified_scheduled_object","source":sid,"runId":r["id"],"jobId":j["id"],"artifactId":a["id"],"artifactZipSha256":p["sha256"],"artifactSetSha256":digest,"producerCheckoutSha":producer_ref,"registryManifestSha256":spec["manifest_sha256"],"consumerRegistryManifestSha256":consumer["manifest_sha256"],"registryVersionChanged":spec["manifest_sha256"]!=consumer["manifest_sha256"],"files":files,"producerCompletedAt":j.get("completed_at"),"collectionManifestSha256":sha((root/"manifest.json").read_bytes())},state
 
 def bindings(ledger,objects,root):
     # The ledger is an exact path and configured-owner contract, not filename similarity.
@@ -62,7 +98,7 @@ def audit(out,plan,git):
         need(old["installed"]==107 and old["publication"] is False,"prior_scope")
         need(len(prior)==len({r["source"] for r in prior})==28 and all(json.loads(z.read("individual/"+r["source"].replace(":","_")+".json"))==r for r in prior),"prior_rows")
     q=a["qovoltisProof"]
-    with archive(a["runId"],a["headSha"],q["artifactId"],q["sha256"],q["bytes"]) as z:
+    with archive(q["runId"],q["headSha"],q["artifactId"],q["sha256"],q["bytes"]) as z:
         proof=json.loads(z.read("proof.json"))
         need(proof["status"]=="official_source_unavailable" and proof["pages"]["nomadTerms"]["httpStatus"]==proof["pages"]["adHoc"]["httpStatus"]==522 and proof["pages"]["dataGouvOrg"]["status"]==200,"qovoltis_http_scope")
     write(out/"qovoltis-scheduled-failure.json",{"status":"supplier_origin_unavailable","proof":proof,"preserveLastGood":True,"methodChange":False,"retryLaunched":False})
@@ -72,10 +108,22 @@ def audit(out,plan,git):
     objects={};reports={}
     with tempfile.TemporaryDirectory() as t:
         root=Path(t)
+        refs=producer_refs(git("show",plan["base"]+":.github/workflows/v9-scheduled.yml"))
+        groups=collections.defaultdict(list)
+        for p in a["scheduledParents"]:
+            need(p["source"] in refs,"reviewed_producer_ref")
+            groups[refs[p["source"]]].append(p["source"])
+        producer={};producer_failures={}
+        for ref,ids in groups.items():
+            try:producer.update(load_producer_specs(root,ref,ids))
+            except Exception as e:
+                for sid in ids:producer_failures[sid]={"status":"blocked","source":sid,"producerCheckoutSha":ref,**err(e)}
         for p in a["scheduledParents"]:
             sid=p["source"];need(sid not in reports,"duplicate_selected_source")
             try:
-                q,state=parent(root/sid.replace(":","_"),p,plan["base"])
+                if sid in producer_failures:
+                    reports[sid]=producer_failures[sid];continue
+                q,state=parent(root/sid.replace(":","_"),p,plan["base"],refs[sid],producer[sid])
                 objects[sid]=(q,state)
             except Exception as e:q={"status":"blocked","source":sid,**err(e)}
             reports[sid]=q
@@ -86,7 +134,7 @@ def audit(out,plan,git):
             # Retain exact references and hashes, not duplicate raw supplier payloads.
             write(out/"aggregate-inputs"/(sid.replace(":","_")+".json"),q)
             r.update(newExecution=True,scheduledBindingReview=q)
-    write(out/"scheduled-parent-results.json",{"objects":reports,"unpairedArtifacts":a["unpairedArtifacts"],"verifiedSources":len(objects),"selectedSources":len(reports),"publication":False})
+    write(out/"scheduled-parent-results.json",{"objects":reports,"unpairedArtifacts":a["unpairedArtifacts"],"verifiedSources":len(objects),"selectedSources":len(reports),"producerCheckoutCount":len(groups),"publication":False})
     for sid,r in sorted(rows.items()):
         r.setdefault("scheduledBindingReview",{"status":"prior_gate_preserved"})
         write(out/"individual"/(sid.replace(":","_")+".json"),r)
