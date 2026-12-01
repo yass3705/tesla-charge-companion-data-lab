@@ -1903,3 +1903,37 @@ jobs:
           path: ${{ runner.temp }}/inputs
           if-no-files-found: error
           retention-days: 30
+
+  derive-import-candidates:
+    needs: prepare-import-inputs
+    if: always() && !cancelled() && needs.prepare-import-inputs.result == 'success' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
+    concurrency:
+      group: v9-derived-candidate-state
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 92222b22d6878b4260b25ccfffb385f9ef2514fa
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Derive verified aggregate and operator candidates
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE_SEED: '{"runId":46740291347,"headSha":"92222b22d6878b4260b25ccfffb385f9ef2514fa","artifactId":15539210378,"sha256":"4f4ecd6b72e08178e4ae7876410f183c5f4568823f0b0f7929a816698b83db03","bytes":15956425}'
+        run: python scripts/v9_g2_recurring_derived.py --out "$RUNNER_TEMP/derived"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/derived"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-derived-candidate-state
+          path: ${{ runner.temp }}/derived
+          if-no-files-found: error
+          retention-days: 30
