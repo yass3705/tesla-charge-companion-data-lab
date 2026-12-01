@@ -31,6 +31,10 @@ Les fixtures et anciennes preuves servent à confirmer qu'une méthode transfér
 
 **Ubitricity NL :** l'acquisition historique à deux scripts absents est classée legacy_method_unavailable, désactivée, avec intégrateur et candidat last-good conservés. Ne pas rouvrir ce dossier automatiquement et ne pas le faire bloquer la migration d'autres sources.
 
+### Séparation clôture des transferts et recette moteur — décision utilisateur du 1er décembre 2026
+
+Le transfert d'un fichier opérateur unifié est traité dès que son transfert Data Lab et son intégrité sont prouvés. Ne pas attendre la parité runtime CLI pour clôturer le pilotage des transferts. La parité et le retrait des anciennes dépendances restent requis avant bascule runtime, et le renouvellement automatique est une qualification distincte. Atlante FR/IT suit la même règle que les autres opérateurs. Ne pas confondre 135/135 traités (dont exceptions acceptées) et G2 strict PASS. ChatGPT finalise les fichiers uniques, les cadences et transferts/imports automatiques ; CLI reçoit le lot consolidé pour intégration et recette globale. Ne pas rouvrir les transferts clos sans incident concret.
+
 ### Mutualisation des fichiers opérateur (décision utilisateur du 29 novembre 2026)
 
 Priorité confirmée le 29/11 : terminer les transferts résiduels avant de reprendre le chantier de mutualisation. Ensuite inventorier exhaustivement TOUS les opérateurs présents dans plusieurs pays V9, y compris les sources déjà transférées et non encore regroupées, puis consolider leurs fichiers tarifaires, adapter les renouvellements et prouver la parité runtime. La consolidation ne doit pas constituer un nouveau blocage des transferts; conserver les identités CPO, les pays et les canaux, sans nouvelle extension runtime implicite.
