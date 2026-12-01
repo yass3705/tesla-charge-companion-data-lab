@@ -62,7 +62,9 @@ def routes(body):
                 result[k]={"source":sid,"job":job,"ref":ref,"matrix":bool(v),"artifact":PREFIX+sid.replace(":","_")}
     return result,unknown
 def eligible_run(run):
-    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1 and run["status"]=="completed" and run["path"]==PATH
+    common=run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1 and run["path"]==PATH
+    same_run=(run["status"]=="in_progress" and os.environ.get("GITHUB_EVENT_NAME")=="schedule" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and str(run["id"])==os.environ.get("GITHUB_RUN_ID") and run["head_sha"]==os.environ.get("GITHUB_SHA"))
+    return common and (run["status"]=="completed" or same_run)
 def matches(j,r):
     n=j["name"];sid=r["source"];job=r["job"]
     return n==job if not r["matrix"] else n==job+" ("+sid+")" or n.startswith(job+" ("+sid+",")
