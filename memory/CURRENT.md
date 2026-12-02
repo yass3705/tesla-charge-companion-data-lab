@@ -1,3 +1,7 @@
+## 2026-12-02 — TCC V9, intégration et recette CLI
+
+Préproduction à 41 sources [vérifiée](https://6b107cee072211478eaa4963--tcc-v9-preproduction-20261028.netlify.app) et rollback conservé. Réception des 17 enveloppes et trois agrégats, sept fichiers opérateur servis avec fragments antérieurs identiques. Les routes canoniques planifiées atteignent la réception isolée. Admission automatique des générations modifiées ouverte. [Reprise CLI](MAC_PREVIEW_PROGRESS_20261202.md).
+
 # 1er décembre 2026 — TCC V9, renouvellement dérivé installé
 
 Run 46740291347 PASS, main 736f7138 job dérivé installé. Premier résultat planifié à vérifier. Qualification globale import isolé des contrats existants en cours ; conserver distinction CLI et absence d'admission. Voir V9_REBUILD_PROGRESS.md.

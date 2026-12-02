@@ -1,3 +1,7 @@
+## 2026-12-02 — TCC V9, intégration et recette CLI
+
+Intégration Production `b6a140e3b6afd76ae7244a73daf56006777ed6e1`, 17 enveloppes et 3 agrégats vérifiés, récepteur sur runs planifiés 46829381231 et 46934897964. Nouveau brouillon isolé, recette Firefox et retour arrière prouvés, aucune promotion globale ni publication. [Reçu](https://github.com/yass3705/tesla-charge-companion-production/blob/b6a140e3b6afd76ae7244a73daf56006777ed6e1/docs/v9-rebuild/evidence/cli-multicountry-preview-20261202.json) · [Journal CLI](MAC_PREVIEW_PROGRESS_20261202.md).
+
 ## 2026-12-02 — Clôture tchat TCC V9
 
 Run 46834095319 PASS, AVIA paire atomique installée sur main a34c4da. 17/17 regroupements du périmètre qualifié, 15 exclusions, 135/135 transferts traités; surveillance distincte, G2 strict et G9 non déclarés PASS. [Handoff CLI](GITHUB_HANDOFF_20261202_CHAT_CLOSED.md).
