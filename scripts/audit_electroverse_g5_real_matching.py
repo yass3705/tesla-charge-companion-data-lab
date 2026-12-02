@@ -239,6 +239,22 @@ def candidate_checks(s,n,loc,nsite,exact,alias,owner_unique,source_unique,site_c
             "dc_within_candidate_band":delta<=15 if delta is not None and n["mode"]=="DC" else None,
             "power_justification":power_reason}
 
+def read_status_evidence(status, om, renewal):
+    status_sha = None
+    if renewal is not None and renewal["optionalStatus"] == "optional_status_missing":
+        if ((status/"manifest.json").exists() or om["statusGate"].get("statusEvidenceIssue") != "snapshot_missing"
+                or om["statusGate"].get("statusEvidenceSha256") is not None or renewal["statusArtifact"] is not None):
+            raise ValueError("Optional status disposition contradicts the supplied evidence")
+        status_doc={}
+    else:
+        sm=read(status/"manifest.json")
+        status_sha=sha(status/"manifest.json")
+        if renewal is not None and status_sha != renewal["statusManifestSha256"]:
+            raise ValueError("Renewed status integrity mismatch")
+        status_doc=gz(status/sm["ledger"])
+    return status_doc, status_sha
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--workspace",type=Path,required=True)
@@ -247,6 +263,7 @@ def main():
     parser.add_argument("--national-provenance",type=Path,required=True)
     parser.add_argument("--overlay",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
+    parser.add_argument("--renewal-proof",type=Path,help="Pinned inputs for a scheduled offline comparison")
     parser.add_argument("--power-scope",type=Path)
     parser.add_argument("--ac-tolerance",action="store_true")
     args=parser.parse_args()
@@ -313,8 +330,12 @@ def main():
                 old_target[key].add(offer["id"])
                 for pk in pks: links[(loc,pk)].add((key,offer["id"],text(md.get("identityMode"))))
     status=work/"data/electroverse/live_statuses"
-    sm=read(status/"manifest.json")
-    status_doc=gz(status/sm["ledger"])
+    renewal = read(args.renewal_proof) if args.renewal_proof else None
+    if renewal is not None:
+        for path, key in ((cache/"manifest.json","tariffManifestSha256"),(overlay/"manifest.json","overlayManifestSha256"),(map_path,"mappingSha256")):
+            if sha(path) != renewal[key]:
+                raise ValueError("Renewed source integrity mismatch: "+key)
+    status_doc,status_sha=read_status_evidence(status,om,renewal)
     screened=dt.datetime.fromisoformat(om["statusGate"]["faultCheckedAt"].replace("Z","+00:00"))
     def fault(loc,pk):
         value=text(status_doc.get("locations",{}).get(loc,{}).get(pk)).upper() or "MISSING"
@@ -522,9 +543,10 @@ def main():
         "powerScopeEvidenceSha256":POWER_SCOPE_SHA256 if args.power_scope else None,
         "acToleranceKw":AC_TOLERANCE_KW if args.ac_tolerance else None,
         "nationalManifestSha256":sha(master/"manifest.json"),"nationalAllSha256":mm["allSha256"],"nationalSourceDate":mm.get("sourceRetrievedAt"),
-        "electroverseTariffArtifact":14760747281,"electroverseStatusArtifact":14838028097,
+        "electroverseTariffArtifact":renewal["dailyArtifact"] if renewal else 14760747281,
+        "electroverseStatusArtifact":renewal["statusArtifact"] if renewal else 14838028097,
         "tariffManifestSha256":sha(cache/"manifest.json"),"mappingSha256":sha(map_path),
-        "statusManifestSha256":sha(status/"manifest.json"),"overlayManifestSha256":sha(overlay/"manifest.json"),
+        "statusManifestSha256":status_sha,"overlayManifestSha256":sha(overlay/"manifest.json"),
         "operatorRegistrySha256":sha(review/"g5-operator-crosswalk-review.json"),"aliasEvidenceSha256":alias_provenance,
         "nationalStations":len(sites),"nationalEvseIds":len(active),"nationalConnectorProfiles":len(target),
         "nationalStaticStations":mm["stationCount"],"nationalStaticEvseIds":mm["pdcCount"],
@@ -547,6 +569,8 @@ def main():
             "MATCH_VALIDATED is matching/scope only; price calculation, technical fault eligibility and promotion are separate.",
             "Artifact is a queryable candidate archive; durable post-expiry retention and Production generation binding are still required."],
         "supplierCalls":0,"automaticPublication":False}
+    if renewal is not None:
+        summary["renewalProvenance"]=renewal
     db.executemany("INSERT INTO metadata VALUES(?,?)",[(k,dump(v)) for k,v in summary.items()])
     db.commit()
     if db.execute("PRAGMA integrity_check").fetchone()[0]!="ok":raise ValueError("Decision index integrity failed")

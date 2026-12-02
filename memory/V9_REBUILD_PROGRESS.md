@@ -2835,3 +2835,5 @@ Le pilote 46152098913 confirme cinq jobs et archives complètes : e-Totem après
 2 décembre — Génération planifiée DRIVECO et Suisse qualifiée dans un nouveau bundle local à 41 sources. [Preuves, état servi et reprise Mac](MAC_PREVIEW_PROGRESS_20261202.md#admission-de-la-génération-planifiée-du-2-décembre).
 
 2 décembre — Admissions CLI France, Suisse et Royaume-Uni, nouvelle génération IONITY sur quatre pays. [État local, run britannique, preuves et reprise](MAC_PREVIEW_PROGRESS_20261202.md#génération-opérateur-et-rejeu-ubitricity-uk).
+
+2 décembre au soir — [Renouvellement privé, recette 41 sources et nouveau journal Electroverse isolé](MAC_PREVIEW_PROGRESS_20261202.md). G2–G8 restent ouverts sur leurs critères globaux.
