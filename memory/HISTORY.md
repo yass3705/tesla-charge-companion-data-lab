@@ -1,3 +1,7 @@
+## 2026-12-02 — Clôture tchat TCC V9
+
+Run 46834095319 PASS, AVIA paire atomique installée sur main a34c4da. 17/17 regroupements du périmètre qualifié, 15 exclusions, 135/135 transferts traités; surveillance distincte, G2 strict et G9 non déclarés PASS. [Handoff CLI](GITHUB_HANDOFF_20261202_CHAT_CLOSED.md).
+
 ## 2026-12-01 — TCC V9
 
 Run 46743295651 PASS, 17 imports isolés vérifiés, 12 routes préservées, main 6fefde0a installé. [Note de reprise](GITHUB_HANDOFF_20261201_IMPORT_INSTALLED.md). Premier run planifié attendu.
