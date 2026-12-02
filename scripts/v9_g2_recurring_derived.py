@@ -216,7 +216,7 @@ def avia_fr_layout(doc):
     hits=[c["payload"] for c in doc["components"] if c.get("role")=="prior_distinct_identities"]
     need(len(hits)==1,"avia_envelope")
     parent=hits[0];parts=parent["countryComponents"]["FR"];proof=parent["provenanceByCountry"]["FR"]
-    need(parent.get("operator") in ("AVIA","avia","AVIA VOLT / Picoty + AVIA CH"),"avia_identity")
+    need(parent.get("operator")=="AVIA family","avia_identity")
     need(set(parts)==set(AVIA_FR_ROLES) and proof["sourceId"]==AVIA_FR_SOURCE and {f["path"] for f in proof["files"]}==set(AVIA_FR_PATHS.values()),"avia_exact_pair_provenance")
     return parent,parts,proof
 def validate_avia_pair(parts):
