@@ -208,6 +208,48 @@ def update_ch(state,receipts):
                 stage_path(state/"ch",p,raw);sel[p]=proof;changed.append(p)
             except Exception as e:blocked.append({"source":q["sourceId"],"path":p,**err(e)})
     write(path,sel);return {"changed":sorted(set(changed)),"blocked":blocked,"chainResults":chains}
+AVIA_FR_SOURCE="FR:avia_picoty_extract"
+AVIA_FR_ROLES=("avia_volt_picoty_irve_extract","avia_volt_picoty_station_index")
+AVIA_FR_PATHS={r:"data/national/"+r+".json" for r in AVIA_FR_ROLES}
+def avia_fr_layout(doc):
+    need(doc["operatorFamily"]=="avia","avia_family")
+    hits=[c["payload"] for c in doc["components"] if c.get("role")=="prior_distinct_identities"]
+    need(len(hits)==1,"avia_envelope")
+    parent=hits[0];parts=parent["countryComponents"]["FR"];proof=parent["provenanceByCountry"]["FR"]
+    need(parent.get("operator") in ("AVIA","avia","AVIA VOLT / Picoty + AVIA CH"),"avia_identity")
+    need(set(parts)==set(AVIA_FR_ROLES) and proof["sourceId"]==AVIA_FR_SOURCE and {f["path"] for f in proof["files"]}==set(AVIA_FR_PATHS.values()),"avia_exact_pair_provenance")
+    return parent,parts,proof
+def validate_avia_pair(parts):
+    a,b=(parts[r] for r in AVIA_FR_ROLES)
+    need(a["dataset"]=="avia-volt-picoty-pan-irve-extract" and b["dataset"]=="avia-volt-picoty-station-index" and b["sourceDataset"]==a["dataset"] and a["schemaVersion"]==b["schemaVersion"] and a["generatedAt"]==b["generatedAt"] and a["counts"]==b["counts"],"avia_same_generation")
+    scope=a["scope"]
+    need(scope["country"]=="FR" and scope["operatorPrefixNormalized"]=="FRPY2" and scope["physicalCpoDirectInventory"] is True and scope["roamingTariffsIncluded"] is False,"avia_fr_identity")
+    def index(d):
+        m={}
+        for s in d["stations"]:
+            k=s["stationId"];ids=s["pdcIds"]
+            need(k.startswith("FRPY2") and k not in m and len(set(ids))==len(ids) and all(x.startswith("FRPY2") for x in ids),"avia_station_pdc_identity")
+            m[k]=set(ids)
+        return m
+    x,y=index(a),index(b)
+    need(x and x==y and len(x)==a["counts"]["stationCount"] and all(s["pdcCount"]==len(s["pdcIds"]) for s in b["stations"]),"avia_index_parity")
+    return {"stations":len(x),"pdcReferences":sum(len(v) for v in x.values()),"pdcWithTarificationRaw":a["counts"]["pdcWithTarificationRaw"]}
+def apply_avia_pair(doc,q,reader=get_raw):
+    parent,old,p=avia_fr_layout(doc)
+    need(q["sourceId"]==AVIA_FR_SOURCE and q["technicalValidation"]=="PASS" and q["publication"] is False and q["runtimeAdmission"] is False,"avia_receipt_scope")
+    new={};proofs={};files=[]
+    # Stage BOTH signed files and compare their shared generation before any mutation.
+    for role,path in AVIA_FR_PATHS.items():
+        f,=[x for x in q["files"] if x["path"]==path]
+        raw,proof=reader(path,q,f)
+        need(len(raw)==f["bytes"] and sha(raw)==f["sha256"] and proof["artifactId"]==q["artifactId"] and proof["runId"]==q["runId"] and proof["sha256"]==f["sha256"],"avia_file_receipt")
+        v=json_payload(path,raw);compatible(old[role],v)
+        new[role]=v;proofs[role]=proof;files.append({"path":path,"bytes":f["bytes"],"sha256":f["sha256"]})
+    counts=validate_avia_pair(new)
+    prior=copy.deepcopy(p)
+    pnew=dict(p,sourceRun=q["runId"],sourceArtifact=q["artifactId"],files=files,renewalReceipt={"runId":q["runId"],"artifactId":q["artifactId"],"jobCompletedAt":q["jobCompletedAt"],"artifactSetSha256":q["artifactSetSha256"],"files":proofs,"sameGeneration":True,"currentTariffProved":False})
+    parent["countryComponents"]["FR"]=new;parent["provenanceByCountry"]["FR"]=pnew
+    return [{"source":AVIA_FR_SOURCE,"path":AVIA_FR_PATHS[r],"proof":proofs[r],"atomicPair":True} for r in AVIA_FR_ROLES]
 def component_bindings(doc,op,source_map):
     # Yield exact paths, owners and mutable payload locations. Never bind by brand alone.
     for c in doc.get("components",[]):
@@ -256,6 +298,17 @@ def update_operators(state,receipts):
                     except Exception as e:blocked.append({"operator":op,"source":q["sourceId"],**err(e)})
         else:
             need(doc["operatorFamily"]==op,"operator_identity")
+            if op=="avia":
+                for q in sorted(receipts,key=receipt_order):
+                    if q["sourceId"]!=AVIA_FR_SOURCE:continue
+                    try:
+                        _,_,proof=avia_fr_layout(doc)
+                        old=proof.get("renewalReceipt",{"runId":proof["sourceRun"],"artifactId":proof["sourceArtifact"]})
+                        if not newer(q,old):continue
+                        hit={f["path"] for f in q["files"]}&set(AVIA_FR_PATHS.values())
+                        considered.update((AVIA_FR_SOURCE,p) for p in hit)
+                        updates.extend(apply_avia_pair(doc,q))
+                    except Exception as e:blocked.append({"operator":op,"source":AVIA_FR_SOURCE,"scope":"atomic_fr_pair",**err(e)})
             for c,parent,key,sid,path,old in list(component_bindings(doc,op,source_map)):
                 for q in sorted(receipts,key=receipt_order):
                     if q["sourceId"]!=sid:continue
