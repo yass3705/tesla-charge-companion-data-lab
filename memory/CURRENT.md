@@ -3591,3 +3591,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 28 novembre — CLI Mac. Le brouillon isolé à 41 sources a passé sa recette technique et le rollback. Les seize dossiers ont une décision et les nouvelles admissions restent liées à leurs prises exactes. Production 9ac2f6b. Les reçus du run global restent suivis par ChatGPT. [État, preuves et prochaine reprise](MAC_PREVIEW_PROGRESS_20261128.md#28-novembre--qualification-des-seize-dossiers-et-recette-à-41-sources).
 
 2 décembre — Génération planifiée DRIVECO et Suisse qualifiée dans un nouveau bundle local à 41 sources. [Preuves, état servi et reprise Mac](MAC_PREVIEW_PROGRESS_20261202.md#admission-de-la-génération-planifiée-du-2-décembre).
+
+2 décembre — Admissions CLI France, Suisse et Royaume-Uni, nouvelle génération IONITY sur quatre pays. [État local, run britannique, preuves et reprise](MAC_PREVIEW_PROGRESS_20261202.md#génération-opérateur-et-rejeu-ubitricity-uk).

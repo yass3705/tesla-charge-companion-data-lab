@@ -2833,3 +2833,5 @@ Le pilote 46152098913 confirme cinq jobs et archives complètes : e-Totem après
 28 novembre — Décision utilisateur G7/G8. La latence du test de charge à 100 km en zone très dense est reportée au backlog post-finalisation. Les optimisations et preuves sont conservées. Les performances courantes, la couverture, les stations et la précision restent dans la recette. Priorité Mac aux données qualifiées, aux contrôles fonctionnels et à la recette finale. Le périmètre GitHub de ChatGPT demeure défini par le passage de relais. [Cahier des charges](../docs/v9-rebuild/PROJECT_SPEC_G0_G9.md) · [Reprise Mac](MAC_PREVIEW_PROGRESS_20261128.md).
 
 2 décembre — Génération planifiée DRIVECO et Suisse qualifiée dans un nouveau bundle local à 41 sources. [Preuves, état servi et reprise Mac](MAC_PREVIEW_PROGRESS_20261202.md#admission-de-la-génération-planifiée-du-2-décembre).
+
+2 décembre — Admissions CLI France, Suisse et Royaume-Uni, nouvelle génération IONITY sur quatre pays. [État local, run britannique, preuves et reprise](MAC_PREVIEW_PROGRESS_20261202.md#génération-opérateur-et-rejeu-ubitricity-uk).

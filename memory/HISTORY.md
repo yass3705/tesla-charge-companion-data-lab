@@ -3282,3 +3282,5 @@ Run 46316868819 SUCCESS, artifact 15332456019 377354 bytes SHA256 4f02f3672a706d
 
 
 2 décembre — Génération planifiée DRIVECO et Suisse qualifiée dans un nouveau bundle local à 41 sources. [Preuves, état servi et reprise Mac](MAC_PREVIEW_PROGRESS_20261202.md#admission-de-la-génération-planifiée-du-2-décembre).
+
+2 décembre — Admissions CLI France, Suisse et Royaume-Uni, nouvelle génération IONITY sur quatre pays. [État local, run britannique, preuves et reprise](MAC_PREVIEW_PROGRESS_20261202.md#génération-opérateur-et-rejeu-ubitricity-uk).
