@@ -3599,3 +3599,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 3 décembre — [Recette PAYG NL, projection Electroverse exacte et reprise du consommateur privé](MAC_PREVIEW_PROGRESS_20261203.md).
 
 3 décembre — Le brouillon à 42 sources sert le second snapshot planifié et vérifié sur les neuf pays. Recette distante validée pour ce candidat. L’identité PAYG Ubitricity réduit la couverture tarifée à Londres et la clôture globale des portes reste ouverte. [Preuves, rollback et reprise Mac](MAC_PREVIEW_PROGRESS_20261203.md#brouillon-effectivement-servi-et-preuves-synchronisées).
+
+3 décembre — Le paquet privé de migration a été vérifié et restauré sur le Mac. Il inclut le dernier snapshot privé, deux retours arrière et les journaux de rapprochement. [SHA et reprise](MAC_PREVIEW_PROGRESS_20261203.md#paquet-privé-de-migration).
