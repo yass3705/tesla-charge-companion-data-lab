@@ -3595,3 +3595,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 2 décembre — Admissions CLI France, Suisse et Royaume-Uni, nouvelle génération IONITY sur quatre pays. [État local, run britannique, preuves et reprise](MAC_PREVIEW_PROGRESS_20261202.md#génération-opérateur-et-rejeu-ubitricity-uk).
 
 2 décembre au soir — [Renouvellement privé, recette 41 sources et nouveau journal Electroverse isolé](MAC_PREVIEW_PROGRESS_20261202.md). G2–G8 restent ouverts sur leurs critères globaux.
+
+3 décembre — [Recette PAYG NL, projection Electroverse exacte et reprise du consommateur privé](MAC_PREVIEW_PROGRESS_20261203.md).
