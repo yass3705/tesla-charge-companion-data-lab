@@ -175,7 +175,7 @@ def ecarup_inputs(rid,d,national_aid,by):
     return result,{"status":"same_generation_terminal_verified","proofArtifactId":aid,"ebs":ebs_status}
 
 def update_ch(state,receipts):
-    path=state/"ch-selection.json";sel=read_json(path);owners=read_json(state/"owners.json")["ch"];changed=[];blocked=[];chains={}
+    selection_path=state/"ch-selection.json";sel=read_json(selection_path);owners=read_json(state/"owners.json")["ch"];changed=[];blocked=[];chains={}
     national=str(sb.NATIONAL);rids=sorted({q["runId"] for q in receipts if q["sourceId"] in ROUTES and q["runId"]>sel[national].get("runId",0)},reverse=True)
     for rid in rids[:1]:
         staged={};proofs={}
@@ -207,7 +207,7 @@ def update_ch(state,receipts):
                 raw,proof=get_raw(p,q,f);compatible(json_payload(p,(state/"ch"/p).read_bytes()),json_payload(p,raw))
                 stage_path(state/"ch",p,raw);sel[p]=proof;changed.append(p)
             except Exception as e:blocked.append({"source":q["sourceId"],"path":p,**err(e)})
-    write(path,sel);return {"changed":sorted(set(changed)),"blocked":blocked,"chainResults":chains}
+    write(selection_path,sel);return {"changed":sorted(set(changed)),"blocked":blocked,"chainResults":chains}
 AVIA_FR_SOURCE="FR:avia_picoty_extract"
 AVIA_FR_ROLES=("avia_volt_picoty_irve_extract","avia_volt_picoty_station_index")
 AVIA_FR_PATHS={r:"data/national/"+r+".json" for r in AVIA_FR_ROLES}
