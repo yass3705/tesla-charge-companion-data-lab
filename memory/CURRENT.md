@@ -3597,3 +3597,5 @@ Reprise : poursuivre les transferts indépendants, vérifier la dépendance Plen
 2 décembre au soir — [Renouvellement privé, recette 41 sources et nouveau journal Electroverse isolé](MAC_PREVIEW_PROGRESS_20261202.md). G2–G8 restent ouverts sur leurs critères globaux.
 
 3 décembre — [Recette PAYG NL, projection Electroverse exacte et reprise du consommateur privé](MAC_PREVIEW_PROGRESS_20261203.md).
+
+3 décembre — Le brouillon à 42 sources sert le second snapshot planifié et vérifié sur les neuf pays. Recette distante validée pour ce candidat. L’identité PAYG Ubitricity réduit la couverture tarifée à Londres et la clôture globale des portes reste ouverte. [Preuves, rollback et reprise Mac](MAC_PREVIEW_PROGRESS_20261203.md#brouillon-effectivement-servi-et-preuves-synchronisées).
