@@ -46,3 +46,29 @@ Le prédicat `github_handoff_unverified` du validateur existant, appliqué aux 1
 | `FR:shell_recharge_official`, `CH:avia_guest` | [Acceptations bornées du 29 novembre](../docs/v9-rebuild/evidence/renewal-20261128/g2-avia-shell-user-acceptance-46296338051.json). Pas de couverture nationale Shell, de frais supposés nuls ni de nouveau renouvellement AVIA. |
 
 Bilan de pilotage déjà établi le 1er décembre : 127 preuves techniques historiques + 1 transfert Atlante unifié + 7 dispositions acceptées = 135/135. Ce relevé recalcule seulement le prédicat de liste ; il ne constitue pas un passage complet du validateur. Prochaine étape prioritaire : réexécuter la porte complète au SHA exact, distinguer les motifs de clôture et valider les preuves de gouvernance/orchestration et l’inventaire d’incidents, sans modifier la règle d’intégrité, inventer d’état Actions ou attendre une collecte non nécessaire à G2. La veille périodique continue à part, de même que l’admission runtime. Aucun nouveau fournisseur interrogé, aucun workflow, prix ou site modifié.
+
+### Exécution locale de la porte complète au SHA `6582e16a1edfe04147fbc58f4ea8d51b7635b4da`
+
+Checkout sélectif du dépôt avec les configurations, reçus, fichiers de retraite et le commit d’archive G1 présents. `python3 scripts/validate_v9_g2.py` : FAIL, **0** méthode utile non migrée ni orpheline, **9** drapeaux historiques détaillés ci-dessus, **15** reçus marqués techniques refusés par le contrat historique, registre global toujours partiel. Les 15 reçus ont en commun l’absence du champ historique `actionsEnabledAfter` ; cela ne prouve pas une violation de gouvernance. Pour chacun, l’API GitHub actuelle confirme le job terminé avec succès, l’artefact non expiré, le SHA de la tête du run, les octets et le digest ZIP du reçu. Cette passe contrôle les métadonnées et les reçus versionnés, pas un nouveau téléchargement intégral des 15 ZIP ni un état rétrospectif des permissions.
+
+| Source | Run / job | ZIP | SHA-256 |
+| --- | --- | --- | --- |
+| `FR:alize_toulouse` | 46202294882 / 141157572040 | 15286032598 | `60fb17edd93602e6b1c144d08ec1e673c70cfbeb8bffabf3f6159a7eda50e39e` |
+| `FR:sigeif` | 46202294882 / 141157572094 | 15285409886 | `4a4b2e7544bb8c8d499e0f014416d620a448a864ff0589b8c04a259c2f6e46f4` |
+| `FR:electroverse_overlay` | 46195606781 / 141136461836 | 15283152726 | `feb47d195248fc6377a29d40e3f8040fdfb3f603debb62c1b864664c5ad3e3c9` |
+| `FR:bump_tariffs` | 46258324573 / 141332434279 | 15309336976 | `6b10fdd55c2188b20e6d5a89e2bfcc2ff0cb5e2c4bce395fdf4b8c262c7b02f4` |
+| `FR:etotem_official` | 46202294882 / 141157572056 | 15286840258 | `0a1505eebf10f778809dd7978073b415ec2e19f356f54ed9def0293f3999825e` |
+| `FR:electric55_official` | 46202294882 / 141157572064 | 15285983104 | `3b025f2b437aa3faa1f915c983d8efa6e10f24b99c1c2d763c60cb5d315e2154` |
+| `FR:plenitude_official` | 46195606781 / 141136461837 | 15283757455 | `971956f57e14aa99c1c80104b7025f4337b512337368b96f5e1670cf02be4710` |
+| `FR:zunder_official` | 46202294882 / 141157572079 | 15286810480 | `ccc40f462784e2fb9ba599bb44b62d28070b81e69c95cf036fae9f355a0bf2a9` |
+| `GB:ubitricity_pcpr` | 46202294882 / 141157572084 | 15286148049 | `f15e49c6ec63eebe816e7c5dabd4d7303ca2b9a4333f6f8392d214ec0aad34ff` |
+| `FR:waat_monta_public` | 46266526966 / 141358085028 | 15312668176 | `5fdedd6a8232d712550cfdf45e0eaec372cee69fc17e282e7d89f79474abff0f` |
+| `FR:delmonicos_watch` | 46259774460 / 141336967208 | 15309856001 | `42a0283841148895ff13ca8b38936d8c1ee8bf62fb364a7144d0edab8fb55a06` |
+| `ES:fixed_tariff_core` | 46202294882 / 141157573052 | 15286346657 | `b421f47657298e827f12be119864abb3c37dac0cd92ba3326a918e7b6cfa6318` |
+| `FR:fixed_tariff_core` | 46202294882 / 141157573039 | 15286696012 | `b2039d9c71ce4cd715c1874943670cbc0d36ba04bd36100a8a1a0946799cdfc5` |
+| `UK:validated_open_feeds` | 46289204003 / 141428688507 | 15321487428 | `a2a0bb308673ddb47909791e95b792c7d419863581dacfa74f7144ba3cbd9586` |
+| `CH:easy_closeouts` | 46269777488 / 141367843180 | 15313402487 | `66bce239419d609ae99765682d765d0d4220b176f12cc1f6b4ca7699b689bd45` |
+
+Contrôle indépendant des workflows : GitHub expose 265 workflows, 197 désactivés et 68 actifs, tous les noms actifs correspondant à des YAML V9, avec main à `42bc73f09a6f04d7fdcd8939e3fcee3858affdbe`. Les fichiers de la branche reconstruite ne sont plus les deux seuls fichiers que le validateur attend ; son filtre textuel signale 69 YAML. Cela ne correspond pas à 69 workflows legacy réactivés. Deux workflows temporaires de matérialisation de reçus donnent effectivement `contents: write` et exécutent `git push` sur la branche de reconstruction, sous chemins de requête précis : `v9-g2-qualified-receipt-closeout.yml` et `v9-g2-residual-receipt-closeout.yml`. Ils nécessitent une décision de retrait/archivage propre, pas une exception globale au contrôle de sécurité. Identifier les autres qualification-only par déclencheur et empreinte, vérifier le seul workflow présent sur main et la correspondance des 1 207 blobs d’archive avant de confirmer l’absence de chemins legacy actifs. Ne pas désactiver le planifié main ni perdre les reçus, tests et historiques.
+
+Le plan G2 historique contient bien 135 sources et 6 incidents sans attribution ; il faut préserver les statuts inconnus et vérifier que le bilan final cite une preuve ou raison durable par incident. Aucun workflow ni validateur modifié ; aucune collecte. Priorité : faire une clôture hors fournisseur et traiter la preuve de gouvernance des 15 et les workflows temporaires, puis rejouer la porte complète.
