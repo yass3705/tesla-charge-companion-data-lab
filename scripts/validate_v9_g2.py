@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS, SWISS_NATIONAL_PARENT, pinned_parent
 from scripts.check_v9_neutralized_main import reviewed_scheduled_source
+from scripts.v9_g2_handoff_resolution import resolve as resolve_historical_flags
 
 G1_COMMIT = "15657f4a89c98e5e7c1d119c91c6cb55a891a913"
 REQUIRED_METHOD_DISPOSITIONS = {
@@ -94,9 +95,16 @@ def main() -> None:
                 or not isinstance(evidence.get("artifactZipSha256"), str)
                 or len(evidence["artifactZipSha256"]) != 64):
             errors.append(f"verified handoff evidence mismatch: {spec['id']}")
-    handoff_pending = sorted(spec["id"] for spec in sources
+    handoff_flagged = sorted(spec["id"] for spec in sources
                              if not str(spec.get("github_handoff", "")).startswith(("verified_pilot_", "verified_source_job_"))
                              or "github_handoff_unverified" in spec.get("status", ""))
+    try:
+        reviewed = resolve_historical_flags(ROOT, sources)
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        errors.append(f"historical handoff resolutions refused: {error}")
+        reviewed = {}
+    handoff_resolutions = {sid: reviewed[sid] for sid in handoff_flagged if sid in reviewed}
+    handoff_pending = sorted(set(handoff_flagged) - set(handoff_resolutions))
     if handoff_pending:
         errors.append(f"GitHub artifact handoffs remain unverified: {len(handoff_pending)}")
     live_pending = sorted(spec["id"] for spec in sources
@@ -357,6 +365,8 @@ def main() -> None:
         "registered_source_instances": len(sources),
         "pending_useful_methods": len(pending),
         "github_handoff_unverified": handoff_pending,
+        "github_handoff_original_flags": handoff_flagged,
+        "github_handoff_flag_dispositions": handoff_resolutions,
         "live_pending": live_pending,
         "pending_sample": pending[:12],
         "errors": errors,
