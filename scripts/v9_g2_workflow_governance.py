@@ -12,7 +12,7 @@ from scripts.v9_g2_bounded_receipts import git_at
 from scripts.v9_g2_handoff_resolution import EVIDENCE, require
 
 REVIEW = EVIDENCE / "g2-global-closure/workflow-governance-20261204.json"
-REVIEW_SHA = "d97e18e22bda87843b528bea303ba7df202a70769626ac1010e6c6f63dbb98ff"
+REVIEW_SHA = "c142451bf77640bca7313096fdfa07d913da4459ea779d7f978dd658e4a5cda0"
 WORKFLOWS = ".github/workflows"
 ARCHIVED_WRITERS = "migration/v9/completed-continuations-20261128"
 SHARED = {
