@@ -14,6 +14,10 @@ sys.path.insert(0, str(ROOT))
 from v9_rebuild.acquisition_scope import ARCHIVED_REPLAYS, SWISS_NATIONAL_PARENT, pinned_parent
 from scripts.check_v9_neutralized_main import reviewed_scheduled_source
 from scripts.v9_g2_handoff_resolution import resolve as resolve_historical_flags
+from scripts.v9_g2_bounded_receipts import (
+    audit as receipt_audit, prove as prove_bounded_receipt, reconcile_historical_plan,
+)
+from scripts.v9_g2_workflow_governance import verify as verify_workflow_governance
 
 G1_COMMIT = "15657f4a89c98e5e7c1d119c91c6cb55a891a913"
 REQUIRED_METHOD_DISPOSITIONS = {
@@ -25,21 +29,27 @@ REQUIRED_METHOD_DISPOSITIONS = {
 
 def main() -> None:
     errors = []
-    workflows = sorted((ROOT / ".github/workflows").glob("*.yml"))
-    expected = {"v9-check.yml", "v9-collect.yml"}
-    if {path.name for path in workflows} != expected:
-        errors.append("active workflow set differs from the two approved read-only workflows")
-    for path in workflows:
-        body = path.read_text(encoding="utf-8")
-        forbidden = ("contents: write", "git push", "workflow_run:", "repository_dispatch:", "push:", "pull_request_target:")
-        if any(token in body for token in forbidden) or "contents: read" not in body:
-            errors.append(f"workflow write/trigger risk: {path.name}")
+    workflows = sorted(path for path in (ROOT / ".github/workflows").iterdir()
+                       if path.name.endswith((".yml", ".yaml")))
+    governance = None
+    try:
+        governance = verify_workflow_governance(ROOT)
+    except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as error:
+        errors.append(f"workflow governance refused: {error}")
     if not (ROOT / "scripts/operator_manifest_runner.py").is_file():
         errors.append("migrated operator module missing")
     archived = subprocess.run(["git", "cat-file", "-t", G1_COMMIT], cwd=ROOT, capture_output=True, text=True, check=False)
     if archived.returncode != 0 or archived.stdout.strip() != "commit":
         errors.append("G1 workflow archive commit unavailable")
     sources = json.loads((ROOT / "v9_rebuild/sources.json").read_text())["sources"]
+    historical_plan = None
+    try:
+        historical_receipts = receipt_audit(ROOT)
+        historical_plan = reconcile_historical_plan(ROOT, historical_receipts, sources)
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        errors.append(f"bounded receipt audit refused: {error}")
+        historical_receipts = {"bytesVerified": {}, "runGovernance": []}
+    accepted_bounded_receipts = {}
     for spec in sources:
         claim = spec.get("github_handoff", "")
         if not claim.startswith(("verified_pilot_", "verified_source_job_")):
@@ -71,6 +81,10 @@ def main() -> None:
                                   and spec.get("live") == claim)
             else:
                 scope_verified = spec.get("live") == claim and evidence.get("acquisitionKind") not in {"archived_replay", "pinned_national_replay"}
+            try:
+                bounded_proof = prove_bounded_receipt(ROOT, historical_receipts, spec, evidence)
+            except (OSError, KeyError, TypeError, ValueError):
+                bounded_proof = None
             if (claim != f"verified_source_job_{evidence.get('runId')}_{evidence.get('jobId')}"
                     or not scope_verified or evidence.get("sourceId") != spec["id"]
                     or evidence.get("jobStatus") != "completed" or evidence.get("jobConclusion") != "success"
@@ -80,12 +94,15 @@ def main() -> None:
                                 spec["id"], evidence.get("runHeadSha"), evidence.get("workflowId"), evidence.get("event"))))
                     or not (evidence.get("actionsEnabledAfter") is False
                             or (evidence.get("actionsEnabledAfter") is True
-                                and evidence.get("activeWorkflowIdsAfter") == [425938005]))
+                                and evidence.get("activeWorkflowIdsAfter") == [425938005])
+                            or bounded_proof is not None)
                     or evidence.get("technicalValidation") != "PASS"
                     or not re.fullmatch(r"[0-9a-f]{40}", str(evidence.get("runHeadSha", "")))
                     or any(not re.fullmatch(r"[0-9a-f]{64}", str(evidence.get(k, "")))
                            for k in ("artifactZipSha256", "artifactSetSha256"))):
                 errors.append(f"verified source job evidence mismatch: {spec['id']}")
+            elif bounded_proof is not None:
+                accepted_bounded_receipts[spec["id"]] = bounded_proof
             continue
         if (claim != f"verified_pilot_{evidence.get('runId')}"
                 or spec.get("live") != claim
@@ -357,7 +374,8 @@ def main() -> None:
     result = {
         "gate": "G2",
         "status": "pass" if not errors else "fail",
-        "legacy_active_workflows_removed": len(expected) == len(workflows),
+        "legacy_active_workflows_removed": governance is not None,
+        "workflow_governance": governance,
         "new_workflows": [path.name for path in workflows],
         "migrated_legacy_workflows": len(migrated),
         "superseded_legacy_workflows": sorted(superseded_workflows),
@@ -367,6 +385,8 @@ def main() -> None:
         "github_handoff_unverified": handoff_pending,
         "github_handoff_original_flags": handoff_flagged,
         "github_handoff_flag_dispositions": handoff_resolutions,
+        "bounded_historical_source_proofs": accepted_bounded_receipts,
+        "historical_plan_diagnostics": historical_plan,
         "live_pending": live_pending,
         "pending_sample": pending[:12],
         "errors": errors,

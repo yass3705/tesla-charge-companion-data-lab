@@ -1,0 +1,642 @@
+{
+  "archivedWriters": {
+    "v9-g2-qualified-receipt-closeout.yml": "5c527e03c3043e2ad15f9b72c7b985824d08a965f414097e9818b6673c9595fa",
+    "v9-g2-residual-receipt-closeout.yml": "2f2c7ac441dd1990b03bcad862bf8816ae629c94507cf95c9d6c9ea33114fd3b"
+  },
+  "branch": "rebuild/v9-20261020",
+  "branchWorkflows": [
+    {
+      "events": [
+        "pull_request",
+        "workflow_dispatch"
+      ],
+      "exactRequest": null,
+      "name": "v9-check.yml",
+      "role": "shared_read_only",
+      "sha256": "05c7c33607701903a5c3599c3ea9beeb71d6c4b102308d033f5c5aa063bf496f"
+    },
+    {
+      "events": [
+        "workflow_dispatch"
+      ],
+      "exactRequest": null,
+      "name": "v9-collect.yml",
+      "role": "shared_read_only",
+      "sha256": "289b6917da8a414dad9daa61c5b574ab07ec87fc7e3172ef4afe91c2c3f93307"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-atlante-avia-scope-request.json",
+      "name": "v9-g2-atlante-avia-scope.yml",
+      "role": "bounded_qualification",
+      "sha256": "4500f581fb48a2aadf8e4eb200e0e7cb6700f0501f9fc132787814958d42dfe5"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-atlante-offline-projection-request.json",
+      "name": "v9-g2-atlante-offline-projection.yml",
+      "role": "bounded_qualification",
+      "sha256": "3de1839576342dc105aead9885ea2b1b82442a75c4506c011cf768a9fec6eb7b"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-atlante-public-tariff-audit-request.json",
+      "name": "v9-g2-atlante-public-tariff-audit.yml",
+      "role": "bounded_qualification",
+      "sha256": "1649a72056f66f99b6ec5715099465a38dbf0b61ff6bb012ff9d7453d3f92b53"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-atlante-renewal-avia-final-request.json",
+      "name": "v9-g2-atlante-renewal-avia-final.yml",
+      "role": "bounded_qualification",
+      "sha256": "ff22e7bae0ec519cb04d626b60e149e570fb23480dafcd0669f3f7225e15f5b1"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-bump-checkpoint-request.json",
+      "name": "v9-g2-bump-checkpoint.yml",
+      "role": "bounded_qualification",
+      "sha256": "8040f9aaa30fcd9a9fb79d49d9fa5b2dc45294d9c952779cb1f90f58124e81b7"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-bump-export-qualification-request.json",
+      "name": "v9-g2-bump-export-qualification.yml",
+      "role": "bounded_qualification",
+      "sha256": "7ede792b72a5303725aa4a51609834dcc97dc4d962eba6e95c4c89258ec0d228"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-bump-live-request.json",
+      "name": "v9-g2-bump-live.yml",
+      "role": "bounded_qualification",
+      "sha256": "dea9803a5a238d32d2156cc00bb706263a83a662a34424a96364d8531a142e39"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-bump-transport-request.json",
+      "name": "v9-g2-bump-transport.yml",
+      "role": "bounded_qualification",
+      "sha256": "9fef8b3542822fc80403280739c24009bdfb373dfa9c61aac84387f2f87f4b48"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-ck-last-good-request.json",
+      "name": "v9-g2-ck-last-good.yml",
+      "role": "bounded_qualification",
+      "sha256": "d9353565a68039b06f27ba22351ea4e46d11273ad6b703ef74553369c9248229"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-eleven-request.json",
+      "name": "v9-g2-final-eleven.yml",
+      "role": "bounded_qualification",
+      "sha256": "423809cd2920924c1c36cb034f207a63579a0515a82b0898f2886ac7b6e55264"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-four-request.json",
+      "name": "v9-g2-final-four.yml",
+      "role": "bounded_qualification",
+      "sha256": "066354577f5bb22e7a40e92d8b4c88bc522f4f5b9a39f91638dfd481da214932"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-nine-followup-request.json",
+      "name": "v9-g2-final-nine-followup.yml",
+      "role": "bounded_qualification",
+      "sha256": "4cfcabacb072619e29fb95b48c1bbc87fb38949cc06b90cf02865a6ed67c745e"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-nine-request.json",
+      "name": "v9-g2-final-nine.yml",
+      "role": "bounded_qualification",
+      "sha256": "0d7592876a34490710edd27209be3dbf3a552ba229e5917ebdcf921e9b050840"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-seven-fallback-request.json",
+      "name": "v9-g2-final-seven-fallback.yml",
+      "role": "bounded_qualification",
+      "sha256": "a379c940664e8e722a2ec07de7a2cc972e8538b48946981b337a3780a6c5e326"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-final-six-batch-request.json",
+      "name": "v9-g2-final-six-batch.yml",
+      "role": "bounded_qualification",
+      "sha256": "fec6ea070dccd660fa0116fccd97b6808eb213b4c4a7a21af014c6ffce7a1f0e"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-all-residual-20261130.json",
+      "name": "v9-g2-global-all-residual.yml",
+      "role": "bounded_qualification",
+      "sha256": "76ecdb97169b0a6690df02038b9140a1eec4ec19965a015dbc6fb24d522b93cd"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-electroverse-cycle-20261130.json",
+      "name": "v9-g2-global-electroverse-cycle.yml",
+      "role": "bounded_qualification",
+      "sha256": "fa5d841ff475f8e73e24d1ba0d26de6d6381d525dd8e785f353ffba1bc4873d2"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-last-good-20261130.json",
+      "name": "v9-g2-global-last-good.yml",
+      "role": "bounded_qualification",
+      "sha256": "a2a8789023af6e3efbe2ed479312f3654c49d783aea430058040f815b45988af"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-national-direct.json",
+      "name": "v9-g2-global-national-direct.yml",
+      "role": "bounded_qualification",
+      "sha256": "a4ee268a9f30f761bb8e19de17a5270a323f9323f6065bf44cf61d1d90326c08"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-operational-renewal-20261130.json",
+      "name": "v9-g2-global-operational-renewal.yml",
+      "role": "bounded_qualification",
+      "sha256": "7f480106f3bc7d6a45dff9be04f6fb4dd5c9dbd52437c383f46d6c0b98a8fa61"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-operational-repair-20261130.json",
+      "name": "v9-g2-global-operational-repair.yml",
+      "role": "bounded_qualification",
+      "sha256": "32ed2b27e6ec72d7d99b3a783e5fb8003189dfe9f483a6600d26d5a4e6321e59"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-operational-suite-20261130.json",
+      "name": "v9-g2-global-operational-suite.yml",
+      "role": "bounded_qualification",
+      "sha256": "d18a75ad11a7f3e5e398b78af13d215c216d6c48e17dedbcbeea36932dac1569"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-parent-chains.json",
+      "name": "v9-g2-global-parent-chains.yml",
+      "role": "bounded_qualification",
+      "sha256": "c628476fffa9c48789ccde3c06a9c3c544daba0bdce43979e932fd2e4c9d1bd8"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-recurring-chains.json",
+      "name": "v9-g2-global-recurring-chains.yml",
+      "role": "bounded_qualification",
+      "sha256": "1c30e6265c9f1db6ca7bb651ecf511af9a0555c3513efc624f3d16d882a78706"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-recurring-contracts-20261130.json",
+      "name": "v9-g2-global-recurring-contracts.yml",
+      "role": "bounded_qualification",
+      "sha256": "65b73a153f9faa6fc0c199de8ff8c8b09abdbd03116c443bfc9a8456e852e58a"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-renewal-implementation.json",
+      "name": "v9-g2-global-renewal-implementation.yml",
+      "role": "bounded_qualification",
+      "sha256": "d939556add17f771d8870a1738a436007dd6cf082007830fb9182b0d72d49552"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-renewal-install-review.json",
+      "name": "v9-g2-global-renewal-install-review.yml",
+      "role": "bounded_qualification",
+      "sha256": "d4538ab385633348b680853e7c45a621eb0dc3e2273dcd418a096ff763121b87"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-renewal-qualification.json",
+      "name": "v9-g2-global-renewal-qualification.yml",
+      "role": "bounded_qualification",
+      "sha256": "69e01ab8daf43b562b1e26c78b29e2a4915ad406dbf064dc7c36331448324d6e"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-renewal-resolution.json",
+      "name": "v9-g2-global-renewal-resolution.yml",
+      "role": "bounded_qualification",
+      "sha256": "1ff6ad7c60b77d711c3ba22332fea070cfb93843b0b7542d210a8972e4313486"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/global-same-run-chains-20261130.json",
+      "name": "v9-g2-global-same-run-chains.yml",
+      "role": "bounded_qualification",
+      "sha256": "696ef19126704a4d9e7de1c6d08e5f462cd1d0da8271a3fec7339405b11a73a8"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-batch-repair.json",
+      "name": "v9-g2-multicountry-batch-repair.yml",
+      "role": "bounded_qualification",
+      "sha256": "cb0091e53fba107ff513896f21993a5936158d19eaafb46715fb3fb764c048f0"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-batch-request.json",
+      "name": "v9-g2-multicountry-batch.yml",
+      "role": "bounded_qualification",
+      "sha256": "011ecf5c19a9f8df9f5e04c11d5f014a176006bd5cc2522f34adb09698914922"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-composite-review.json",
+      "name": "v9-g2-multicountry-composite-review.yml",
+      "role": "bounded_qualification",
+      "sha256": "11a5264c0f15baaae81f267b37bf1720d67e91cf235a1614a10de5e7ec5badfb"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-exact-offers-request.json",
+      "name": "v9-g2-multicountry-exact-offers.yml",
+      "role": "bounded_qualification",
+      "sha256": "34bd46e75aa86ad96c45500004b973799a94bfcef94d7bd2df7f38e69945e245"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-inventory-request.json",
+      "name": "v9-g2-multicountry-inventory.yml",
+      "role": "bounded_qualification",
+      "sha256": "03029b423350f399847597831ce6eabd328531fcfa96f3ed55ddee62fa4dc1ed"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-renewal-bindings.json",
+      "name": "v9-g2-multicountry-renewal-bindings.yml",
+      "role": "bounded_qualification",
+      "sha256": "bb610a654647e36e19e1335c4ff2e9e0eb018607fcd812f94d6be3b479339c28"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-multicountry-renewal-projection.json",
+      "name": "v9-g2-multicountry-renewal-projection.yml",
+      "role": "bounded_qualification",
+      "sha256": "61ca67805dd619616ce2a2fca6b29740c72ed10ccf611e36f2250aaa37de2047"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-operator-country-expansion-request.json",
+      "name": "v9-g2-operator-country-expansion.yml",
+      "role": "bounded_qualification",
+      "sha256": "f7c30eaedfe9978c9a34d1de29588bc67f352279b23c4e4b4d25dfc1e4f989b2"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-operator-tariff-qualification-request.json",
+      "name": "v9-g2-operator-tariff-qualification.yml",
+      "role": "bounded_qualification",
+      "sha256": "029f31ccdcf8a33d6079ae7e5786220e51137ab26da0d29bb4234779be791f58"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-operator-unification-second-request.json",
+      "name": "v9-g2-operator-unification-second.yml",
+      "role": "bounded_qualification",
+      "sha256": "974c1dad05a748cfdec8312de9a17eda0b7243e0ebd31b422097320d968e64f1"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-operator-unification-request.json",
+      "name": "v9-g2-operator-unification.yml",
+      "role": "bounded_qualification",
+      "sha256": "b3f0cb90540f7b5de209dd7333a0fbb4617bc8633baa2600770b4352fb1d6a69"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-qualicharge-national-audit-request.json",
+      "name": "v9-g2-qualicharge-national-audit.yml",
+      "role": "bounded_qualification",
+      "sha256": "c184a13a6bf74d5d33ece2075771d22fb1b22ab7b293f8190857f94d8b8a7a59"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-collection-request.json",
+      "name": "v9-g2-residual-collection.yml",
+      "role": "bounded_qualification",
+      "sha256": "558a08bed23061c231350ae7a1c0d3363ba20e5ba9cde2f99f0c24c4b52a2497"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-diagnostics-wave1-request.json",
+      "name": "v9-g2-residual-diagnostics-wave1.yml",
+      "role": "bounded_qualification",
+      "sha256": "78cbe5915a92a63f03393249f84498dd01fce51fbceaf6371d063dc8189cfe69"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-grouped-wave6-request.json",
+      "name": "v9-g2-residual-grouped-wave6.yml",
+      "role": "bounded_qualification",
+      "sha256": "469c95a31888409f8acca5df91bb7030eaba6332e20d47dbf0d585f213d004ee"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-offline-request.json",
+      "name": "v9-g2-residual-offline.yml",
+      "role": "bounded_qualification",
+      "sha256": "e821e42048ee71d5e659f117d4b4567d29a219a9156910791cc49662e8bfa40b"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-parallel-request.json",
+      "name": "v9-g2-residual-parallel.yml",
+      "role": "bounded_qualification",
+      "sha256": "26b6abdeba1b8d17224a2d5b3879ee7239903cd4fbfb525a901a6274be48aa59"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-qualified-consolidated-request.json",
+      "name": "v9-g2-residual-qualified-consolidated.yml",
+      "role": "bounded_qualification",
+      "sha256": "818b9560b179294add717de3b0ef0459b2beda29c5355d13cd297555f5a9c1f8"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-semantic-wave2-request.json",
+      "name": "v9-g2-residual-semantic-wave2.yml",
+      "role": "bounded_qualification",
+      "sha256": "d537f1366e192fba9825d5066a3ccdd87f300a4376984165049741cae737cc6b"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-semantic-wave3-request.json",
+      "name": "v9-g2-residual-semantic-wave3.yml",
+      "role": "bounded_qualification",
+      "sha256": "bbf0fca183754fa8ae00aef444784f59a5ae96772bd69f60d08b71cdfa05910d"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-semantic-wave4-request.json",
+      "name": "v9-g2-residual-semantic-wave4.yml",
+      "role": "bounded_qualification",
+      "sha256": "1310451c76fd80350abb1475fc8c8f9278d2778675ef16ec489a183cfa19696d"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-semantic-wave5-request.json",
+      "name": "v9-g2-residual-semantic-wave5.yml",
+      "role": "bounded_qualification",
+      "sha256": "641178cb85c1f70ceef0ee10062ef824f9bbd98a8595b35550844a92d548057b"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-wrapper-qualification-request.json",
+      "name": "v9-g2-residual-wrapper-qualification.yml",
+      "role": "bounded_qualification",
+      "sha256": "983bbd948452ebdd08bde0078827319607b29e72eb6fa5d4f2324851ed590e83"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/renewal-audit-after-dependencies.json",
+      "name": "v9-g2-scheduled-renewal-audit.yml",
+      "role": "bounded_qualification",
+      "sha256": "d8b7b7c8ab0eb2ab3a8ae81da5ac24d88d3c45420c4bd190e682b4c5c12c6ea3"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-scheduled-renewal-dependencies.json",
+      "name": "v9-g2-scheduled-renewal-dependencies.yml",
+      "role": "bounded_qualification",
+      "sha256": "c4f5a521b1d48f76d067ebd87c38d738e9082800039dd48a060421f684546043"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-scheduled-renewal-six-diagnostics.json",
+      "name": "v9-g2-scheduled-renewal-six-diagnostics.yml",
+      "role": "bounded_qualification",
+      "sha256": "caf71213c441b732406603238d318bfd5cd3a18612d2e4820fc31ea79685369a"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-soc-exact-resume-request.json",
+      "name": "v9-g2-soc-exact-resume.yml",
+      "role": "bounded_qualification",
+      "sha256": "e3e75ad3f61e9ab2daeed97b0d1c02c769a689ea0412e7a282b258550f6da521"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-uk-canonical-handoff-request.json",
+      "name": "v9-g2-uk-canonical-handoff.yml",
+      "role": "bounded_qualification",
+      "sha256": "de430598f111ea5eb2d2b48366a8f50f2e8f81de60bf19ee0d44f631db79c4d7"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-uk-chargy-closeout-request.json",
+      "name": "v9-g2-uk-chargy-closeout.yml",
+      "role": "bounded_qualification",
+      "sha256": "a534674c15feb233cd09275435a511a1637d02a328144890dca6fb29a1ac4c08"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-uk-fuuse-followup-request.json",
+      "name": "v9-g2-uk-fuuse-followup.yml",
+      "role": "bounded_qualification",
+      "sha256": "f90b3f4175352d8e59d223f256d259377a1f5b381725d237c32ec384046c45d6"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-residual-transfer-priority-request.json",
+      "name": "v9-g2-uk-independent-closeout.yml",
+      "role": "bounded_qualification",
+      "sha256": "8eb5d209f8bda19e63e1f010840032e088176b50e4118694f72e16909ce3c1d3"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-waat-soc-checkpoint-request.json",
+      "name": "v9-g2-waat-soc-checkpoint.yml",
+      "role": "bounded_qualification",
+      "sha256": "e44018d7146be869898c849767f5348bcba4ad15feee65545528f488d671bf44"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/g2-waat-soc-transport-request.json",
+      "name": "v9-g2-waat-soc-transport.yml",
+      "role": "bounded_qualification",
+      "sha256": "7dc8772c25f9686331a259e8ed5c2dc61c6551818163033df1bf629edd1ce37e"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/wave-4-dependency-correction.json",
+      "name": "v9-g2-wave4-dependency-review.yml",
+      "role": "bounded_qualification",
+      "sha256": "50092cdb3cbf92a6157079cb528e910aadb8c23378d284803e7edd44f7c019ae"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "docs/v9-rebuild/evidence/renewal-20261128/wave-5-cadences.json",
+      "name": "v9-g2-wave5-cadences.yml",
+      "role": "bounded_qualification",
+      "sha256": "d7b9366876dc342f9427ba316d9621a8756b3a3fa2555d808ac67123521b168e"
+    },
+    {
+      "events": [
+        "push"
+      ],
+      "exactRequest": "migration/v9/github-handoff-official-request.json",
+      "name": "v9-scheduled.yml",
+      "role": "bounded_qualification",
+      "sha256": "6e0306f03f171d873dac71e712901dafed3bd4ab43448870082d2c6ba89f22c6"
+    },
+    {
+      "events": [
+        "push",
+        "workflow_dispatch"
+      ],
+      "exactRequest": "migration/v9/tariff-restoration-request.json",
+      "name": "v9-tariff-restoration-pilot.yml",
+      "role": "bounded_qualification",
+      "sha256": "20b4dcfb8bf0f3dace5dc1ed95bd92c6687971b3750edf673f64e5ebbea0e298"
+    }
+  ],
+  "main": {
+    "blob": "492b079fc79a78a2af0f0daf0da3630ebd325dbd",
+    "cronCount": 39,
+    "head": "42bc73f09a6f04d7fdcd8939e3fcee3858affdbe",
+    "name": "v9-scheduled.yml",
+    "sha256": "ee477bfda4ac2645f2270f947fe59e807d017b6b0b60379faf81a186c762d520",
+    "workflowId": 425938005
+  },
+  "reviewedAtHead": "2f0e6f8c9526ae4a06d66e73698ff7b04a2a14c5",
+  "schemaVersion": 1
+}

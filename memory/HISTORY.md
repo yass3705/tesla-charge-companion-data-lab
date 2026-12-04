@@ -1,3 +1,7 @@
+## 2026-12-04 — Clôture de la porte G2
+
+Validation hors fournisseur sur la branche de reconstruction. Aucun changement d’octets des données tarifaires, de main ou de cadence. Le statut global du registre reflète le PASS ; tous les reçus, drapeaux historiques et états de renouvellement sont préservés. [Détail et rollback](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026).
+
 ## 2026-12-02 — TCC V9, intégration et recette CLI
 
 Intégration Production `b6a140e3b6afd76ae7244a73daf56006777ed6e1`, 17 enveloppes et 3 agrégats vérifiés, récepteur sur runs planifiés 46829381231 et 46934897964. Nouveau brouillon isolé, recette Firefox et retour arrière prouvés, aucune promotion globale ni publication. [Reçu](https://github.com/yass3705/tesla-charge-companion-production/blob/b6a140e3b6afd76ae7244a73daf56006777ed6e1/docs/v9-rebuild/evidence/cli-multicountry-preview-20261202.json) · [Journal CLI](MAC_PREVIEW_PROGRESS_20261202.md).

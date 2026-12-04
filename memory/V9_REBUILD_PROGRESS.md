@@ -1,3 +1,7 @@
+## 2026-12-04 — G2 : PASS après contrôle intégral
+
+G2 est clos côté Data Lab. Les 15 anciennes preuves ont été revérifiées octet pour octet et réconciliées sans fabriquer un état historique d’Actions. Les neuf drapeaux restants sont tracés : deux preuves techniques distinctes et sept exceptions approuvées. Inventaire de 135 sources, 146 voies héritées migrées, 1 remplacée et 7 explicitement retirées ; 1 207 YAML d’origine archivés à l’identique, deux rédacteurs temporaires archivés, un seul workflow planifié sur main. 54 tests, dry-run des 135 et validateur intégral passés. [Preuve et limites](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026). G3–G9 restent à qualifier selon leurs propres critères.
+
 ## 2026-12-02 — TCC V9, intégration et recette CLI
 
 Le [candidat testé](https://6b107cee072211478eaa4963--tcc-v9-preproduction-20261028.netlify.app) conserve 41 sources et 3 338 fragments logiques, dont 882 regroupés dans sept fichiers opérateur. Les 17 enveloppes restent en staging avec dispositions. Parité Atlante FR/IT démontrée. La réception automatique Data Lab est prouvée jusqu’à l’import isolé. Le nouveau CH reste à réconcilier avant admission runtime. [Périmètre, blocages, reprise](MAC_PREVIEW_PROGRESS_20261202.md) · [Preuves](https://github.com/yass3705/tesla-charge-companion-production/blob/b6a140e3b6afd76ae7244a73daf56006777ed6e1/docs/v9-rebuild/evidence/cli-multicountry-preview-20261202.json).

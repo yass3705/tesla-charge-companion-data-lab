@@ -1,3 +1,7 @@
+## 2026-12-04 — G2 validé, reprise G3–G5
+
+La porte Data Lab G2 est **PASS** : 135 sources réconciliées, aucune méthode utile manquante, 127 transferts techniques historiques + 1 transfert FR/IT unifié + 7 exceptions documentées. Les 54 tests hors fournisseur sont passés. La vérification des cadences, la fraîcheur des tarifs et l’admission runtime restent distinctes. [Preuves G2](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026). Priorité suivante : filiation G3–G5 et diagnostics du journal exact servi, puis G6–G9. Aucun changement de main ni déploiement.
+
 ## 2026-12-02 — TCC V9, intégration et recette CLI
 
 Préproduction à 41 sources [vérifiée](https://6b107cee072211478eaa4963--tcc-v9-preproduction-20261028.netlify.app) et rollback conservé. Réception des 17 enveloppes et trois agrégats, sept fichiers opérateur servis avec fragments antérieurs identiques. Les routes canoniques planifiées atteignent la réception isolée. Admission automatique des générations modifiées ouverte. [Reprise CLI](MAC_PREVIEW_PROGRESS_20261202.md).
