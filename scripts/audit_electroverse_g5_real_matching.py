@@ -62,10 +62,11 @@ def plug(value):
             "IEC62196T1":"TYPE1"}.get(k)
 def mode(p):
     return {"TYPE2":"AC","EF":"AC","TYPE1":"AC","CCS":"DC","CHADEMO":"DC"}.get(p)
-def distance(a,b):
+def distance(a,b, precision=3):
     if any(v is None for v in (*a,*b)): return None
     lat,lon,lat2,lon2=map(math.radians,(*a,*b))
-    return round(6371000*2*math.asin(min(1,math.sqrt(math.sin((lat2-lat)/2)**2+math.cos(lat)*math.cos(lat2)*math.sin((lon2-lon)/2)**2))),3)
+    metres=6371000*2*math.asin(min(1,math.sqrt(math.sin((lat2-lat)/2)**2+math.cos(lat)*math.cos(lat2)*math.sin((lon2-lon)/2)**2)))
+    return metres if precision is None else round(metres,precision)
 def state(a,b):
     if a is None or b is None or a=="" or b=="": return "MISSING"
     return "PASS" if a==b else "FAIL"
@@ -239,6 +240,73 @@ def candidate_checks(s,n,loc,nsite,exact,alias,owner_unique,source_unique,site_c
             "dc_within_candidate_band":delta<=15 if delta is not None and n["mode"]=="DC" else None,
             "power_justification":power_reason}
 
+def read_reviewed_nonexact(path, expected_sha, pins):
+    """Read an explicitly reviewed connector-scope manifest, never infer approval."""
+    def digest(value):
+        return isinstance(value,str) and re.fullmatch(r"[a-f0-9]{64}",value) is not None
+    if not digest(expected_sha) or sha(path)!=expected_sha:
+        raise ValueError("Unverified reviewed nonexact manifest")
+    doc=read(path)
+    if (doc.get("schemaVersion")!=1 or doc.get("country")!="FR" or doc.get("pins")!=pins
+        or not isinstance(doc.get("bindings"),list)):
+        raise ValueError("Reviewed nonexact manifest does not describe these inputs")
+    results={}; destinations=set()
+    for rec in doc["bindings"]:
+        if not isinstance(rec,dict):
+            raise ValueError("Malformed reviewed nonexact binding")
+        src=rec.get("source"); dst=rec.get("target")
+        if (not isinstance(src,list) or len(src)!=3 or not isinstance(dst,list) or len(dst)!=3
+            or any(not isinstance(x,str) or not x or x!=x.strip() for x in src+dst)
+            or rec.get("method") not in {"validated_alias","address","gps"}
+            or rec.get("reviewStatus")!="INDEPENDENT_CONNECTOR_SCOPE_REVIEW_APPROVED"
+            or not all(digest(rec.get(k)) for k in ("supplierRecordSha256","nationalRecordSha256","tariffSignature"))
+            or rec["supplierRecordSha256"]==rec["nationalRecordSha256"]):
+            raise ValueError("Malformed reviewed nonexact binding")
+        try:
+            dt.date.fromisoformat(rec["reviewedDate"])
+        except (KeyError,TypeError,ValueError) as exc:
+            raise ValueError("Reviewed nonexact binding has no valid date") from exc
+        src=tuple(src); dst=tuple(dst)
+        if src in results or dst in destinations:
+            raise ValueError("Reviewed nonexact bindings are not one-to-one")
+        results[src]=rec; destinations.add(dst)
+    return results
+
+def apply_reviewed_nonexact(prior, proof, s, n, loc, nsite, *, alias_confirmed, close, profiles, siblings,
+                            source_has_stronger_candidate, target_has_exact, owner_unique, source_unique):
+    """Evaluate one independently reviewed connector; leave original vectors auditable."""
+    method=proof["method"]
+    checks={
+        "exact_precedence": not source_has_stronger_candidate and not target_has_exact,
+        "reviewed_scope_identity": proof["tariffSignature"]==s["sig"],
+        "one_to_one_scope": exact_scope_check(s,n,profiles,siblings)==("PASS","PASS","NOT_APPLICABLE"),
+        "unique_owners": owner_unique and source_unique,
+        "technical_equality": all(prior["criteria"][k]=="PASS" for k in ("current","plug","power")),
+    }
+    if method=="validated_alias":
+        checks["documented_unique_alias"] = alias_confirmed
+    else:
+        checks["reviewed_operator"] = prior["criteria"]["operator"]=="PASS"
+        checks["unique_geographical_site"] = close=={n["station"]}
+        checks["geographical_evidence"] = prior[method+"_observation"]=="PASS"
+        if method=="gps" and prior["distance_m"]==10:
+            checks["geographical_evidence"] = distance(loc["coords"],nsite["coords"], precision=None)<=10
+    provenance={k:proof[k] for k in ("method","reviewedDate","supplierRecordSha256","nationalRecordSha256","tariffSignature")}
+    result={**prior,"reviewed_nonexact":{**provenance,"guards":checks}}
+    if not all(checks.values()):
+        return result
+    criteria={**prior["criteria"],"station_identity":"PASS","station_uniqueness":"PASS","evse_identity":"PASS",
+              "evse_uniqueness":"PASS","tariff_scope":"PASS","cardinality":"PASS","tariff_homogeneity":"NOT_APPLICABLE"}
+    if method in {"address","gps"}:
+        criteria[method]="PASS"
+        other="gps" if method=="address" else "address"
+        if criteria[other]!="PASS":
+            criteria[other]="NOT_APPLICABLE"
+    # Countries and operator contradictions are untouched.
+    return {**result,**decision_from_criteria(criteria),"method":method+("+operator" if criteria["operator"]=="PASS" else "+operator_unverified"),
+            "scope_evidence":"independently_reviewed_single_connector"}
+
+
 def read_status_evidence(status, om, renewal):
     status_sha = None
     if renewal is not None and renewal["optionalStatus"] == "optional_status_missing":
@@ -266,7 +334,11 @@ def main():
     parser.add_argument("--renewal-proof",type=Path,help="Pinned inputs for a scheduled offline comparison")
     parser.add_argument("--power-scope",type=Path)
     parser.add_argument("--ac-tolerance",action="store_true")
+    parser.add_argument("--reviewed-nonexact",type=Path,help="Optional, independently reviewed individual connector bindings; audit only")
+    parser.add_argument("--reviewed-nonexact-sha",help="Expected SHA-256 from the independent review")
     args=parser.parse_args()
+    if bool(args.reviewed_nonexact)!=bool(args.reviewed_nonexact_sha):
+        parser.error("--reviewed-nonexact and its expected SHA-256 are both required")
     if args.ac_tolerance and not args.power_scope: parser.error("--ac-tolerance requires pinned --power-scope")
     work,repo,overlay,out=args.workspace,args.checkout,args.overlay,args.out
     out.mkdir(parents=True,exist_ok=False)
@@ -336,6 +408,17 @@ def main():
             if sha(path) != renewal[key]:
                 raise ValueError("Renewed source integrity mismatch: "+key)
     status_doc,status_sha=read_status_evidence(status,om,renewal)
+    reviewed={}; reviewed_seen=set()
+    if args.reviewed_nonexact:
+        shard_pins={x["file"]:sha(cache/x["file"]) for x in manifest["shards"]}
+        if len(shard_pins)!=len(manifest["shards"]): raise ValueError("Duplicate cache shard")
+        pins={"tariffManifestSha256":sha(cache/"manifest.json"),
+              "tariffShardSetSha256":hashlib.sha256(dump(shard_pins).encode()).hexdigest(),
+              "mappingSha256":sha(map_path),
+              "nationalAllSha256":mm["allSha256"],"nationalDynamicSha256":sha(dynamic_path),
+              "operatorRegistrySha256":sha(review/"g5-operator-crosswalk-review.json"),
+              "aliasEvidenceSha256":alias_provenance}
+        reviewed=read_reviewed_nonexact(args.reviewed_nonexact,args.reviewed_nonexact_sha,pins)
     screened=dt.datetime.fromisoformat(om["statusGate"]["faultCheckedAt"].replace("Z","+00:00"))
     def fault(loc,pk):
         value=text(status_doc.get("locations",{}).get(loc,{}).get(pk)).upper() or "MISSING"
@@ -462,6 +545,8 @@ def main():
     comparisons=0; buf=[]; missing_sources=0; exact_pairs=0; technical_exact_pass=0
     for s in sources:
         loc=s["loc"]; x=locations[loc]; rawref=s["norm"]
+        review_key=(loc,s["pk"],s["connector"])
+        reviewed_proof=reviewed.get(review_key)
         exact_ids=set(by_ref.get(rawref,())) if rawref else set()
         aliases=alias_by_source.get((loc,s["pk"],rawref),set())
         alias_targets={a[0] for a in aliases}
@@ -490,6 +575,16 @@ def main():
                 scope,card,hom=exact_scope(s,n)
             res=candidate_checks(s,n,x,site,exact,alias,unique_target,unique_source,len(close),approved,scope,card,hom,power_scope_enabled=bool(args.power_scope),ac_tolerance_enabled=args.ac_tolerance)
             res["scope_evidence"]="unique_exact_source_connector_to_national_profile" if scope=="PASS" else None
+            if reviewed_proof and reviewed_proof["target"]==[n["station"],n["evse"],n["plug"]]:
+                if review_key in reviewed_seen: raise ValueError("Reviewed binding matched duplicate profiles")
+                reviewed_seen.add(review_key)
+                rm=reviewed_proof["method"]
+                res=apply_reviewed_nonexact(res,reviewed_proof,s,n,x,site,
+                    alias_confirmed=alias and alias_targets=={n["norm"]},close=close,
+                    profiles=[target[i] for i in by_ref[n["norm"]]],siblings=source_groups[(loc,s["pk"])],
+                    source_has_stronger_candidate=bool(exact_ids or (rm!="validated_alias" and alias_ids)),
+                    target_has_exact=bool(refowners.get(n["norm"])),
+                    owner_unique=unique_target,source_unique=unique_source)
             res["prior_overlay_scope_observation"]=bool(old)
             res["source_evse_count"]=x["evse_count"];res["national_pdc_count"]=site["pdc_count"]
             res["source_has_price_payload"]=s["price"];res["source_technical_status"]=s["status"]
@@ -516,6 +611,7 @@ def main():
             comparisons+=1
             if len(buf)>=10000:
                 db.executemany("INSERT INTO candidate VALUES(?,?,?,?,?,?,?,?,?)",buf);buf.clear()
+    if reviewed_seen!=set(reviewed): raise ValueError("Reviewed binding absent from the audited candidate set")
     if buf:db.executemany("INSERT INTO candidate VALUES(?,?,?,?,?,?,?,?,?)",buf)
     db.executemany("INSERT INTO criterion_pattern VALUES(?,?)",[(pid,pat) for pat,pid in patterns.items()])
     national_out=collections.Counter()
@@ -569,6 +665,11 @@ def main():
             "MATCH_VALIDATED is matching/scope only; price calculation, technical fault eligibility and promotion are separate.",
             "Artifact is a queryable candidate archive; durable post-expiry retention and Production generation binding are still required."],
         "supplierCalls":0,"automaticPublication":False}
+    if args.reviewed_nonexact:
+        summary["reviewedNonexact"]={"schemaVersion":1,"manifestSha256":args.reviewed_nonexact_sha,"bindingsEvaluated":len(reviewed_seen),
+                                    "scope":"single_connector_only","automaticPublication":False}
+        summary["parentRuleVersion"]=summary["ruleVersion"]
+        summary["ruleVersion"]="g5-fr-reviewed-single-connector-v1"
     if renewal is not None:
         summary["renewalProvenance"]=renewal
     db.executemany("INSERT INTO metadata VALUES(?,?)",[(k,dump(v)) for k,v in summary.items()])
