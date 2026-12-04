@@ -64,6 +64,24 @@ class CanonicalSwissTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "official connector identity"):
             validate(data)
 
+    def test_invalid_cached_power_fails_closed_but_missing_is_kept(self):
+        for power in (-1, 0, float("inf"), float("nan"), True, "22", 10 ** 400):
+            with self.subTest(power=power):
+                data = normalize_swiss(source([row("CH*ABC*E1")]), artifact_sha256=ARTIFACT_SHA)
+                data["connectors"][0]["powerKw"] = power
+                with self.assertRaisesRegex(ValueError, "positive finite kW or absent"):
+                    validate(data)
+        data["connectors"][0]["powerKw"] = None
+        validate(data)
+
+    def test_nonfinite_raw_power_becomes_unknown_without_losing_raw_evidence(self):
+        r = row("CH*ABC*E1")
+        r["chargingFacilities"] = [{"power": "Infinity"}, {"power": "NaN"}]
+        data = normalize_swiss(source([r]), artifact_sha256=ARTIFACT_SHA)
+        self.assertEqual(len(data["connectors"]), 2)
+        self.assertTrue(all(c["powerKw"] is None for c in data["connectors"]))
+        self.assertEqual(data["evses"][0]["rawSourceFields"]["chargingFacilities"], r["chargingFacilities"])
+
     def test_explicit_source_connector_identity_is_preserved(self):
         data = normalize_swiss(source([row("CH*ABC*E1")]), artifact_sha256=ARTIFACT_SHA)
         data["connectors"][0]["sourceConnectorId"] = "1"
