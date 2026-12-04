@@ -1,0 +1,17 @@
+# G5 — qualification hors ligne des preuves non exactes
+
+**État : candidat de qualification, G5 reste ouverte.** L’audit du journal effectivement servi indiquait la version de base v4 exact AC 1 kW, puis des décisions séparées, bornées aux exacts v4 et aux v5 explicitement admis. La relecture des données réelles et historique est dans [la mémoire de qualification](../../../memory/G2_G5_SCHEDULED_EVIDENCE_20261203.md#g5--relecture-des-replis-historiques-et-diagnostic-courant-4-décembre).
+
+## Contrat et limites
+
+L’audit SQLite n’avait pas d’entrée pour évaluer une portée de connecteur déjà démontrée ailleurs sur alias/adresse/GPS. Le candidat ajoute une entrée explicite, optionnelle et uniquement hors ligne. Fournir ensemble `--reviewed-nonexact` et le SHA-256 attendu obtenu lors de la revue. Sans option, aucun traitement nouveau ni changement de version/résultat des décisions. Aucun workflow ne passe ces options.
+
+Schéma 1, France : registre borné par les empreintes des fichiers maître et dynamique, du mapping, du manifeste et de l’ensemble des shards tarifaires, du registre d’opérateurs et des fichiers d’alias. Chaque ligne atteste une revue indépendante datée et enregistre deux SHA de pièces distinctes, les trois identifiants source (site, EVSE, connecteur), la station/EVSE/prise cible, la méthode et la signature du prix déjà présent. La somme SHA attendue verrouille le registre revu hors du script ; le script ne déduit pas la vérité d’une pièce d’un simple SHA et ne collecte aucune pièce.
+
+Les exacts sont prioritaires et réservés, y compris si un prix ne peut pas être calculé ; une contradiction réelle ne devient pas une absence de preuve. Pour un alias, le registre n’autorise pas à lui seul la création d’un nouvel alias : l’alias attendu doit exister sans concurrent. Pour adresse/GPS : site géographique unique, adresse complète exacte ou distance réelle ≤10 m, concordance de l’opérateur déjà prouvée, identité et détails électriques, portée bilatérale sans concurrent même incomplet. Jamais de projection de prix à un autre connecteur, ni de prix inventé. Pas d’homogénéité de groupe présumée : cette version est limitée au connecteur individuel. Le cas MFG GB reste un pilote de groupe, pas un cas d’admission dans le journal France. G6 calcul et G8 interface restent séparées.
+
+## Contrôles
+
+- Fixtures : adresses et GPS positifs seulement avec preuves, limite non arrondie, alias exact du registre, portée bidirectionnelle, SHA des pièces/inputs, absence de doublons et de déplacement d’un exact, contradiction de pays/puissance conservée. Le test du point d’entrée exécute deux comparaisons complètes, produit les deux bases SQLite et vérifie les décisions ; l’exact est identique avec et sans option.
+- Données réelles : aucun nouveau registre n'est fourni. Les preuves historiques montrent des replis non recevables, pas des offres à promouvoir. Ce branchement ne modifie ni les données publiées ni les permissions, cadences ou règles de couverture. Pas de nouvelle collecte.
+- Avant intégration : relecture A/B sur entrées réelles épinglées sans nouvel amendement, disponibilité du journal pour le vrai brouillon antérieur, puis décision de porte selon le cahier. Aucun prix/domaines supplémentaires ni site public modifié. Retour arrière : ne pas fusionner la branche de qualification ou retirer le commit ; les sorties et entrées d'origine restent intactes.
