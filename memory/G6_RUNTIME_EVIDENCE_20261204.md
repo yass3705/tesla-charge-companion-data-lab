@@ -26,3 +26,18 @@ G6 reste ouvert : relier les cohortes historiques non démontrées à une transf
 Sur le SHA exact de la PR #147, un paquet local restauré et signé a été construit depuis la génération de référence `20c7b900ec9d797299782db8a6be6d219502df8a8daf09e1f5647bd048afa21c`. Paquet corrigé `d6a19a539939ed50250c6048f17a37e40342d9175148e9587f7708eac6ea34ce` : 3 728 ressources signées, seul fichier de contenu changé `runtime/assets/v9/pricing-engine.js`. Aucun artefact privé n’est nécessaire pour identifier la PR, le moteur ou le cas testé.
 
 Firefox affiche et vérifie les mêmes résultats à 1 280 et 390 px : 22 offres REVE exactes, 10 refus quand l’état de réservation est inconnu, 44 calculs explicites identiques (deux états × 22 offres). Les classements contrôlés ne changent pas : Fécamp 17 stations dont 6 chiffrées ; Madrid 323 dont 2 chiffrées. Cela valide le correctif sur ce paquet isolé et ces deux parcours, pas le candidat final G8, pas les 12 autres cas ES et pas un déploiement. Le brouillon hébergé et le site public sont inchangés.
+
+## Douze cas REVE restant après le garde de réservation
+
+Rejeu local Node 24.22.3 avec le shard et le rapport historique épinglés ci-dessus. À 20 kWh, départ de test midi Europe/Madrid le 15/10, 60 min de présence dont 45 de charge et 15 après-charge, les 12 totaux historiques sont reproduits. Cette session reconstruite n’est **pas** la session historique certifiée ni un oracle indépendant du contrat fournisseur. À 75 min dont 60 de charge, les résultats ne doivent pas être comparés directement à ceux de 60 min.
+
+| Paire de PDC du shard exact | Séparation du cas restant |
+| --- | --- |
+| Eranovum `ES*ERA*E255761*1` / `ES*ERA*E255762*2` | Règles des groupes répétées à l’identique ; reste à vérifier la base du prix de durée entre 30 et 150 min. |
+| Qwello `ESAEQEGRP3F11` / `ESAEQEGRP3F12` | Barèmes jour/nuit égaux dans ce shard ; la distinction stationnement/temps de charge et leur cumul restent à prouver. |
+| Pavapark `ES*PAV*92*227` / `ES*PAV*92*228` | La fenêtre `00:00–00:00` est calculée comme toute la journée ; le sens ne doit pas être déduit du total égal. |
+| Plaza de Aluche `ES*ETE*E264293` / `ES*ETE*E264300` | Règle gratuite et règle payante touchent le même seuil 15 min ; preuve indépendante des bornes et de la franchise requise. |
+| Powy `ES*PWY*EL0101*01*01` / `ES*PWY*EL0101*02*01` | Le groupe parking du shard déclare une règle positive `startTime/endTime` 07:00–23:00 et une règle à zéro `minDurationMinutes: 0`. Les deux moteurs exacts, servi et PR #147, sélectionnent zéro en journée. Dans une copie de diagnostic sans la règle zéro, la règle positive est aussi sélectionnée à 05:00 et 23:01. En donnant à cette même copie les champs `start/end` lus par le moteur, le calcul positif n’est plus sélectionné hors fenêtre. Le moteur ne lit pas les alias horaires REVE ; cela ne prouve ni le tarif final ni la priorité de la règle positive sur l’autre. |
+| Electra `ES*ELC*E233W` / `ES*ELC*E293X` | Au seuil 60 min de présence, le moteur teste la durée globale et applique ensemble `TIME` et `PARKING_TIME`. Vérifier l’ancrage, la franchise et le cumul au contrat exact avant de chiffrer. |
+
+Prochain correctif à isoler : normaliser les fenêtres REVE avant calcul sans changer le contrat des autres sources, vérifier les bornes, le passage de minuit et le cas `00:00–00:00`, et traiter séparément la priorité des règles zéro/positives lorsque le contrat n’est pas démontré. Si la normalisation ne suffit pas à résoudre la priorité, refuser le total sur les offres affectées plutôt que retenir automatiquement l’un des deux montants. Vérifier classement sur le candidat complet avant admission ; aucun changement apporté au code, à la PR #147 ou aux sites dans ce diagnostic. G6 reste ouvert.
