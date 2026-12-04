@@ -8,6 +8,8 @@ Point d'entrée versionné pour reprendre le travail depuis Codex Mac ou ChatGPT
 
 ## Reconstruction complète V9 (G0 à G9)
 
+- [Contrôles G6 du candidat servi](G6_RUNTIME_EVIDENCE_20261204.md) : empreintes du moteur et rejouabilité des mécanismes tarifaires.
+
 - [Preuve planifiée G2–G5 du 3 décembre](G2_G5_SCHEDULED_EVIDENCE_20261203.md) : sélection FR/CH, import isolé et surveillances nominatives encore ouvertes.
 
 - **[Cahier des charges permanent, décisions utilisateur et portes de recette G0–G9](../docs/v9-rebuild/PROJECT_SPEC_G0_G9.md)** : à relire au début de chaque session Codex, même après remise à zéro du quota ou ouverture d'une nouvelle conversation.
