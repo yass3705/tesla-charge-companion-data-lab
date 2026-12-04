@@ -7,6 +7,7 @@ for the later tariff engine, and a missing offer never removes a physical EVSE.
 from __future__ import annotations
 
 import hashlib
+import math
 import json
 import re
 from collections import Counter
@@ -34,7 +35,7 @@ def _power(facility: Any) -> float | None:
         number = float(str(value).replace(",", "."))
     except (TypeError, ValueError):
         return None
-    return number if number > 0 else None
+    return number if math.isfinite(number) and number > 0 else None
 
 
 def normalize_swiss(payload: dict, *, artifact_sha256: str, source_id: str = "CH:swiss_integration") -> dict:
@@ -933,6 +934,14 @@ def validate(data: dict) -> None:
     for connector in data["connectors"]:
         if connector.get("evseId") not in ids["evses"]:
             raise ValueError("Canonical connector relation invalid")
+        power = connector.get("powerKw")
+        if power is not None:
+            try:
+                valid_power = type(power) in (int, float) and power > 0 and math.isfinite(power)
+            except OverflowError:
+                valid_power = False
+            if not valid_power:
+                raise ValueError("Canonical connector power must be positive finite kW or absent")
         official_connector = connector.get("officialConnectorId")
         if official_connector is not None and (not isinstance(official_connector, str) or
                                                not official_connector or
