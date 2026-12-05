@@ -2,12 +2,14 @@
 """Scheduled Electroverse entrypoint, no public promotion or supplier discovery."""
 import argparse,os,shutil,subprocess,sys
 from pathlib import Path
+from datetime import datetime,timezone
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/"scripts")]
 from scripts.v9_global_closure import gh,REPO_ID
 from scripts.v9_g2_operator_unification import restore_receipt
 from scripts.v9_verified_renewal_inputs import require,seal
 from scripts.v9_electroverse_cycle import S,DAILY,validate_baseline,tariff_step,overlay_step,write
+from v9_rebuild.electroverse_renewal import timestamp
 from scripts import v9_electroverse_cycle_history as hist
 from scripts import v9_electroverse_status_history as sh
 from v9_rebuild import electroverse as ev
@@ -38,19 +40,39 @@ def clean_runner(command,**kwargs):
     env.pop("GH_TOKEN",None);env.pop("GITHUB_TOKEN",None)
     return run_isolated_process(command,env=env,**kwargs)
 
-def tariff_advance(out,mode,*,previous=None,initial=None,runner=clean_runner,chunk_size=ev.CHUNK_SIZE):
+def provider_prejoin_cooldown(baseline, now):
+    _,source,_=validate_baseline(baseline)
+    path=source/ev.INVENTORY/"france-prejoin-details.json"
+    if not path.is_file():return None
+    d=ev.read_json(path)
+    require(d.get("scope")=="provider_evse_detail_before_irve" and d.get("publication") is False,
+            "prejoin_scope")
+    until=d.get("providerCooldownUntil")
+    return until if until and timestamp(until)>now else None
+
+def tariff_advance(out,mode,*,previous=None,initial=None,runner=clean_runner,chunk_size=ev.CHUNK_SIZE,now=None):
     require(mode in ("daily","full"),"tariff_schedule_only")
     require(not out.exists(),"new_scheduled_output")
     out.mkdir(parents=True)
     if previous is not None:
         m=hist.validate(previous,chunk_size=chunk_size);baseline=previous/"baseline"
         pending=previous/"pending" if m["pending"] else None
+        until=provider_prejoin_cooldown(baseline,now or datetime.now(timezone.utc))
+        if until:
+            retained=out/"state";shutil.copytree(previous,retained)
+            state=hist.validate(retained,chunk_size=chunk_size)
+            r={"phase":mode,"status":"deferred","reason":"provider_prejoin_retry_after",
+              "resumeNotBeforeUtc":until,"state":state,"publication":False}
+            write(out/"result.json",r)
+            return r,state
     else:
         require(initial is not None,"signed_initial_required");baseline=initial;pending=None
     r=tariff_step(out/"attempt",baseline,mode,pending=pending,runner=runner,chunk_size=chunk_size)
     state=hist.retain(out/"state",baseline,out/"attempt",r,chunk_size=chunk_size)
     if r["status"]=="complete":shutil.copytree(out/"attempt/collection",out/"collection")
-    write(out/"result.json",{"phase":r["mode"],"status":r["status"],"state":state,"publication":False})
+    write(out/"result.json",{"phase":r["mode"],"status":r["status"],"state":state,"publication":False,
+        "tariffRefreshScope":"existing_nationally_mapped_locations",
+        "providerInventoryScope":"before_irve"})
     return r,state
 
 def status_advance(out,tariff,*,previous=None,runner=clean_runner,chunk_size=ev.CHUNK_SIZE):
@@ -59,12 +81,14 @@ def status_advance(out,tariff,*,previous=None,runner=clean_runner,chunk_size=ev.
     if previous is not None:sh.validate(previous)
     t=hist.validate(tariff,chunk_size=chunk_size) if tariff else None
     # Status does not add provider calls while tariff refresh is pending.
-    if not t or t["pending"]:
+    cooldown=provider_prejoin_cooldown(tariff/"baseline",datetime.now(timezone.utc)) if t else None
+    if not t or t["pending"] or cooldown:
         state=out/"state"
         if previous is not None:shutil.copytree(previous,state)
         else:
             state.mkdir();write(state/"status-history.json",sh.describe(state))
-        result={"status":"deferred","reason":"tariff_pending" if t else "tariff_not_yet_scheduled","state":sh.validate(state),"publication":False}
+        reason="provider_prejoin_retry_after" if cooldown else ("tariff_pending" if t else "tariff_not_yet_scheduled")
+        result={"status":"deferred","reason":reason,"state":sh.validate(state),"publication":False}
     else:
         m=sh.advance(out/"attempt",tariff/"baseline",previous=previous,runner=runner)
         shutil.copytree(out/"attempt/history",out/"state")

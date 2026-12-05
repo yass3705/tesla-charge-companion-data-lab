@@ -66,6 +66,9 @@ def admit(out,mode,state,result,*,status_history=None,runner=clean_runner,chunk_
                     emit(OVERLAY,out/"overlay/collection")
                     rows[OVERLAY]["optionalStatus"]=selection
                 except Exception as e:rows[OVERLAY]={"status":"blocked","exceptionType":type(e).__name__}
+        elif result["status"]=="deferred":
+            require(result.get("reason")=="provider_prejoin_retry_after" and isinstance(result.get("resumeNotBeforeUtc"),str),
+                    "admission_tariff_deferral")
         else:require(result["status"]=="checkpoint" and actual["pending"] is not None and actual["pending"]["mode"]==phase,"admission_tariff_checkpoint")
     write(out/"admission.json",{"phase":mode,"producerStatus":result["status"],"rows":rows,"publication":False})
     return rows
