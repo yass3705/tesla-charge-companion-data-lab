@@ -1,3 +1,9 @@
+## 2026-12-05 — G6 : PASS technique
+
+[Moteur tarifaire validé et preuves](https://github.com/yass3705/tesla-charge-companion-production/blob/8261f80bfcc110846393bcec59559678a2981a20/docs/v9-rebuild/evidence/g6-closure-20261205.md), exécution sur le code Production `23b209ea02aae52f54cbdc7e88c8d17357d55e14` et le paquet local `216a676bbd171879e0006a3c9b3a69eb3f9987c6538b532961ec6eb96f48b11c`. Tests et oracles des mécanismes, 62 anciens prix sans oracle classifiés, refus explicites pour les frais non prouvés, et Firefox ordinateur/mobile validé. Ce PASS ne transforme pas les sorties historiques en tarifs actuels ni les offres incertaines en totaux vérifiés. G0 à G5 conservent leurs décisions ; [preuve G5](../docs/v9-rebuild/evidence/g5-closure-20261204.md).
+
+Reprise G7 : classement des offres à compléter sur toute la recherche, navigation et simulation par prise, puis G8 sur le candidat technique final. G9 reste recette utilisateur explicite. Aucun déploiement, changement de cadence, admission automatique ni bascule Mac.
+
 ## 2026-12-04 — G2 : PASS après contrôle intégral
 
 G2 est clos côté Data Lab. Les 15 anciennes preuves ont été revérifiées octet pour octet et réconciliées sans fabriquer un état historique d’Actions. Les neuf drapeaux restants sont tracés : deux preuves techniques distinctes et sept exceptions approuvées. Inventaire de 135 sources, 146 voies héritées migrées, 1 remplacée et 7 explicitement retirées ; 1 207 YAML d’origine archivés à l’identique, deux rédacteurs temporaires archivés, un seul workflow planifié sur main. 54 tests, dry-run des 135 et validateur intégral passés. [Preuve et limites](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026). G3–G9 restent à qualifier selon leurs propres critères.
