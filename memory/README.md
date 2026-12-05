@@ -1,5 +1,9 @@
 # Mémoire technique TCC V9
 
+## Reprise du 5 décembre 2026 : G8 validée, G9 ouverte
+
+[Dernier état et preuves G8](G8_REMOTE_DRAFT_20261205.md). G0–G8 sont validées ; le brouillon exact a été transmis pour essai et validation explicite G9. Le site public et les collectes existantes ne changent pas. Ne pas prendre les anciens états de phase de `CURRENT.md` et `V9_REBUILD_PROGRESS.md` pour l’état le plus récent.
+
 Point d'entrée versionné pour reprendre le travail depuis Codex Mac ou ChatGPT mobile via GitHub. Ce répertoire est un **index et un journal**, pas une copie des dossiers `docs/`, `reports/` ni des données. Les liens ci-dessous pointent vers la source de référence dans chaque dépôt. Une affirmation ancienne reste datée ; vérifier le code, les artefacts et les commits avant de la présenter comme déployée.
 
 ## Accord permanent ChatGPT / Codex CLI
