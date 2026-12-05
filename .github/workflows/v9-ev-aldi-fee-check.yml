@@ -1,0 +1,32 @@
+name: V9 ALDI exact tariff components
+on:
+  push:
+    branches:
+      - qualify/v9-ev-aldi-fee-check-20261205
+    paths:
+      - .github/workflows/v9-ev-aldi-fee-check.yml
+permissions:
+  contents: read
+jobs:
+  source-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Fetch two known provider locations without catalog or customer access
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: node scripts/qualify_electroverse_aldi_fee_inputs.mjs
+      - name: Verify the safe diagnostics before archiving
+        run: python scripts/public_safety_check.py diagnostic
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: aldi-exact-fee-inputs
+          path: diagnostic/aldi-exact-fee-inputs.json
+          if-no-files-found: error
+          retention-days: 7
