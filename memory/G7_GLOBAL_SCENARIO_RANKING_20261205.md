@@ -1,3 +1,7 @@
+## Clôture G7 après recette Firefox
+
+**PASS G7.** [Preuve versionnée](https://github.com/yass3705/tesla-charge-companion-production/blob/a449c77f3fc574453b98872a98e0f374e252d371/docs/v9-rebuild/evidence/g7-firefox-and-names-20261205.md). Code `807ddae1cdd7b6d8958fef8b8b5b45fe0a3482de`, snapshot local `fcd75fcff55d9d93f43c18dea57ce76042a65172a75fc4ebf626d1a397499645`. Firefox 1280 et 390 px : recherche, rayon, coût/km initial, classement secondaire isolé, carte, pagination, signalement. Onze recherches réelles sur neuf pays, deux filtres opérateurs, filtre puissance et Tesla seul ; contrôle du nom Carrefour Fécamp. Aucun changement de site ou de prix source. G8 en cours : conserver les preuves d’admission, vérifier la génération exacte, restaurabilité et URL isolée avant G9.
+
 # 5 décembre 2026 — G7 : classement secondaire global
 
 **G0–G6 conservent leurs décisions ; G7 reste en qualification.** Le [lot sur la branche de qualification Production](https://github.com/yass3705/tesla-charge-companion-production/blob/807ddae1cdd7b6d8958fef8b8b5b45fe0a3482de/docs/v9-rebuild/evidence/g7-global-post-charge-ranking-20261205.md) étend les offres à compléter à toute la recherche, et sépare et pagine bases seules et estimations personnelles. Les hypothèses restent dans le scénario de recherche exact, par station, EVSE, prise, offre et canal. Le classement vérifié et les positions de la carte ne sont pas modifiés. Le tri par coût/km d’autonomie, le rayon accolé à l’adresse et les libellés lisibles sont déjà dans le même candidat.
