@@ -1,0 +1,31 @@
+name: V9 Electroverse ALDI pre-join probe
+on:
+  push:
+    branches:
+      - qualify/v9-ev-raw-aldi-20261205
+    paths:
+      - .github/workflows/v9-ev-raw-aldi-probe.yml
+      - scripts/electroverse_raw_aldi_probe.mjs
+permissions:
+  contents: read
+jobs:
+  one-tile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Read only the target tile and bounded candidates
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: node scripts/electroverse_raw_aldi_probe.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: electroverse-raw-aldi-prejoin-proof
+          path: diagnostic/electroverse-raw-aldi-probe.json
+          if-no-files-found: error
+          retention-days: 7
