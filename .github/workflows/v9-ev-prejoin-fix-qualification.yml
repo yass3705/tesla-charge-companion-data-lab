@@ -1,0 +1,32 @@
+name: V9 qualify Electroverse pre-join layer
+on:
+  push:
+    branches:
+      - qualify/v9-ev-prejoin-fix-20261205
+    paths:
+      - .github/workflows/v9-ev-prejoin-fix-qualification.yml
+permissions:
+  contents: read
+jobs:
+  qualify-source-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify raw inventory contracts offline
+        run: node --test tests/electroverse_inventory_prejoin.test.mjs
+      - name: Qualify one provider location before any IRVE matching
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: node scripts/qualify_electroverse_prejoin_aldi.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: electroverse-prejoin-live-qualification
+          path: diagnostic/electroverse-prejoin-receipt.json
+          if-no-files-found: error
+          retention-days: 7

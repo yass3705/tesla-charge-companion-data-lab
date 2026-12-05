@@ -195,6 +195,22 @@ def validate_daily_inventory(out: Path) -> None:
         raise ValueError("Electroverse daily inventory contract invalid")
     if failures or any(tile.get("carriedForward") for tile in tiles.values()):
         raise IncompleteCollection("Electroverse inventory has unresolved tiles")
+    if snapshot.get("version") == 2:
+        if snapshot.get("scope") != "provider_inventory_before_irve":
+            raise ValueError("Invalid raw inventory scope")
+        for tile in tiles.values():
+            rows = tile.get("pointFeatures")
+            if (not isinstance(rows, list) or len(rows) != len(tile["ids"])
+                    or any(not isinstance(row, list) or len(row) != 3 for row in rows)
+                    or [r[0] for r in rows] != tile["ids"]
+                    or len(set(tile["ids"])) != len(tile["ids"])
+                    or any(not ((lat is None and lon is None)
+                                or (type(lat) in (float, int) and type(lon) in (float, int)
+                                    and -90 <= lat <= 90 and -180 <= lon <= 180))
+                           for _, lat, lon in rows)):
+                raise ValueError("Raw inventory points disagree with provider IDs")
+    elif snapshot.get("version") not in (None, 1):
+        raise ValueError("Unknown inventory version")
     ids = set(str(pk) for tile in tiles.values() for pk in tile["ids"])
     if (not isinstance(snapshot.get("allIds"), list)
             or len(snapshot["allIds"]) != len(ids)
@@ -316,6 +332,21 @@ def run(out: Path, mode: str, *, source: Path = ROOT, resume: Path | None = None
             write_json(checkpoint_path, checkpoint)
         validate_state(out, require_complete=False)
         processed += 1
+    # The source-only path neither reads IRVE nor participates in the legacy
+    # tariff transaction. A partial/raw result must not replace tariff evidence.
+    if mode == "daily" and env.get("ELECTROVERSE_PREJOIN_CAP", "0") != "0":
+        raw_status = "attempted"
+        try:
+            if run_script("electroverse_prejoin_details.mjs", out, env, runner):
+                raw_status = "failed_keep_last_good"
+        except (OSError, subprocess.TimeoutExpired):
+            raw_status = "interrupted_keep_last_good"
+        (out / INVENTORY / "france-prejoin-details.json.writing").unlink(missing_ok=True)
+        write_json(out / INVENTORY / "france-prejoin-run.json", {
+            "scope": "provider_evse_detail_before_irve", "execution": raw_status,
+            "inventoryGeneratedAt": read_json(out / INVENTORY / "france-current.json")["generatedAt"],
+            "publication": False,
+        })
     validate_state(out)
     checkpoint_path.unlink(missing_ok=True)
 
