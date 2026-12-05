@@ -1,0 +1,7 @@
+# 5 décembre 2026 — G7 : classement secondaire global
+
+**G0–G6 conservent leurs décisions ; G7 reste en qualification.** Le [lot sur la branche de qualification Production](https://github.com/yass3705/tesla-charge-companion-production/blob/807ddae1cdd7b6d8958fef8b8b5b45fe0a3482de/docs/v9-rebuild/evidence/g7-global-post-charge-ranking-20261205.md) étend les offres à compléter à toute la recherche, et sépare et pagine bases seules et estimations personnelles. Les hypothèses restent dans le scénario de recherche exact, par station, EVSE, prise, offre et canal. Le classement vérifié et les positions de la carte ne sont pas modifiés. Le tri par coût/km d’autonomie, le rayon accolé à l’adresse et les libellés lisibles sont déjà dans le même candidat.
+
+En Node : 62 tests réussis, dont le nouveau test sur 321 stations et trois pages. Le parent a 61 réussites et **les mêmes 13 tests non exécutables sans archives ou préproduction matérialisée** ; ces treize ne constituent pas une recette vérifiée. Le site public et les collectes n’ont pas changé.
+
+**Reprise :** vérifier l’entrée utilisateur effective en Firefox 1280 et 390 px sur le candidat exact, avec un cas où une offre à compléter est sur une page suivante, sa modification, le maintien après pagination, les filtres, la carte, le rapport et les contrôles d’adresse/rayon. Qualifier les usages courants et les libellés multi-pays. Conserver G8 (recette technique finale) et G9 (recette explicite utilisateur) distinctes.
