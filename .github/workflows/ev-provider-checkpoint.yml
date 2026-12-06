@@ -1,9 +1,9 @@
 name: Electroverse provider-first private checkpoint qualification
-run-name: Electroverse Continue provider-first segment 004 with dispersed retries
+run-name: Electroverse Provider-first France append-only collection plan
 on:
   push:
     branches: [qualify/v9-ev-provider-first-20261206]
-    paths: [.github/workflows/ev-provider-checkpoint.yml]
+    paths: ['config/ev-provider-plans/[0-9][0-9][0-9].json']
 permissions:
   contents: read
   actions: read
@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
@@ -38,16 +39,38 @@ jobs:
           python scripts/ev_provider_queue.py --inventory "$d/inventory-v2.json" --expected-tiles "$d/expected-tiles.json" --out "$d/queue"
           jq -e '.inventorySha256 == "bb9c9f5b6a92b7dc1f69f86550f08fe1094b8fd30da865178cedbc5a5a92ebc5" and .providerCandidates == 168695' "$d/queue/manifest.json" >/dev/null
           jq -e 'index("2937266") != null' "$d/queue/part-000377.json" >/dev/null
-      - name: Confirm exact prior checkpoint and no provider cooldown
+      - name: Admit exactly one new plan and its authenticated parent
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           d="$RUNNER_TEMP/ev-detail"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15986613362/zip" > "$d/parent.zip"
-          echo "4ce4021b809af43d113c71c9402fbd344c8bc224ff47f00862797dd765753a89  $d/parent.zip" | sha256sum -c
+          change="$(git -c core.quotepath=false diff --name-status HEAD^ HEAD -- config/ev-provider-plans)"
+          printf '%s\n' "$change" | grep -Ex $'A\tconfig/ev-provider-plans/[0-9]{3}\.json' >/dev/null
+          test "$(printf '%s\n' "$change" | wc -l)" -eq 1
+          plan="$(printf '%s\n' "$change" | cut -f2)"
+          jq -e --arg p "$plan" '.schemaVersion == 2 and .scope == "regional_fr_segment_before_irve" and
+            ($p == ("config/ev-provider-plans/" + .segmentId + ".json")) and
+            (.parent.artifactId | type == "number" and . > 0 and floor == .) and
+            (.parent.runId | type == "number" and . > 0 and floor == .) and
+            (.parent.sha256 | test("^[0-9a-f]{64}$")) and
+            (.parent.headSha | test("^[0-9a-f]{40}$")) and
+            (.parent.requested == (.parent.verified + .parent.pending))' "$plan" >/dev/null
+          ref="$(jq -er .parent.artifactId "$plan")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ref" > "$d/parent-metadata.json"
+          jq -e --slurpfile plan "$plan" '.name == "ev-provider-sealed-checkpoint" and .expired == false and
+            .digest == ("sha256:" + $plan[0].parent.sha256) and .workflow_run.id == $plan[0].parent.runId and
+            .workflow_run.head_sha == $plan[0].parent.headSha and
+            .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' "$d/parent-metadata.json" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ref/zip" > "$d/parent.zip"
+          printf '%s  %s\n' "$(jq -er .parent.sha256 "$plan")" "$d/parent.zip" | sha256sum -c
           unzip -tq "$d/parent.zip"
-          unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 204 and .verified == 165 and .pending == 39 and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          unzip -p "$d/parent.zip" proof.json | jq -e --slurpfile plan "$plan" '
+            .requested == $plan[0].parent.requested and .verified == $plan[0].parent.verified and
+            .pending == $plan[0].parent.pending and .halt == null and
+            .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          printf '%s\n' "$plan" > "$d/plan-path"
+          EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" "$plan" config unused
       - name: Seal remaining real details without rereading successes
         env:
           ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
@@ -58,7 +81,8 @@ jobs:
           mkdir "$d/sealed"
           trap 'rm -f -- "$d/checkpoint.json" "$d/sealed/incoming.der"' EXIT
           openssl x509 -in config/ev-checkpoint-recipient.pem -noout -checkend 0 >/dev/null
-          node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" config/ev-checkpoint-fr-segment-004.json config/ev-checkpoint-fr-sample.json config/ev-checkpoint-fr-segment.json config/ev-checkpoint-fr-segment-002.json config/ev-checkpoint-fr-segment-003.json "$d/checkpoint.json"
+          plan="$(cat "$d/plan-path")"
+          node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" "$plan" config "$d/checkpoint.json"
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$d/checkpoint.json" -out "$d/sealed/incoming.der" -recip config/ev-checkpoint-recipient.pem -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           mv "$d/sealed/incoming.der" "$d/sealed/checkpoint.der"
           jq -c '.proof' "$d/checkpoint.json" > "$d/sealed/proof.json"

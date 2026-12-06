@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DirectElectroverseClient } from './lib/electroverse_direct_client.mjs';
 import { collectCheckpoint } from './ev_provider_checkpoint.mjs';
@@ -62,27 +63,60 @@ export function spreadRetries(resume,fresh){
   if(i!==resume.length||j!==fresh.length)throw Error('retry_distribution_incomplete');
   return group;
 }
-if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [, , rawPath, requestPath, samplePath, firstPath, secondPath, thirdPath, output]=process.argv;
-  const read=async p=>JSON.parse(await fs.readFile(p,'utf8'));
-  const [raw,plan,sample,first,second,third]=await Promise.all([rawPath,requestPath,samplePath,firstPath,secondPath,thirdPath].map(read));
-  const flatten=m=>m.chunks.flatMap(c=>c.siteIds);
-  const recent=new Set([...flatten(third),...third.resumeIds,...third.paged]);
-  if(raw?.version!==2||raw.allIds?.length!==168695||plan?.schemaVersion!==1||plan.segmentId!=='004'||
-     plan.parentArtifact!==15986613362||plan.scope!=='regional_fr_segment_before_irve'||recent.size!==204||
-     plan.paged.length!==1||plan.resumeIds.length!==38||
-     ![...plan.resumeIds,...plan.paged].every(i=>recent.has(i)))
-    throw Error('mixed_manifest_scope');
+const priorNames=[
+  'ev-checkpoint-fr-sample.json','ev-checkpoint-fr-segment.json',
+  'ev-checkpoint-fr-segment-002.json','ev-checkpoint-fr-segment-003.json',
+  'ev-checkpoint-fr-segment-004.json'];
+const idPattern=/^\d{1,20}$/;
+function idsOf(plan){
+  return [...(plan.siteIds??[]),...(plan.paged??[]),...(plan.resumeIds??[]),
+    ...(plan.chunks??[]).flatMap(x=>x.siteIds)];
+}
+export function admit(raw,plan,prior,previousAttempts) {
+  if(raw?.version!==2||raw.allIds?.length!==168695||plan?.schemaVersion!==2||
+     !/^\d{3}$/.test(plan.segmentId)||plan.scope!=='regional_fr_segment_before_irve'||
+     !Array.isArray(plan.paged)||!Array.isArray(plan.resumeIds)||!Array.isArray(plan.chunks))
+    throw Error('plan_scope');
+  const historic=new Set(idsOf(prior));
+  if(!historic.size||historic.size!==plan.parent.requested||
+     ![...plan.paged,...plan.resumeIds].every(i=>idPattern.test(i)&&historic.has(i)))
+    throw Error('plan_parent_scope');
+  if(plan.paged.length+plan.resumeIds.length>plan.parent.pending)throw Error('plan_retry_scope');
+  const previous=new Set(previousAttempts.flatMap(idsOf));
   const shard=raw.allIds.slice(37700,37800);
-  if(shard.length!==100||!shard.includes('2937266'))throw Error('mixed_probe_lineage');
-  const previous=new Set([...sample.siteIds,...flatten(first),...flatten(second),...recent,'2937266',...shard.slice(0,6),...shard.slice(-5),...shard.filter(x=>x!=='2937266').slice(10,29)]);
+  if(shard.length!==100||!shard.includes('2937266'))throw Error('plan_probe_lineage');
+  for(const id of ['2937266',...shard.slice(0,6),...shard.slice(-5),...shard.filter(x=>x!=='2937266').slice(10,29)])previous.add(id);
   const fresh=plan.chunks.flatMap(({tile,siteIds})=>{
     const allowed=new Set(raw.tiles[tile]?.ids);
-    if(!Array.isArray(siteIds)||!siteIds.length||!siteIds.every(i=>allowed.has(i)&&!previous.has(i)))throw Error('mixed_new_site_scope');
+    if(!Array.isArray(siteIds)||!siteIds.length||!siteIds.every(i=>idPattern.test(i)&&allowed.has(i)&&!previous.has(i)))
+      throw Error('plan_new_id_scope');
     return siteIds;
   });
-  if(fresh.length!==237)throw Error('mixed_new_site_count');
-  const client=new DirectElectroverseClient({timeoutMs:45000});
-  const result=await collectMixed(plan.paged,spreadRetries(plan.resumeIds,fresh),client.request.bind(client));
-  await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
+  const all=[...plan.paged,...plan.resumeIds,...fresh];
+  if(!all.length||new Set(all).size!==all.length||plan.paged.length>5||
+     5*plan.paged.length+Math.ceil((plan.resumeIds.length+fresh.length)/5)>60)throw Error('plan_budget_or_duplicate');
+  return {paged:plan.paged,group:spreadRetries(plan.resumeIds,fresh)};
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+  const [, , rawPath, requestPath, configDir, output]=process.argv;
+  const read=async p=>JSON.parse(await fs.readFile(p,'utf8'));
+  const [raw,plan]=await Promise.all([rawPath,requestPath].map(read));
+  const number=Number(plan.segmentId);
+  if(!/^\d{3}$/.test(plan.segmentId)||number<5)throw Error('plan_file_number');
+  const planDir=join(configDir,'ev-provider-plans');
+  const files=(await fs.readdir(planDir)).filter(x=>/^\d{3}\.json$/.test(x)).sort();
+  const expected=Array.from({length:number-4},(_,i)=>String(i+5).padStart(3,'0')+'.json');
+  if(files.join(',')!==expected.join(','))throw Error('plan_history_gap');
+  const historicalPaths=[...priorNames.map(x=>join(configDir,x)),...files.slice(0,-1).map(x=>join(planDir,x))];
+  const parentHistory=number===5?'ev-checkpoint-fr-segment-004.json':'ev-provider-plans/'+files.at(-2);
+  if(plan.parentHistory!=='config/'+parentHistory)throw Error('plan_parent_history');
+  const previous=await Promise.all(historicalPaths.map(read));
+  const {paged,group}=admit(raw,plan,previous.at(-1),previous);
+  if(process.env.EV_PLAN_VALIDATE_ONLY==='1'){
+    console.log(JSON.stringify({requested:paged.length+group.length,maxCalls:5*paged.length+Math.ceil(group.length/5)}));
+  }else{
+    const client=new DirectElectroverseClient({timeoutMs:45000});
+    const result=await collectMixed(paged,group,client.request.bind(client));
+    await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
+  }
 }
