@@ -17,8 +17,8 @@ function fields(e){
   else if(path.includes('evses'))category='evse';
   return category+'_'+classify(e);
 }
-export async function diagnose(ids,request,wait=()=>sleep(800),now=()=>Date.now()){
-  if(!Array.isArray(ids)||ids.length===0||ids.length>10||new Set(ids).size!==ids.length||
+export async function diagnose(ids,request,wait=()=>sleep(800),now=()=>Date.now(), {identityOnly=true}={}){
+  if(!Array.isArray(ids)||ids.length===0||ids.length>(identityOnly?10:29)||new Set(ids).size!==ids.length||
       ids.some(id=>typeof id!=='string'||!/^\d{1,20}$/.test(id)))throw Error('diagnostic_scope');
   const begin=now(),attempts=[],verified=[],pending=[],details=[],errors={},outcomes={};
   let halt=null,resumeNotBeforeUtc=null,cursor=0,transports=0;
@@ -59,6 +59,7 @@ export async function diagnose(ids,request,wait=()=>sleep(800),now=()=>Date.now(
       }
     }
     if(r.status!==200){pend(id,'single_detail_transport_unverified');continue;}
+    if(!identityOnly){pend(id,'single_detail_unresolved');continue;}
     const identity=await call('identity_only',IDENTITY_QUERY,{pk:id});
     if(!identity||halt){pend(id,halt??'identity_not_attempted');break;}
     const present=identity.r.status===200&&!identity.categories.length&&
