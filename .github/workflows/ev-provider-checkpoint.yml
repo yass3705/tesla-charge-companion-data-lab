@@ -1,5 +1,5 @@
 name: Electroverse provider-first private checkpoint qualification
-run-name: Electroverse Resume encrypted provider-first checkpoint, maximum fifteen pending sites
+run-name: Electroverse Encrypted sample across twenty France map zones
 on:
   push:
     branches: [qualify/v9-ev-provider-first-20261206]
@@ -14,7 +14,7 @@ jobs:
   provider-checkpoint:
     if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -44,10 +44,10 @@ jobs:
         run: |
           set -eu
           d="$RUNNER_TEMP/ev-detail"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15984678556/zip" > "$d/parent.zip"
-          echo "5ba24854c365ee1680a6cba0826f3412a65dadec544af854d8082d541ea75825  $d/parent.zip" | sha256sum -c
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15985410126/zip" > "$d/parent.zip"
+          echo "fb51d03f383ab501e3e11a3631a76a7ee032eae9205ae7e8105523b47fb97917  $d/parent.zip" | sha256sum -c
           unzip -tq "$d/parent.zip"
-          unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 20 and .verified == 5 and .pending == 15 and .attempts[0].verified == 5 and .attempts[1].status == 0 and .attempts[1].elapsedMs >= 15000 and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 15 and .verified == 15 and .pending == 0 and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
       - name: Seal remaining real details without rereading successes
         env:
           ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
@@ -58,7 +58,7 @@ jobs:
           mkdir "$d/sealed"
           trap 'rm -f -- "$d/checkpoint.json" "$d/sealed/incoming.der"' EXIT
           openssl x509 -in config/ev-checkpoint-recipient.pem -noout -checkend 0 >/dev/null
-          node scripts/ev_provider_checkpoint.mjs "$d/queue/part-000377.json" "$d/checkpoint.json"
+          node scripts/ev_provider_checkpoint.mjs "$d/inventory-v2.json" config/ev-checkpoint-fr-sample.json "$d/checkpoint.json"
           openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$d/checkpoint.json" -out "$d/sealed/incoming.der" -recip config/ev-checkpoint-recipient.pem -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
           mv "$d/sealed/incoming.der" "$d/sealed/checkpoint.der"
           jq -c '.proof' "$d/checkpoint.json" > "$d/sealed/proof.json"

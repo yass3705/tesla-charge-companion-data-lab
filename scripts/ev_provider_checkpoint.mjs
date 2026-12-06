@@ -6,23 +6,26 @@ import { cooldown } from './ev_provider_inventory.mjs';
 import { query, reconcile } from './ev_provider_batch.mjs';
 
 export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=()=>Date.now()) {
-  if (!Array.isArray(ids)||ids.length===0||ids.length>20||new Set(ids).size!==ids.length||
+  if (!Array.isArray(ids)||ids.length===0||ids.length>100||new Set(ids).size!==ids.length||
       ids.some(x=>typeof x!=='string'||!/^\d{1,20}$/.test(x))) throw Error('bounded_checkpoint_ids');
   const begin=now(), verified=[],pending=[], attempts=[];
-  let halt=null,resumeNotBeforeUtc=null,cursor=0;
+  let halt=null,resumeNotBeforeUtc=null,cursor=0,transports=0;
   while(cursor<ids.length){
+    if(now()-begin>=360000){halt='window_budget';break;}
     if(cursor)await wait();
     const group=ids.slice(cursor,cursor+5), r=await request(query(group),{}, {attempts:1});
     const stamp=now(), outcome=reconcile(group,r);
     if(outcome.halt==='provider_wait'||r.status===503&&r.responseHeaders?.retryAfter){
       halt='provider_wait';
       resumeNotBeforeUtc=cooldown(r.responseHeaders?.retryAfter,stamp);
+    }else if(r.status===0){
+      if(++transports>=2)halt='provider_transport_budget';
     }else if(outcome.halt){
-      halt=r.status===0?'provider_transport_unverified':outcome.halt;
+      halt=outcome.halt;
     }
     const observedAt=new Date(stamp).toISOString();
     verified.push(...outcome.verified.map(x=>({...x,observedAt})));
-    pending.push(...outcome.pending.map(x=>halt?{...x,reason:halt}:x));
+    pending.push(...outcome.pending.map(x=>halt?{...x,reason:halt}:r.status===0?{...x,reason:'provider_transport_unverified'}:x));
     attempts.push({status:r.status,elapsedMs:r.ms,verified:outcome.verified.length,attempted:group.length});
     cursor+=group.length;
     if(halt)break;
@@ -37,12 +40,18 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [, , shard, output]=process.argv;
-  const rows=JSON.parse(await fs.readFile(shard,'utf8'));
-  if(!Array.isArray(rows)||rows.length!==100||rows.indexOf('2937266')<6||rows.indexOf('2937266')>94)
-    throw Error('unexpected_shard');
-  // The pinned checkpoint already saved the first five. Resume only its remaining range.
-  const ids=['2937266',...rows.filter(x=>x!=='2937266').slice(10,29)].slice(5);
+  const [, , rawPath, requestPath, output]=process.argv;
+  const raw=JSON.parse(await fs.readFile(rawPath,'utf8'));
+  const manifest=JSON.parse(await fs.readFile(requestPath,'utf8'));
+  const ids=manifest.siteIds;
+  if(raw?.version!==2||raw.allIds?.length!==168695||manifest.schemaVersion!==1||
+     manifest.scope!=='representative_fr_site_detail_before_irve'||manifest.parentArtifact!==15985410126 ||
+     ids?.length!==100||manifest.tileOrder?.length!==20||new Set(manifest.tileOrder).size!==20)
+    throw Error('unexpected_sample_scope');
+  manifest.tileOrder.forEach((key,i)=>{
+    const has=new Set(raw.tiles[key]?.ids);
+    if(!ids.slice(5*i,5*i+5).every(id=>has.has(id)))throw Error('sample_outside_pinned_tile');
+  });
   const client=new DirectElectroverseClient({timeoutMs:45000});
   const result=await collectCheckpoint(ids,client.request.bind(client));
   await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
