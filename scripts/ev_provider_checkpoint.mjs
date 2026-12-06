@@ -18,7 +18,7 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
       halt='provider_wait';
       resumeNotBeforeUtc=cooldown(r.responseHeaders?.retryAfter,stamp);
     }else if(outcome.halt){
-      halt=outcome.halt;
+      halt=r.status===0?'provider_transport_unverified':outcome.halt;
     }
     const observedAt=new Date(stamp).toISOString();
     verified.push(...outcome.verified.map(x=>({...x,observedAt})));
@@ -41,8 +41,9 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const rows=JSON.parse(await fs.readFile(shard,'utf8'));
   if(!Array.isArray(rows)||rows.length!==100||rows.indexOf('2937266')<6||rows.indexOf('2937266')>94)
     throw Error('unexpected_shard');
-  const ids=['2937266',...rows.filter(x=>x!=='2937266').slice(10,29)];
-  const client=new DirectElectroverseClient({timeoutMs:15000});
+  // The pinned checkpoint already saved the first five. Resume only its remaining range.
+  const ids=['2937266',...rows.filter(x=>x!=='2937266').slice(10,29)].slice(5);
+  const client=new DirectElectroverseClient({timeoutMs:45000});
   const result=await collectCheckpoint(ids,client.request.bind(client));
   await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
 }

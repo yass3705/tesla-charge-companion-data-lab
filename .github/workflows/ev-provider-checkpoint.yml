@@ -1,5 +1,5 @@
 name: Electroverse provider-first private checkpoint qualification
-run-name: Electroverse Encrypted provider-first sample, maximum twenty sites
+run-name: Electroverse Resume encrypted provider-first checkpoint, maximum fifteen pending sites
 on:
   push:
     branches: [qualify/v9-ev-provider-first-20261206]
@@ -38,7 +38,17 @@ jobs:
           python scripts/ev_provider_queue.py --inventory "$d/inventory-v2.json" --expected-tiles "$d/expected-tiles.json" --out "$d/queue"
           jq -e '.inventorySha256 == "bb9c9f5b6a92b7dc1f69f86550f08fe1094b8fd30da865178cedbc5a5a92ebc5" and .providerCandidates == 168695' "$d/queue/manifest.json" >/dev/null
           jq -e 'index("2937266") != null' "$d/queue/part-000377.json" >/dev/null
-      - name: Seal a single bounded real detail checkpoint
+      - name: Confirm exact prior checkpoint and no provider cooldown
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15984678556/zip" > "$d/parent.zip"
+          echo "5ba24854c365ee1680a6cba0826f3412a65dadec544af854d8082d541ea75825  $d/parent.zip" | sha256sum -c
+          unzip -tq "$d/parent.zip"
+          unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 20 and .verified == 5 and .pending == 15 and .attempts[0].verified == 5 and .attempts[1].status == 0 and .attempts[1].elapsedMs >= 15000 and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+      - name: Seal remaining real details without rereading successes
         env:
           ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
         run: |
