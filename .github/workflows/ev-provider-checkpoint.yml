@@ -322,6 +322,34 @@ jobs:
               .requested == 20 and .verified == 20 and .pending == 0 and
               .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
           fi
+          if test "$plan" = config/ev-provider-plans/023.json; then
+            jq -e '(.paged | length) == 0 and (.resumeIds | length) == 0' "$plan" >/dev/null
+            close_sha="a28332acd459a870db0222725272d48007615c5d67fbe6b37e738106022660df"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16006696346" | jq -e --arg sha "$close_sha" '
+              .name == "ev-provider-sealed-checkpoint" and .expired == false and .digest == ("sha256:" + $sha) and
+              .workflow_run.id == 47694411939 and .workflow_run.head_sha == "6f836b8650a3c064e79c138c27b3295ef1848539" and
+              .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16006696346/zip" > "$d/close.zip"
+            printf '%s  %s\n' "$close_sha" "$d/close.zip" | sha256sum -c
+            unzip -tq "$d/close.zip"
+            unzip -p "$d/close.zip" proof.json | jq -e '
+              .requested == 16 and .verified == 16 and .pending == 0 and
+              .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          fi
+          if test "$plan" = config/ev-provider-plans/023.json; then
+            jq -e '(.paged | length) == 0 and (.resumeIds | length) == 0' "$plan" >/dev/null
+            close_sha="d87d9999a070d871464d86598416c51f7385c5993b8c293ee78ddd7cd4e83678"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16007485346" | jq -e --arg sha "$close_sha" '
+              .name == "ev-provider-sealed-checkpoint" and .expired == false and .digest == ("sha256:" + $sha) and
+              .workflow_run.id == 47695259329 and .workflow_run.head_sha == "6e6f65506a90562c18e9ffb5b36cb18c0cacb03e" and
+              .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16007485346/zip" > "$d/close.zip"
+            printf '%s  %s\n' "$close_sha" "$d/close.zip" | sha256sum -c
+            unzip -tq "$d/close.zip"
+            unzip -p "$d/close.zip" proof.json | jq -e '
+              .requested == 22 and .verified == 22 and .pending == 0 and
+              .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          fi
           printf '%s\n' "$plan" > "$d/plan-path"
           EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" "$plan" config unused
       - name: Seal remaining real details without rereading successes
