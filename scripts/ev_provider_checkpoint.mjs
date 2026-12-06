@@ -6,12 +6,12 @@ import { cooldown } from './ev_provider_inventory.mjs';
 import { query, reconcile } from './ev_provider_batch.mjs';
 
 export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=()=>Date.now()) {
-  if (!Array.isArray(ids)||ids.length===0||ids.length>100||new Set(ids).size!==ids.length||
+  if (!Array.isArray(ids)||ids.length===0||ids.length>300||new Set(ids).size!==ids.length||
       ids.some(x=>typeof x!=='string'||!/^\d{1,20}$/.test(x))) throw Error('bounded_checkpoint_ids');
   const begin=now(), verified=[],pending=[], attempts=[];
   let halt=null,resumeNotBeforeUtc=null,cursor=0,transports=0;
   while(cursor<ids.length){
-    if(now()-begin>=360000){halt='window_budget';break;}
+    if(now()-begin>=720000){halt='window_budget';break;}
     if(cursor)await wait();
     const group=ids.slice(cursor,cursor+5), r=await request(query(group),{}, {attempts:1});
     const stamp=now(), outcome=reconcile(group,r);
@@ -40,18 +40,26 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
 }
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [, , rawPath, requestPath, output]=process.argv;
+  const [, , rawPath, requestPath, priorSamplePath, output]=process.argv;
   const raw=JSON.parse(await fs.readFile(rawPath,'utf8'));
   const manifest=JSON.parse(await fs.readFile(requestPath,'utf8'));
-  const ids=manifest.siteIds;
+  const priorSample=JSON.parse(await fs.readFile(priorSamplePath,'utf8'));
+  const chunks=manifest.chunks;
   if(raw?.version!==2||raw.allIds?.length!==168695||manifest.schemaVersion!==1||
-     manifest.scope!=='representative_fr_site_detail_before_irve'||manifest.parentArtifact!==15985410126 ||
-     ids?.length!==100||manifest.tileOrder?.length!==20||new Set(manifest.tileOrder).size!==20)
-    throw Error('unexpected_sample_scope');
-  manifest.tileOrder.forEach((key,i)=>{
-    const has=new Set(raw.tiles[key]?.ids);
-    if(!ids.slice(5*i,5*i+5).every(id=>has.has(id)))throw Error('sample_outside_pinned_tile');
+     manifest.scope!=='regional_fr_segment_before_irve'||manifest.parentSampleArtifact!==15985461302 ||
+     !Array.isArray(chunks)||priorSample.siteIds?.length!==100)
+    throw Error('unexpected_segment_scope');
+  const previous=new Set(priorSample.siteIds);
+  const formerShard=raw.allIds.slice(37700,37800);
+  if(formerShard.length!==100||!formerShard.includes('2937266'))throw Error('old_sample_inventory_lineage');
+  for(const id of ['2937266',...formerShard.slice(0,6),...formerShard.slice(-5),...formerShard.filter(x=>x!=='2937266').slice(10,29)])previous.add(id);
+  const ids=chunks.flatMap(({tile,siteIds})=>{
+    const has=new Set(raw.tiles[tile]?.ids);
+    if(!Array.isArray(siteIds)||!siteIds.length||!siteIds.every(id=>has.has(id)&&!previous.has(id)))
+      throw Error('segment_outside_pinned_tile_or_duplicate');
+    return siteIds;
   });
+  if(ids.length!==300||new Set(ids).size!==300)throw Error('segment_size_or_duplicate');
   const client=new DirectElectroverseClient({timeoutMs:45000});
   const result=await collectCheckpoint(ids,client.request.bind(client));
   await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
