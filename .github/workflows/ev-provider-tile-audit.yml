@@ -1,0 +1,50 @@
+name: Electroverse provider-first tile-cap audit
+run-name: Electroverse raw inventory: split one possibly capped tile
+on:
+  push:
+    branches: [qualify/v9-ev-provider-first-20261206]
+    paths: [.github/workflows/ev-provider-tile-audit.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-verified-electroverse
+  cancel-in-progress: false
+jobs:
+  provider-tile-audit:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Restore verified parent inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-tile-audit"
+          mkdir -p "$d/proof"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/input.zip"
+          echo "bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121  $d/input.zip" | sha256sum -c
+          unzip -tq "$d/input.zip"
+          unzip -p "$d/input.zip" inventory-v2.json > "$d/parent.json"
+      - name: Compare four provider subtiles, no IRVE or pricing
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-tile-audit"
+          node scripts/ev_provider_tile_audit.mjs "$d/parent.json" "$d/raw" "$d/proof"
+      - name: Keep inventory-only evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-provider-tile-audit
+          path: ${{ runner.temp }}/ev-tile-audit/proof
+          if-no-files-found: warn
+          retention-days: 7
