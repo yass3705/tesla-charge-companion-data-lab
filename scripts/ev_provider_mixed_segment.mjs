@@ -7,7 +7,7 @@ import { collectPaged } from './ev_provider_paged.mjs';
 
 export async function collectMixed(paged, group, request, wait=()=>sleep(800), now=()=>Date.now()){
   const wanted=[...paged,...group];
-  if(paged.length!==4||group.length!==200||new Set(wanted).size!==wanted.length||
+  if(paged.length>5||!wanted.length||5*paged.length+Math.ceil(group.length/5)>60||new Set(wanted).size!==wanted.length||
       wanted.some(id=>typeof id!=='string'||!/^\d{1,20}$/.test(id)))throw Error('mixed_segment_size');
   const begin=now(),verified=[],pending=[], attempts=[],pageEvidence=[];
   let halt=null,resumeNotBeforeUtc=null,cursor=0,transports=0;
@@ -34,7 +34,7 @@ export async function collectMixed(paged, group, request, wait=()=>sleep(800), n
     if(r.proof.attempts.some(a=>[401,403,503].includes(a.status))){halt='provider_access_or_unavailable';break;}
   }
   if(!halt && now()-begin>=720000)halt='window_budget';
-  if(!halt){
+  if(!halt&&group.length){
     const r=await collectCheckpoint(group,paced,noSleep,now);
     attempts.push(...r.proof.attempts);
     cursor+=group.length;
@@ -49,26 +49,40 @@ export async function collectMixed(paged, group, request, wait=()=>sleep(800), n
     proof:{elapsedMs:now()-begin,requested:wanted.length,verified:verified.length,pending:pending.length,attempts,realCalls,
       explicitPrices,halt,resumeNotBeforeUtc,publication:false}};
 }
+export function spreadRetries(resume,fresh){
+  const n=Math.ceil((resume.length+fresh.length)/5);
+  if(resume.length>n)throw Error('retry_distribution');
+  const group=[]; let i=0,j=0;
+  for(let b=0;b<n;b++){
+    if(i<resume.length)group.push(resume[i++]);
+    const remaining=Math.min(5-(b<resume.length?1:0),fresh.length-j);
+    group.push(...fresh.slice(j,j+remaining));
+    j+=remaining;
+  }
+  if(i!==resume.length||j!==fresh.length)throw Error('retry_distribution_incomplete');
+  return group;
+}
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [, , rawPath, requestPath, samplePath, firstPath, secondPath, output]=process.argv;
+  const [, , rawPath, requestPath, samplePath, firstPath, secondPath, thirdPath, output]=process.argv;
   const read=async p=>JSON.parse(await fs.readFile(p,'utf8'));
-  const [raw,plan,sample,first,second]=await Promise.all([rawPath,requestPath,samplePath,firstPath,secondPath].map(read));
+  const [raw,plan,sample,first,second,third]=await Promise.all([rawPath,requestPath,samplePath,firstPath,secondPath,thirdPath].map(read));
   const flatten=m=>m.chunks.flatMap(c=>c.siteIds);
-  const recent=new Set([...flatten(second),...second.resumeIds]);
-  if(raw?.version!==2||raw.allIds?.length!==168695||
-     plan?.schemaVersion!==1||plan.segmentId!=='003'||plan.parentArtifact!==15986471301||
-     plan.scope!=='regional_fr_segment_before_irve'||recent.size!==300||
-     plan.resumeIds.length!==25||!plan.resumeIds.every(i=>recent.has(i))||!plan.paged.every(i=>recent.has(i)))
+  const recent=new Set([...flatten(third),...third.resumeIds,...third.paged]);
+  if(raw?.version!==2||raw.allIds?.length!==168695||plan?.schemaVersion!==1||plan.segmentId!=='004'||
+     plan.parentArtifact!==15986613362||plan.scope!=='regional_fr_segment_before_irve'||recent.size!==204||
+     plan.paged.length!==1||plan.resumeIds.length!==38||
+     ![...plan.resumeIds,...plan.paged].every(i=>recent.has(i)))
     throw Error('mixed_manifest_scope');
   const shard=raw.allIds.slice(37700,37800);
   if(shard.length!==100||!shard.includes('2937266'))throw Error('mixed_probe_lineage');
-  const previous=new Set([...sample.siteIds,...flatten(first),...recent,'2937266',...shard.slice(0,6),...shard.slice(-5),...shard.filter(x=>x!=='2937266').slice(10,29)]);
+  const previous=new Set([...sample.siteIds,...flatten(first),...flatten(second),...recent,'2937266',...shard.slice(0,6),...shard.slice(-5),...shard.filter(x=>x!=='2937266').slice(10,29)]);
   const fresh=plan.chunks.flatMap(({tile,siteIds})=>{
     const allowed=new Set(raw.tiles[tile]?.ids);
     if(!Array.isArray(siteIds)||!siteIds.length||!siteIds.every(i=>allowed.has(i)&&!previous.has(i)))throw Error('mixed_new_site_scope');
     return siteIds;
   });
+  if(fresh.length!==237)throw Error('mixed_new_site_count');
   const client=new DirectElectroverseClient({timeoutMs:45000});
-  const result=await collectMixed(plan.paged,[...plan.resumeIds,...fresh],client.request.bind(client));
+  const result=await collectMixed(plan.paged,spreadRetries(plan.resumeIds,fresh),client.request.bind(client));
   await fs.writeFile(output,JSON.stringify(result)+'\n',{mode:0o600,flag:'wx'});
 }
