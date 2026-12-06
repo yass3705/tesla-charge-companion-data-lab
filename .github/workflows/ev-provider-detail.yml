@@ -1,0 +1,60 @@
+name: Electroverse provider-first detail pilot
+run-name: Electroverse raw EVSE and tariff pilot
+on:
+  push:
+    branches: [qualify/v9-ev-provider-first-20261206]
+    paths: [.github/workflows/ev-provider-detail.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-verified-electroverse
+  cancel-in-progress: false
+jobs:
+  provider-details:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Restore exact verified inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/input.zip"
+          echo "bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121  $d/input.zip" | sha256sum -c
+          unzip -tq "$d/input.zip"
+          unzip -p "$d/input.zip" proof.json | jq -e '.status == "tiles_verified" and .expectedTiles == 568 and .verifiedTiles == 568 and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          unzip -p "$d/input.zip" inventory-v2.json > "$d/inventory-v2.json"
+          unzip -p "$d/input.zip" expected-tiles.json > "$d/expected-tiles.json"
+          python scripts/ev_provider_queue.py --inventory "$d/inventory-v2.json" --expected-tiles "$d/expected-tiles.json" --out "$d/queue"
+          jq -e '.inventorySha256 == "bb9c9f5b6a92b7dc1f69f86550f08fe1094b8fd30da865178cedbc5a5a92ebc5" and .providerCandidates == 168695' "$d/queue/manifest.json" >/dev/null
+          jq -e 'index("2937266") != null' "$d/queue/part-000377.json" >/dev/null
+      - name: Collect six provider details without IRVE
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+          ELECTROVERSE_PRIORITY_IDS: '2937266'
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          node scripts/ev_provider_detail_runner.mjs "$d/queue" "$d/out" 377 6
+          mkdir -p "$d/proof"
+          cp "$d/out/proof.json" "$d/proof/summary.json"
+          jq '{alp: (.state.locations["2937266"] // {} | {lastAttempt, observedAt: .lastGood.observedAt, evses: ([.lastGood.points[]?]|length), connectors: ([.lastGood.points[]?.connectors[]?]|length), connectorsWithExplicitPricing: ([.lastGood.points[]?.connectors[]?|select((.priceComponents // [])|length>0)]|length)}),publication:false}' "$d/out/checkpoint.json" > "$d/proof/aldi.json"
+          test "$(jq -r '.cooldown' "$d/proof/summary.json")" = 'false'
+      - name: Retain safe aggregate proof, not tariff payloads
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-provider-detail-fr-first-proof
+          path: ${{ runner.temp }}/ev-detail/proof
+          if-no-files-found: warn
+          retention-days: 7
