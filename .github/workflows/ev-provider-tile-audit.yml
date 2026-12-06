@@ -1,5 +1,5 @@
 name: Electroverse provider-first tile-cap audit
-run-name: 'Electroverse raw inventory: split one possibly capped tile'
+run-name: 'Electroverse raw inventory: split the remaining saturated child'
 on:
   push:
     branches: [qualify/v9-ev-provider-first-20261206]
@@ -29,10 +29,11 @@ jobs:
           set -eu
           d="$RUNNER_TEMP/ev-tile-audit"
           mkdir -p "$d/proof"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/input.zip"
-          echo "bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121  $d/input.zip" | sha256sum -c
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15985050962/zip" > "$d/input.zip"
+          echo "0408d1aaf4925a86c0acad1832b68ac21fcf4c20c6f49047e36cc1e1cc3bca4c  $d/input.zip" | sha256sum -c
           unzip -tq "$d/input.zip"
-          unzip -p "$d/input.zip" inventory-v2.json > "$d/parent.json"
+          unzip -p "$d/input.zip" audit.json | jq -e '.verified == 4 and .halt == null and .resumeNotBeforeUtc == null and .comparison.anyChildAtPossibleCap == true' >/dev/null
+          unzip -p "$d/input.zip" 10-511-340.json > "$d/parent.json"
       - name: Compare four provider subtiles, no IRVE or pricing
         env:
           ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
