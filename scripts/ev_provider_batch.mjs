@@ -4,7 +4,7 @@ import {isRateLimited} from './lib/electroverse_rate_limit_guard.mjs';
 
 const validId=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
 const unique=x=>new Set(x).size===x.length;
-const textId=x=>typeof x==='string'?x:Number.isSafeInteger(x)&&x>=0?String(x):null;
+export const textId=x=>typeof x==='string'?x:Number.isSafeInteger(x)&&x>=0?String(x):null;
 const validKey=x=>textId(x)!==null&&/^[a-zA-Z0-9_-]{1,80}$/.test(textId(x));
 const valid=x=>Array.isArray(x)&&x.length>0&&x.length<=5&&x.every(validId)&&unique(x);
 const page='pageInfo{hasNextPage endCursor}';
@@ -17,7 +17,7 @@ export function query(ids){
   return `query ElectroverseProviderFirstBatch { ${ids.map((k,i)=>`s${i}: chargingLocation(pk:${JSON.stringify(k)}) { ${fields} }`).join(' ')} }`;
 }
 
-function inspectConnection(c){
+export function inspectConnection(c){
   if(!c||!Array.isArray(c.edges)||typeof c.pageInfo?.hasNextPage!=='boolean')return null;
   if(c.pageInfo.hasNextPage&&(typeof c.pageInfo.endCursor!=='string'||!c.pageInfo.endCursor||!c.edges.length))return null;
   const nodes=c.edges.map(e=>e?.node);
