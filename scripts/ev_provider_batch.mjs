@@ -4,7 +4,8 @@ import {isRateLimited} from './lib/electroverse_rate_limit_guard.mjs';
 
 const validId=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
 const unique=x=>new Set(x).size===x.length;
-const validKey=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(x);
+const textId=x=>typeof x==='string'?x:Number.isSafeInteger(x)&&x>=0?String(x):null;
+const validKey=x=>textId(x)!==null&&/^[a-zA-Z0-9_-]{1,80}$/.test(textId(x));
 const valid=x=>Array.isArray(x)&&x.length>0&&x.length<=5&&x.every(validId)&&unique(x);
 const page='pageInfo{hasNextPage endCursor}';
 const fields=`chargingLocationPk evses(first:12) { ${page} edges { node {
@@ -20,7 +21,7 @@ function inspectConnection(c){
   if(!c||!Array.isArray(c.edges)||typeof c.pageInfo?.hasNextPage!=='boolean')return null;
   if(c.pageInfo.hasNextPage&&(typeof c.pageInfo.endCursor!=='string'||!c.pageInfo.endCursor||!c.edges.length))return null;
   const nodes=c.edges.map(e=>e?.node);
-  if(!nodes.every(n=>validKey(n?.pk))||!unique(nodes.map(n=>n.pk)))return null;
+  if(!nodes.every(n=>validKey(n?.pk))||!unique(nodes.map(n=>textId(n.pk))))return null;
   return {nodes,more:c.pageInfo.hasNextPage};
 }
 export function reconcile(ids,r){
@@ -31,8 +32,12 @@ export function reconcile(ids,r){
   const verified=[],pending=[];
   ids.forEach((id,i)=>{
     const alias='s'+i, loc=r.json.data[alias], evses=inspectConnection(loc?.evses);
-    if(r.json.errors?.some(e=>e.path?.[0]===alias)||loc?.chargingLocationPk!==id||!evses)
-      return pending.push({id,reason:'provider_site_unverified'});
+    if(r.json.errors?.some(e=>e.path?.[0]===alias))
+      return pending.push({id,reason:'provider_site_graphql_error'});
+    if(textId(loc?.chargingLocationPk)!==id)
+      return pending.push({id,reason:'provider_site_identity_unverified'});
+    if(!evses)
+      return pending.push({id,reason:'evse_detail_or_pagination_unverified'});
     if(evses.more)return pending.push({id,reason:'evse_pages_remaining'});
     for(const evse of evses.nodes){
       const connectors=inspectConnection(evse.connectors);
