@@ -1,0 +1,35 @@
+name: Electroverse provider-first inventory
+run-name: Electroverse raw inventory before IRVE
+on:
+  push:
+    branches: [qualify/v9-ev-provider-first-20261206]
+    paths: [.github/workflows/ev-provider-inventory.yml]
+permissions:
+  contents: read
+concurrency:
+  group: v9-verified-electroverse
+  cancel-in-progress: false
+jobs:
+  provider-inventory:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Collect source inventory without IRVE
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: node scripts/ev_provider_inventory.mjs "$RUNNER_TEMP/ev-inventory"
+      - name: Retain independently auditable inventory or partial checkpoint
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-provider-first-inventory-fr
+          path: ${{ runner.temp }}/ev-inventory
+          if-no-files-found: error
+          retention-days: 7
