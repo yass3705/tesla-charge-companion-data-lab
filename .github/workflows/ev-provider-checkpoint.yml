@@ -168,6 +168,20 @@ jobs:
               .requested == 11 and .verified == 10 and .pending == 1 and
               .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
           fi
+          if test "$plan" = config/ev-provider-plans/014.json; then
+            jq -e '(.paged | length) == 0 and (.resumeIds | length) == 0' "$plan" >/dev/null
+            close_sha="2609336a52922960277622f886aad953edd1ee5cf3b7d340f545cc1855e71fee"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15997602670" | jq -e --arg sha "$close_sha" '
+              .name == "ev-provider-sealed-checkpoint" and .expired == false and .digest == ("sha256:" + $sha) and
+              .workflow_run.id == 47672886230 and .workflow_run.head_sha == "925abbcfade8ddad30c6c58333a6ca0d20d1b976" and
+              .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15997602670/zip" > "$d/close.zip"
+            printf '%s  %s\n' "$close_sha" "$d/close.zip" | sha256sum -c
+            unzip -tq "$d/close.zip"
+            unzip -p "$d/close.zip" proof.json | jq -e '
+              .requested == 4 and .verified == 4 and .pending == 0 and
+              .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          fi
           printf '%s\n' "$plan" > "$d/plan-path"
           EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" "$plan" config unused
       - name: Seal remaining real details without rereading successes
