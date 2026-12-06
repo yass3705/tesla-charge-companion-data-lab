@@ -26,7 +26,16 @@ def checked(state):
 def validate_baseline(bundle):
     m=read(bundle/"manifest.json");require(len(m["sources"])==1,"one_tariff_generation")
     sid=m["sources"][0]["source"];require(sid in (FULL,DAILY),"tariff_source")
-    state=verified_state(bundle,S[sid]);ev.validate_state(state)
+    row=m["sources"][0];spec=S[sid]
+    # PR #373 changed the adapter fingerprint without changing the existing
+    # last-good daily tariff archive. Accept only the verified transition from
+    # scheduled run 47475575155 (artifact 15913638215); do not rewrite it.
+    if (sid==DAILY
+            and spec["manifest_sha256"]=="6f59065b19737c0fce070cba4cbe41b9f4e3145ce772eb67f1c9bb3f3eb42bb1"
+            and row.get("manifest_sha256")=="2c4c82a4bca47b153677b792678310044cc45f1c2762cf832863b352ddb935ed"
+            and row.get("artifact_set_sha256")=="0c0cc56ccfdcd23ba0743df1c560e015c94622ee09a9aeec1864971ecfb7d55a"):
+        spec={**spec,"manifest_sha256":row["manifest_sha256"]}
+    state=verified_state(bundle,spec);ev.validate_state(state)
     require(not (state/ev.LEDGER).exists(),"pending_baseline")
     return sid,state,artifact_digest(state)[0]
 def choose_phase(request,pending_mode):
