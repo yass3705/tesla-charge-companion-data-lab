@@ -14,8 +14,8 @@ TITLE="V9 fixed core renewal"
 CUTOFF="2026-11-30T09:00:00Z"
 MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed_core}
 def digest(raw):return hashlib.sha256(raw).hexdigest()
-def identity(run):
-    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1
+def identity(run, *, first_attempt=True):
+    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and (run["run_attempt"]==1 if first_attempt else run["run_attempt"]>=1)
 def job_name(sid):return "fixed-core-renewal ("+sid+")"
 def artifact_name(sid):return "tcc-v9-collection-"+sid.replace(":","_")
 def latest(current,sid,get=gh):
@@ -31,7 +31,7 @@ def latest(current,sid,get=gh):
             if run["run_number"]>=current["run_number"]:continue
             if run["created_at"]<CUTOFF:return None
             if run["display_title"]!=TITLE:continue
-            require(identity(run) and run["status"]=="completed","prior_run_identity")
+            require(identity(run,first_attempt=False) and run["status"]=="completed","prior_run_identity")
             jobs=get(f"actions/runs/{run['id']}/jobs?per_page=100")
             require(jobs["total_count"]==len(jobs["jobs"]),"jobs_pagination")
             match=[j for j in jobs["jobs"] if j["name"]==job_name(sid)]
@@ -41,6 +41,7 @@ def latest(current,sid,get=gh):
             if j["conclusion"]!="success":
                 require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"source_job_conclusion")
                 continue
+            require(identity(run),"successful_parent_attempt_needs_review")
             data=get(f"actions/runs/{run['id']}/artifacts?per_page=100")
             require(data["total_count"]==len(data["artifacts"]),"artifacts_pagination")
             matches=[a for a in data["artifacts"] if a["name"]==artifact_name(sid)]
