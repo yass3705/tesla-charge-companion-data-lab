@@ -47,13 +47,16 @@ def section(text,start,end):
 
 def eranovum_extract(t):
     s=section(t,r"España",r"Bélgica")
-    return {
-      "upTo22KwEurPerKwh":sanity(find_one(s,[r"Hasta\s*22\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 22")),
-      "30KwEurPerKwh":sanity(find_one(s,[r"30\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 30")),
-      "60KwEurPerKwh":sanity(find_one(s,[r"60\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 60")),
-      "120KwEurPerKwh":sanity(find_one(s,[r"120\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 120")),
-      "from150KwEurPerKwh":sanity(find_one(s,[r"partir\s+de\s+150\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 150"))
-    }
+    if not all(token in s for token in ("Horario solar (09:00 - 16:00)", "Horario nocturno (16:00 - 09:00)", "0,12€/min", "0,25€/min", "30min de cortesía", "90min de cortesía", "Sin penalización de 12:00 de la noche a 8:00 de la mañana")):
+        raise ValueError("Eranovum time bands or occupancy terms changed")
+    bands = {}
+    for label in ("AC ≤ 22 kW", "DC 30 kW", "DC 50 - 90 kW", "DC 100 - 149 kW", "DC ≥ 150 kW"):
+        prices = re.findall(re.escape(label) + r"\s+([0-9]+[,.][0-9]+) €/kWh\s+([0-9]+[,.][0-9]+) €/kWh", s)
+        if len(prices) != 1:
+            raise ValueError("Eranovum missing or ambiguous price pair")
+        day, night = prices[0]
+        bands[label] = {"09:00-16:00": sanity(num(day)), "16:00-09:00": sanity(num(night))}
+    return {"schemaVersion":"2.0.0","publicTariffs":{},"timeBandTariffs":bands,"rule":"Spain only. Match station local time and documented power band. Preserve station-specific exceptions and apply occupancy fees separately.","runtimeAdmission":"requires_cli_qualification"}
 
 def wenea_current(t):
     if not re.search(r"estaciones propias de Wenea ofrecen tarifas uniformes",t,re.I) or not re.search(r"colaboraci[oó]n con otras compa[nñ][ií]as pueden tener variaciones",t,re.I):
@@ -115,6 +118,8 @@ def zunder_hourly(text):
         "holidayJurisdiction":"not_specified","sessionBoundaryBilling":"not_specified"}
 
 def zunder_current(t):
+    if "En España el precio depende de la estación y de la hora" in t and "El precio exacto de cada punto se muestra siempre en la app antes de cargar" in t:
+        return {"schemaVersion":"2.0.0","sourceType":"official_station_specific_tariff","publicTariffs":{},"timeBandTariffs":{},"subscriptionTariffs":{},"exceptions":{"exactStationPriceRequired":True},"rule":"Spain requires a station-specific and time-specific offer confirmed before charging.","runtimeAdmission":"requires_cli_qualification"}
     body=section(t,r"Ver todas las tarifas por pa[ií]s\s*\(potencia, ubicaci[oó]n e impuestos\)",r"Francia\s+IVA\s+20")
     if not re.search(r"Espa[nñ]a\s+IVA\s+21",body,re.I) or not re.search(r"convenio municipal o acuerdos con socios",body,re.I):
         raise ValueError("Zunder Spain tariff scope missing")
@@ -148,7 +153,7 @@ configs=[
     "name":"Eranovum","path":"data/operator_direct/eranovum_official_spain.json",
     "url":"https://eranovum.energy/es/nuestras-tarifas/",
     "extract":eranovum_extract,
-    "apply":lambda d,v:d["publicTariffs"].update(v)
+    "apply":lambda d,v:d.update(v)
   },
   {"name":"Wenea","path":"data/operator_direct/wenea_official_spain.json",
     "url":"https://wenea.com/tarifas-de-carga/","extract":wenea_current,"apply":lambda d,v:d.update(v)},

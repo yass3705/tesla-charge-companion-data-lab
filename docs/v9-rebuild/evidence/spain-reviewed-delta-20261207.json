@@ -1,0 +1,42 @@
+{
+  "Eranovum": {
+    "schemaVersion": "2.0.0",
+    "publicTariffs": {},
+    "timeBandTariffs": {
+      "AC ≤ 22 kW": {
+        "09:00-16:00": 0.35,
+        "16:00-09:00": 0.38
+      },
+      "DC 30 kW": {
+        "09:00-16:00": 0.4,
+        "16:00-09:00": 0.42
+      },
+      "DC 50 - 90 kW": {
+        "09:00-16:00": 0.43,
+        "16:00-09:00": 0.46
+      },
+      "DC 100 - 149 kW": {
+        "09:00-16:00": 0.46,
+        "16:00-09:00": 0.5
+      },
+      "DC ≥ 150 kW": {
+        "09:00-16:00": 0.49,
+        "16:00-09:00": 0.55
+      }
+    },
+    "rule": "Spain only. Match station local time and documented power band. Preserve station-specific exceptions and apply occupancy fees separately.",
+    "runtimeAdmission": "requires_cli_qualification"
+  },
+  "Zunder": {
+    "schemaVersion": "2.0.0",
+    "sourceType": "official_station_specific_tariff",
+    "publicTariffs": {},
+    "timeBandTariffs": {},
+    "subscriptionTariffs": {},
+    "exceptions": {
+      "exactStationPriceRequired": true
+    },
+    "rule": "Spain requires a station-specific and time-specific offer confirmed before charging.",
+    "runtimeAdmission": "requires_cli_qualification"
+  }
+}

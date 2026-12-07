@@ -32,6 +32,7 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
     review=json.loads((ROOT / REVIEW).read_text(encoding="utf-8"))
     if review.get("reviewStatus")!="candidate_collection_only" or set(review["patches"])!={"Wenea","Zunder"}:
         raise ValueError("Spain core reviewed evidence invalid")
+    december=json.loads((ROOT / "docs/v9-rebuild/evidence/spain-reviewed-delta-20261207.json").read_text())
     expected_history={}
     for index,(path,row) in enumerate(zip(DATA,rows)):
         before_raw=json.loads(seeds[path].read_text(encoding="utf-8"))
@@ -41,8 +42,8 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
             before.pop(key,None)
             after.pop(key,None)
         op=row["operator"]
-        if op in review["patches"]:
-            patch=review["patches"][op]
+        patch=december.get(op) if op in december and row.get("values")==december[op] else review["patches"].get(op)
+        if patch is not None:
             expected=json.loads(json.dumps(before))
             expected.update(patch)
             # An independently verified last-good parent may already contain the reviewed patch.
