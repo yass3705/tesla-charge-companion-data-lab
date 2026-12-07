@@ -641,12 +641,30 @@ jobs:
             check_closed 16022982795 56f33ddf4dd477ee46f6341af2b5e2487c077c84ab67bffa33ecdd54a5dcf805 47734717275 c3e58f53034bc52d5d6614839cc40f0cd97a9b2a 30 29 1 31
             check_closed 16023462435 e6bc8b60565247b2f075681237b1aaba2423f9f1eebd4ee9db3fd18d8d195897 47734979337 66c68648dce916e512eb62d7de2d5438d9d7493e 14 11 3 14
           fi
+          if test "$plan" = config/ev-provider-plans/039.json; then
+            jq -e '(.paged | length) == 0 and (.resumeIds | length) == 0' "$plan" >/dev/null
+            check_closed() {
+              aid="$1"; close_sha="$2"; rid="$3"; head="$4"; requested="$5"; verified="$6"; pending="$7"; calls="$8"
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid" | jq -e --arg sha "$close_sha" --argjson rid "$rid" --arg head "$head" '
+                .name == "ev-provider-sealed-checkpoint" and .expired == false and .digest == ("sha256:" + $sha) and
+                .workflow_run.id == $rid and .workflow_run.head_sha == $head and
+                .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$aid/zip" > "$d/close-$aid.zip"
+              printf '%s  %s\n' "$close_sha" "$d/close-$aid.zip" | sha256sum -c
+              unzip -tq "$d/close-$aid.zip"
+              unzip -p "$d/close-$aid.zip" proof.json | jq -e --argjson n "$requested" --argjson v "$verified" --argjson p "$pending" --argjson c "$calls" '
+                .requested == $n and .verified == $v and .pending == $p and .realCalls == $c and .halt == null and
+                .resumeNotBeforeUtc == null and ([.attempts[].status] | all(. == 200)) and .publication == false' >/dev/null
+            }
+            check_closed 16023884130 c3b08c27e0ce7b5b5e8e72772d9982b5cdf065b70568d9f19a660707a45582fb 47736947220 cdd44d91ab29e5ced841636b0b9de19e918e935b 31 30 1 33
+            check_closed 16024756710 1b97bc33377cd12b59414761efe1da615f9809fb6967bef527b07d89b19779ba 47737212584 f47bd26a19c0354f58f53f893d534331eb13adc3 27 14 13 27
+          fi
           if test -f config/ev-provider-quarantine.json; then
             printf '%s  %s\n' '76b8a8b2bcad995e48d275a42161e61b51e3d16bc2bebde6ecfd58280ca55938' config/ev-provider-quarantine.json | sha256sum -c
             jq -e --slurpfile q config/ev-provider-quarantine.json '
               ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($q[0].ids | keys)) ==
               (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
-          elif test "$plan" = config/ev-provider-plans/025.json || test "$plan" = config/ev-provider-plans/026.json || test "$plan" = config/ev-provider-plans/027.json || test "$plan" = config/ev-provider-plans/028.json || test "$plan" = config/ev-provider-plans/029.json || test "$plan" = config/ev-provider-plans/030.json || test "$plan" = config/ev-provider-plans/031.json || test "$plan" = config/ev-provider-plans/032.json || test "$plan" = config/ev-provider-plans/033.json || test "$plan" = config/ev-provider-plans/034.json || test "$plan" = config/ev-provider-plans/035.json || test "$plan" = config/ev-provider-plans/036.json || test "$plan" = config/ev-provider-plans/037.json || test "$plan" = config/ev-provider-plans/038.json; then
+          elif test "$plan" = config/ev-provider-plans/025.json || test "$plan" = config/ev-provider-plans/026.json || test "$plan" = config/ev-provider-plans/027.json || test "$plan" = config/ev-provider-plans/028.json || test "$plan" = config/ev-provider-plans/029.json || test "$plan" = config/ev-provider-plans/030.json || test "$plan" = config/ev-provider-plans/031.json || test "$plan" = config/ev-provider-plans/032.json || test "$plan" = config/ev-provider-plans/033.json || test "$plan" = config/ev-provider-plans/034.json || test "$plan" = config/ev-provider-plans/035.json || test "$plan" = config/ev-provider-plans/036.json || test "$plan" = config/ev-provider-plans/037.json || test "$plan" = config/ev-provider-plans/038.json || test "$plan" = config/ev-provider-plans/039.json; then
             exit 1
           fi
           if test "$plan" = config/ev-provider-plans/033.json; then
@@ -681,6 +699,12 @@ jobs:
           fi
           if test "$plan" = config/ev-provider-plans/038.json; then
             printf '%s  %s\n' '2b87432d6142e6a8b95847c7de6eab0503149d71ce10a7faba0ce2717827e69d' config/ev-provider-deferred-details.json | sha256sum -c
+            jq -e --slurpfile hold config/ev-provider-deferred-details.json '
+              ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($hold[0].ids | keys)) ==
+              (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
+          fi
+          if test "$plan" = config/ev-provider-plans/039.json; then
+            printf '%s  %s\n' 'e93c1812f9707af885343fa2d9e7adcd19b24a1b9f4ac5fdc99c95db5b5496d5' config/ev-provider-deferred-details.json | sha256sum -c
             jq -e --slurpfile hold config/ev-provider-deferred-details.json '
               ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($hold[0].ids | keys)) ==
               (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
