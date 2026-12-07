@@ -11,16 +11,20 @@ jobs:
         with:
           ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
           persist-credentials: false
-      - name: Record current official Spanish tariff passages
+      - name: Identify official replacement source links
         run: |
           python - <<'PY'
-          import sys,re
-          sys.path.insert(0,'scripts')
-          import qovoltis_official as q
-          for url in ['https://www.zunder.com/usuario-ve/','https://www.zunder.com/suscripciones/']:
-              t=q.text_from_html(q.fetch(url)[1])
-              for label in ['Laborables','00:00','potencia','España IVA','Fin de semana']:
-                  matches=list(re.finditer(label,t,re.I))
-                  if matches:
-                      i=matches[-1].start();print(url,label,t[max(0,i-120):i+450])
+          from urllib.request import urlopen,Request
+          from urllib.parse import urljoin,urlsplit
+          from html.parser import HTMLParser
+          class Links(HTMLParser):
+              def handle_starttag(self,tag,attrs):
+                  if tag=='a' and (u:=dict(attrs).get('href')):
+                      u=urlsplit(urljoin(base,u));path=u.path.lower()
+                      if u.scheme in ['http','https'] and any(k in path for k in ['cgv','nomad','service','pdf','station','carte','map','bornes','charg','bois-colombes']):print(u.hostname,u.path[:220])
+          for base in ['https://www.qovoltis.com/cgv','https://kilowatt.ma/','https://www.sigeif.fr/mobilite-electrique']:
+              try:
+                  with urlopen(Request(base,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as resp:
+                      print('source',base,resp.status);Links().feed(resp.read().decode('utf8','replace'))
+              except Exception as e: print(base,type(e).__name__,getattr(e,'code',None))
           PY
