@@ -2,43 +2,37 @@ name: Data Lab source diagnostics
 on: workflow_dispatch
 permissions:
   contents: read
-  actions: read
 jobs:
   diagnose:
     runs-on: ubuntu-24.04
-    timeout-minutes: 130
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: be10ecf45b0f7062b0288f2efc09b3a4dc936a85
+          ref: ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML==6.0.3
-      - name: Qualify WAAT collection against the original verified parent
+      - name: Diagnose the validated Connected Kerb collection
         env:
-          GH_TOKEN: ${{ github.token }}
+          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
         run: |
           python - <<'PY'
-          from scripts.v9_same_run_chains import gh, parent_zip,restore_waat,waat_chain
-          from scripts.v9_waat_scheduled_evidence import capture_runner
+          import re, subprocess, os
           from pathlib import Path
-          import os
-          base=Path(os.environ['RUNNER_TEMP'])
-          run=gh('actions/runs/47056691643')
-          a=gh('actions/artifacts/15693759449')
-          assert a['workflow_run']['id']==run['id'] and a['workflow_run']['head_sha']==run['head_sha'] and a['name']=='tcc-v9-collection-FR_waat_inventory' and not a['expired']
-          import hashlib
-          raw=gh('actions/artifacts/15693759449/zip',binary=True)
-          assert 'sha256:'+hashlib.sha256(raw).hexdigest()==a['digest'] and len(raw)==a['size_in_bytes']
-          restore_waat(raw,base/'parent','c7b88558d5118bebdb4a62ca355d7e6eb2d078529cf65eb87159755abc15cad1')
-          os.environ.pop('GH_TOKEN',None)
-          out=base/'collections';out.mkdir()
-          rows=waat_chain(out,base/'parent',runner=capture_runner(base/'narrow-map.json'))
-          print({k:v.get('status') for k,v in rows.items()})
-          assert all(v.get('status')=='ok' for v in rows.values())
+          from v9_rebuild.uk_connected_kerb_operator import run
+          def diagnostic(*args, **kwargs):
+              p=subprocess.run(*args, **kwargs)
+              if p.returncode:
+                  print('script',Path(args[0][1]).name,'exit',p.returncode)
+                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
+                      print(match)
+                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
+              return p
+          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
           PY
+      - name: Quantify inconsistent operator records
+        if: failure()
+        run: |
+          report="$RUNNER_TEMP/kerb/reports/uk/connected-kerb-snapshot-audit-latest.json"
+          if test -f "$report"; then
+            jq '{rawLocationRows,tariffs,distinctPublishedLocations,conflictingLocationCount:(.substantiveConflictingLocationIds|length),missingReferencedTariffCount:(.missingReferencedTariffIds|length),priceUnambiguousStations}' "$report"
+          fi
