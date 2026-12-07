@@ -16,6 +16,18 @@ def without_timestamps(value):
     return value
 
 
+def comparable_location(row):
+    # Multi-tariff connectors are excluded from the eligible dataset. Their
+    # reference order does not select a tariff in this audit.
+    record = without_timestamps(row)
+    for evse in record.get("evses", []):
+        for connector in evse.get("connectors", []):
+            refs = connector.get("tariff_ids")
+            if isinstance(refs, list) and all(isinstance(value, str) for value in refs):
+                connector["tariff_ids"] = sorted(refs)
+    return record
+
+
 def main():
     with gzip.open(ROOT / "data/national/uk_connected_kerb_locations.json.gz", "rt") as f:
         source = json.load(f)
@@ -26,7 +38,7 @@ def main():
         groups[loc["id"]].append(loc)
     conflicts = []
     for key, rows in groups.items():
-        if any(without_timestamps(row) != without_timestamps(rows[0]) for row in rows[1:]):
+        if any(comparable_location(row) != comparable_location(rows[0]) for row in rows[1:]):
             conflicts.append(key)
     # A view for counts only; the complete raw response remains untouched.
     unique = [max(rows, key=lambda row: row.get("last_updated", "")) for rows in groups.values()]
