@@ -135,6 +135,7 @@ jobs:
             slug: FR_freshmile_official
           - source: FR:qovoltis_official
             slug: FR_qovoltis_official
+            ref: 5f6b9a7817d9e14e9d0973e0d35bbc703cd21dee
           - source: FR:metropolis_official
             slug: FR_metropolis_official
           - source: FR:iecharge_official
@@ -175,6 +176,9 @@ jobs:
         with:
           ref: ${{ matrix.ref || 'b5758416426acc8b30b7043a096f12f85390c670' }}
           persist-credentials: false
+      - name: Install Qovoltis official PDF reader
+        if: matrix.source == 'FR:qovoltis_official'
+        run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         if: matrix.source == 'FR:evadea_official' || matrix.source == 'FR:izivia_official' || matrix.source == 'FR:mobisdec_official' || matrix.source == 'FR:powerdot_official'
         with:
