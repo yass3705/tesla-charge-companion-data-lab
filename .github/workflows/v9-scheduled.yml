@@ -9,39 +9,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [spain, totalenergies, qovoltis, kilowatt]
+        source: [sigeif, delmonicos, connected_kerb]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: fe50edd3d3d156939d45051e09bc96a80fde6615
           persist-credentials: false
       - env:
+          CONNECTED_KERB_TOKEN: ${{ matrix.source == 'connected_kerb' && secrets.CONNECTED_KERB_TOKEN || '' }}
           SOURCE: ${{ matrix.source }}
         run: |
           python - <<'PY'
           import json, os, re, subprocess, sys
           from pathlib import Path
           source=os.environ['SOURCE']
-          scripts={'spain':'refresh_fixed_tariffs_spain_core','kilowatt':'morocco/kilowatt_public_station_inventory','totalenergies':'totalenergies_official','qovoltis':'qovoltis_official'}
-          args=['--out','/tmp/diagnostic-output'] if source in ('totalenergies','qovoltis') else []
-          p=subprocess.run([sys.executable,'scripts/'+scripts[source]+'.py',*args],capture_output=True,text=True,timeout=600)
-          print('collector exit',p.returncode)
-          def classify(message):
-              for pattern in [r'HTTP Error [0-9]{3}', r'HTTP [0-9]{3}',r'ModuleNotFoundError: No module named \x27[a-zA-Z0-9_.]+\x27',r'expected one value',r'section not found',r'missing compact markers',r'missing markers',r'expected evidence not found',r'timed out',r'JSONDecodeError',r'URLError',r'ValueError',r'RuntimeError']:
-                  if m:=re.search(pattern,message): return m.group()
-              return 'unclassified'
-          if source=='spain':
-              for row in json.loads(Path('reports/fixed-tariff-refresh-spain-latest.json').read_text())['results']:
-                  print(row['operator'],row['status'],classify(row.get('error','')))
-          elif source=='totalenergies' and not p.returncode:
-              live=json.loads(Path('/tmp/diagnostic-output/totalenergies_official_france.json').read_text())
-              old=json.loads(Path('data/operator_direct/totalenergies_official_france.json').read_text())
-              def walk(a,b,path):
-                  if isinstance(a,dict) and isinstance(b,dict):
-                      for k in a.keys()|b.keys(): walk(a.get(k),b.get(k),path+'.'+k)
-                  elif a!=b: print('changed field',path)
-              for k in ['classification','operatorDirect','mobilityProvider','localNetworks','officialCpoEmspModel']:walk(old[k],live[k],k)
+          import urllib.request, urllib.error
+          if source=='connected_kerb':
+              sys.path.insert(0,'scripts')
+              from uk_connected_kerb_collect import Client
+              token=os.environ.pop('CONNECTED_KERB_TOKEN','')
+              if not token: print('credential unavailable')
+              else:
+                  try:
+                      data=Client(token).get('locations',1,1)
+                      print('authenticated first page received', isinstance(data,dict))
+                  except Exception as e:
+                      print(type(e).__name__,re.findall(r'HTTP [0-9]{3}',str(e)))
+          elif source=='sigeif':
+              for i,row in enumerate(json.loads(Path('config/operator_manifests/sigeif.json').read_text())['sources']):
+                  try:
+                      with urllib.request.urlopen(row['url'],timeout=30) as reply: print('source',i,'HTTP',reply.status)
+                  except Exception as e: print('source',i,type(e).__name__,getattr(e,'code',None))
           else:
-              print('error class',classify(p.stderr))
-              for f,lineno in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]:print(f,lineno)
+              proc=subprocess.run([sys.executable,'scripts/refresh_fixed_tariffs_france_delmonicos.py'],capture_output=True,timeout=300)
+              report=json.loads(Path('reports/fixed-tariff-refresh-france-delmonicos-latest.json').read_text())
+              for row in report['sources']:print(row.get('url'),row.get('status'))
           PY
