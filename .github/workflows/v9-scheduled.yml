@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [sigeif, delmonicos, connected_kerb]
+        source: [totalenergies, connected_kerb]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -31,17 +31,14 @@ jobs:
               if not token: print('credential unavailable')
               else:
                   try:
-                      data=Client(token).get('locations',1,1)
+                      data=Client(token).get('charging-pools',1,1)
                       print('authenticated first page received', isinstance(data,dict))
                   except Exception as e:
                       print(type(e).__name__,re.findall(r'HTTP [0-9]{3}',str(e)))
-          elif source=='sigeif':
-              for i,row in enumerate(json.loads(Path('config/operator_manifests/sigeif.json').read_text())['sources']):
-                  try:
-                      with urllib.request.urlopen(row['url'],timeout=30) as reply: print('source',i,'HTTP',reply.status)
-                  except Exception as e: print('source',i,type(e).__name__,getattr(e,'code',None))
           else:
-              proc=subprocess.run([sys.executable,'scripts/refresh_fixed_tariffs_france_delmonicos.py'],capture_output=True,timeout=300)
-              report=json.loads(Path('reports/fixed-tariff-refresh-france-delmonicos-latest.json').read_text())
-              for row in report['sources']:print(row.get('url'),row.get('status'))
+              sys.path.insert(0,'scripts')
+              import totalenergies_official as te
+              text=te.text_from_html(te.fetch(te.SOURCES['chargePlusHome'])[1])
+              for m in re.finditer(r'(?<!\d)9,90(?!\d)',text):
+                  print('official public pricing:',text[max(0,m.start()-120):m.end()+120])
           PY
