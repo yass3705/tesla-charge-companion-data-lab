@@ -6,39 +6,12 @@ jobs:
   diagnose:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
-    strategy:
-      fail-fast: false
-      matrix:
-        source: [totalenergies, connected_kerb]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: fe50edd3d3d156939d45051e09bc96a80fde6615
+          ref: 176949d94088d3b4e5e092d03497340beb1725a6
           persist-credentials: false
-      - env:
-          CONNECTED_KERB_TOKEN: ${{ matrix.source == 'connected_kerb' && secrets.CONNECTED_KERB_TOKEN || '' }}
-          SOURCE: ${{ matrix.source }}
+      - name: Validate full official collection and reviewed December card offer
         run: |
-          python - <<'PY'
-          import json, os, re, subprocess, sys
-          from pathlib import Path
-          source=os.environ['SOURCE']
-          import urllib.request, urllib.error
-          if source=='connected_kerb':
-              sys.path.insert(0,'scripts')
-              from uk_connected_kerb_collect import Client
-              token=os.environ.pop('CONNECTED_KERB_TOKEN','')
-              if not token: print('credential unavailable')
-              else:
-                  try:
-                      data=Client(token).get('charging-pools',1,1)
-                      print('authenticated first page received', isinstance(data,dict))
-                  except Exception as e:
-                      print(type(e).__name__,re.findall(r'HTTP [0-9]{3}',str(e)))
-          else:
-              sys.path.insert(0,'scripts')
-              import totalenergies_official as te
-              text=te.text_from_html(te.fetch(te.SOURCES['chargePlusHome'])[1])
-              for m in re.finditer(r'(?<!\d)9,90(?!\d)',text):
-                  print('official public pricing:',text[max(0,m.start()-120):m.end()+120])
-          PY
+          python -m v9_rebuild.totalenergies_official --out "$RUNNER_TEMP/totalenergies"
+          jq -e '.mobilityProvider.chargePlus.card | .currentPromoPurchaseEur == 9.9 and .promoEnd == "2026-12-31"' "$RUNNER_TEMP/totalenergies/data/operator_direct/totalenergies_official_france.json"
