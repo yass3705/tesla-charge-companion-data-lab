@@ -10,10 +10,21 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 5f6b9a7817d9e14e9d0973e0d35bbc703cd21dee
+          ref: b5758416426acc8b30b7043a096f12f85390c670
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
-      - name: Validate the current Qovoltis evidence and full output
+      - name: Identify changed Belfort evidence on each official source
         run: |
-          python scripts/qovoltis_official.py --out "$RUNNER_TEMP/rules"
-          python -m v9_rebuild.official_rules --source qovoltis --out "$RUNNER_TEMP/accepted"
+          python - <<'PY'
+          import json,sys,re
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          from operator_manifest_runner import fetch,norm,has_number
+          cfg=json.loads(Path('config/operator_manifests/tde90_belfort.json').read_text())
+          for row in cfg['sources']:
+              status,text,_=fetch(row['url']);n=norm(text)
+              print(row['key'],status,'missing phrases',[v for v in row.get('requiredPhrases',[]) if norm(v) not in n],'missing numbers',[v for v in row.get('requiredNumbers',[]) if not has_number(text,v)])
+              if row['key']=='bfcOfficialUserJourney':
+                  for marker in ['qr code','carte bancaire','sans contact','paiement']:
+                      i=n.find(marker)
+                      if i>=0:print(n[max(0,i-35):i+100])
+          PY
