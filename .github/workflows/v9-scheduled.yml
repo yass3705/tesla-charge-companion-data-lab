@@ -9,30 +9,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a81fc5cc4db594bccd2285cc62606da45491a1fa
+          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
           persist-credentials: false
-      - name: Diagnose the validated Connected Kerb collection
-        env:
-          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
+      - name: Record current official Spanish tariff passages
         run: |
           python - <<'PY'
-          import re, subprocess, os
-          from pathlib import Path
-          from v9_rebuild.uk_connected_kerb_operator import run
-          def diagnostic(*args, **kwargs):
-              p=subprocess.run(*args, **kwargs)
-              if p.returncode:
-                  print('script',Path(args[0][1]).name,'exit',p.returncode)
-                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
-                      print(match)
-                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
-              return p
-          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
+          import sys,re
+          sys.path.insert(0,'scripts')
+          import qovoltis_official as q
+          for url in ['https://www.zunder.com/usuario-ve/','https://www.zunder.com/suscripciones/']:
+              t=q.text_from_html(q.fetch(url)[1])
+              for label in ['Laborables','00:00','potencia','España IVA','Fin de semana']:
+                  matches=list(re.finditer(label,t,re.I))
+                  if matches:
+                      i=matches[-1].start();print(url,label,t[max(0,i-120):i+450])
           PY
-      - name: Quantify inconsistent operator records
-        if: failure()
-        run: |
-          report="$RUNNER_TEMP/kerb/reports/uk/connected-kerb-snapshot-audit-latest.json"
-          if test -f "$report"; then
-            jq '{rawLocationRows,tariffs,distinctPublishedLocations,conflictingLocationCount:(.substantiveConflictingLocationIds|length),missingReferencedTariffCount:(.missingReferencedTariffIds|length),priceUnambiguousStations}' "$report"
-          fi
