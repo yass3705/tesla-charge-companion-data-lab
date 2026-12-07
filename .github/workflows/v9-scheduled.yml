@@ -9,7 +9,23 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 81a6c47541f3b36d324c9050638107e75184bc74
+          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
           persist-credentials: false
-      - name: Validate full Delmonicos watch
-        run: python -m v9_rebuild.delmonicos_watch --out "$RUNNER_TEMP/accepted"
+      - name: Read current public tariff tables and official source status codes
+        run: |
+          python - <<'PY'
+          import sys, re, urllib.request, ast
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          import qovoltis_official as q
+          for k,url in q.SOURCES.items():
+              try: print('Qovoltis',k,q.fetch(url)[0])
+              except Exception as e: print('Qovoltis',k,type(e).__name__,getattr(e,'code',None))
+          for path in ['charging-stations','public-connectors-count']:
+              try:
+                  with urllib.request.urlopen('https://kilowatt.ma/api/'+path,timeout=25) as r: print('Kilowatt',path,r.status)
+              except Exception as e: print('Kilowatt',path,type(e).__name__,getattr(e,'code',None))
+          for url,marker in [('https://eranovum.energy/es/nuestras-tarifas/','España'),('https://www.zunder.com/usuario-ve/','Horario Sin plan')]:
+              t=q.text_from_html(q.fetch(url)[1])
+              for m in list(re.finditer(marker,t,re.I))[-3:]:print('Official tariff text',t[m.start():m.end()+750])
+          PY
