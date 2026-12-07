@@ -9,18 +9,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 91d99ddd5b8970f168c034632712d8107892db43
+          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
           persist-credentials: false
-      - name: Verify the Orne public energy price and compute the reviewed source hash
+      - name: Identify failing Spain contract on the exact scheduled revision
         run: |
-          python scripts/refresh_fixed_tariffs_france_delmonicos.py >/dev/null
-          python - <<'PY'
-          import json, urllib.request, re, html
-          from pathlib import Path
-          data=json.loads(Path('data/operator_direct/delmonicos_direct_france_20261001.json').read_text())
-          url=next(u for u in data['refresh']['sourceHashes'] if 'orne-transition.fr' in u)
-          raw=urllib.request.urlopen(url,timeout=30).read().decode()
-          text=' '.join(html.unescape(re.sub('<[^>]+>',' ',raw)).split())
-          for m in re.finditer(r'0,35',text): print(text[max(0,m.start()-110):m.end()+130])
-          print('source hash',data['refresh']['sourceHashes'][url])
-          PY
+          python scripts/refresh_fixed_tariffs_spain_core.py >/dev/null || true
+          jq -c '.results[] | {operator,status,error:(.error//""|split("https:")[0]|.[0:180])}' reports/fixed-tariff-refresh-spain-latest.json
