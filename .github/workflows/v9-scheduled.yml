@@ -6,27 +6,42 @@ permissions:
 jobs:
   diagnose:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 130
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: b42658a91cceeadf625a74768b85871df24afbde
+          ref: be10ecf45b0f7062b0288f2efc09b3a4dc936a85
           persist-credentials: false
-      - name: Validate the updated Spain collection from the signed bootstrap generation
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML==6.0.3
+      - name: Qualify WAAT collection against the original verified parent
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          from scripts.v9_fixed_core_scheduled import bootstrap,fixed_continuation,read_sources,spain_fixed_core
+          from scripts.v9_same_run_chains import gh, parent_zip,restore_waat,waat_chain
+          from scripts.v9_waat_scheduled_evidence import capture_runner
           from pathlib import Path
-          import os,subprocess
-          p=Path(os.environ['RUNNER_TEMP'])
-          spec=next(s for s in read_sources() if s['id']=='ES:fixed_tariff_core')
-          bootstrap(p/'parent',spec,spain_fixed_core)
+          import os
+          base=Path(os.environ['RUNNER_TEMP'])
+          run=gh('actions/runs/47056691643')
+          a=gh('actions/artifacts/15693759449')
+          assert a['workflow_run']['id']==run['id'] and a['workflow_run']['head_sha']==run['head_sha'] and a['name']=='tcc-v9-collection-FR_waat_inventory' and not a['expired']
+          import hashlib
+          raw=gh('actions/artifacts/15693759449/zip',binary=True)
+          assert 'sha256:'+hashlib.sha256(raw).hexdigest()==a['digest'] and len(raw)==a['size_in_bytes']
+          restore_waat(raw,base/'parent','c7b88558d5118bebdb4a62ca355d7e6eb2d078529cf65eb87159755abc15cad1')
           os.environ.pop('GH_TOKEN',None)
-          r,_=fixed_continuation(p/'result',spec,spain_fixed_core,p/'parent',subprocess.run)
-          print('verified',r['artifact_set_sha256'])
+          out=base/'collections';out.mkdir()
+          rows=waat_chain(out,base/'parent',runner=capture_runner(base/'narrow-map.json'))
+          print({k:v.get('status') for k,v in rows.items()})
+          assert all(v.get('status')=='ok' for v in rows.values())
           PY
       - if: failure()
         run: |
-          jq -c '.results[]|{operator,status,values}' "$RUNNER_TEMP/result/staged/reports/fixed-tariff-refresh-spain-latest.json"
+          find "$RUNNER_TEMP/collections" \( -name process.json -o -name manifest.json \) -path '*FR_waat_monta_sharded*' -exec cat {} \;
