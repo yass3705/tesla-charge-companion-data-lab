@@ -141,6 +141,8 @@ def parse_chargeplus(text: str, home_text: str) -> dict:
     promo_price = 9.90 if re.search(r"(?<!\d)9,90(?!\d)", h) else None
     regular_price = 19.90 if "19,90" in h or "19,90" in n else None
     promo_end = "2026-08-28" if "28/08/2026" in h else None
+    if promo_price == 9.90 and re.search(r"jusqu.au 31/12.{0,100}carte.{0,50}9,90", h) and datetime.now(timezone.utc).strftime("%Y-%m") == "2026-12":
+        promo_end = "2026-12-31"
     return {
         "classification": "eMSP_roaming",
         "operatorDirect": False,

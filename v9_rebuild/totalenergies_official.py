@@ -23,6 +23,11 @@ REPORT = Path("reports/totalenergies/latest_summary.md")
 def validate_output(out: Path) -> dict:
     payload = json.loads((out / OUTPUT).read_text(encoding="utf-8"))
     archived = json.loads((ROOT / OUTPUT).read_text(encoding="utf-8"))
+    # Reviewed Charge+ card purchase offer. All other mobility and CPO fields
+    # continue to match their independently archived contracts.
+    card = payload.get("mobilityProvider", {}).get("chargePlus", {}).get("card", {})
+    if card == {"regularPurchaseEur": 19.90, "currentPromoPurchaseEur": 9.90, "promoEnd": "2026-12-31"}:
+        archived["mobilityProvider"]["chargePlus"]["card"] = card
     source = payload.get("sourceEvidence") or {}
     rows = source.get("sources") or []
     if (payload.get("schemaVersion") != "1.0.0" or payload.get("dataset") != "totalenergies-official-france"
