@@ -12,24 +12,18 @@ jobs:
         with:
           ref: b5758416426acc8b30b7043a096f12f85390c670
           persist-credentials: false
-      - name: Check official published SIGEIF station identities and pricing
+      - name: Confirm availability of Kilowatt official domains and inventory
         run: |
           python - <<'PY'
-          import json,urllib.request,csv,io,unicodedata
-          from urllib.parse import urlsplit
-          def norm(s):return ''.join(c for c in unicodedata.normalize('NFD',s.lower()) if not unicodedata.combining(c))
-          api='https://www.data.gouv.fr/api/1/datasets/bornes-de-recharges-sigeif-1/'
-          dataset=json.load(urllib.request.urlopen(api,timeout=45))
-          resources=sorted(dataset['resources'],key=lambda x:x.get('last_modified') or '',reverse=True)
-          for r in resources:
-              print('resource',r['format'],r['title'][:110])
-              if r['format'].lower()!='csv':continue
-              data=urllib.request.urlopen(r['url'],timeout=45).read().decode('utf-8-sig')
-              rows=list(csv.DictReader(io.StringIO(data),dialect=csv.Sniffer().sniff(data[:4000],delimiters=';,	')))
-              print('rows',len(rows))
-              for row in rows:
-                  fields=' '.join((row.get(k) or '') for k in ('nom_station','adresse_station'))
-                  if 'leclerc' in norm(fields) and ('bois-colombes' in norm(fields) or '92270' in fields):
-                      print('station',json.dumps({k:row.get(k) for k in ('id_station_itinerance','nom_station','adresse_station','puissance_nominale','tarification','paiement_acte')},ensure_ascii=False))
-              break
+          import urllib.request,urllib.error,json
+          for host in ('kilowatt.ma','www.kilowatt.ma'):
+              for path in ('/','/api/charging-stations','/api/public-connectors-count'):
+                  url='https://'+host+path
+                  try:
+                      with urllib.request.urlopen(url,timeout=25) as r:
+                          print(url,r.status,r.geturl(),r.headers.get_content_type())
+                          if path.startswith('/api/'):
+                              data=json.load(r);print('payload',type(data).__name__,len(data))
+                  except urllib.error.HTTPError as e: print(url,e.code,e.geturl(),e.headers.get_content_type())
+                  except Exception as e:print(url,type(e).__name__)
           PY
