@@ -1,3 +1,7 @@
+## 7 décembre 2026 — offre carte Charge+ vérifiée
+
+La page officielle affiche la carte à 9,90 EUR au lieu de 19,90 EUR jusqu’au 31 décembre. Le collecteur reconnaît cette offre de décembre, conserve la séparation des tarifs directs et valide le reste du contrat archivé. [Collecte complète vérifiée](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790).
+
 ## 7 décembre 2026 — délai de collecte Electra
 
 Le job Electra du [run 47864543045](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47864543045) a été annulé après 25 minutes. Le délai du job passe à 45 minutes pour laisser au collecteur ses 40 minutes et permettre la conservation du diagnostic. La réussite de la collecte reste à vérifier sur la révision corrigée.
