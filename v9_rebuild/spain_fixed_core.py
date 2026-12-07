@@ -45,7 +45,10 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
         patch=december.get(op) if op in december and row.get("values")==december[op] else review["patches"].get(op)
         if patch is not None:
             expected=json.loads(json.dumps(before))
-            expected.update(patch)
+            if op == "Repsol":
+                expected["publicTariffs"].update(patch)
+            else:
+                expected.update(patch)
             # An independently verified last-good parent may already contain the reviewed patch.
             # Accept exact unchanged continuation without manufacturing a second history entry.
             if before==after==expected and row.get("status")=="unchanged" and row.get("values")==patch:
