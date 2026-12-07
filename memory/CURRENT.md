@@ -1,3 +1,19 @@
+## 7 décembre 2026 — validation des collectes programmées
+
+Collectes Data Lab validées avec les sources en ligne et les références installées sur main. Les essais WAAT et Espagne ont repris respectivement le parent vérifié de l’incident et la génération initiale signée. Aucun de ces essais ne publie de snapshot Production.
+
+| Source | Résultat et preuve |
+|---|---|
+| Electra | Collecte complète dans le budget de 45 minutes. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929937854) |
+| Connected Kerb | Pagination avec respect de Retry-After, comparaison des références multiples indépendamment de leur ordre. Les conflits réels et les références manquantes bloquent toujours. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47935826688) |
+| Espagne | Continuation des cinq opérateurs depuis le parent signé, avec historique des changements. Eranovum distingue horaires et puissances, Zunder exige le prix à la station et à l’heure de recharge. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47935951229) |
+| WAAT | Collecte dérivée réussie avec PyYAML et playwright-core 1.55.0 sur le parent de l’incident. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936320600) |
+| Qovoltis | Conditions Nomad vérifiées via le PDF lié par le site officiel. Le paiement sans compte est attesté sur Qobox E équipée du terminal. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936617001) |
+| SIGEIF | Le collecteur actuellement épinglé lit la grille du gestionnaire en PDF. La dépendance pdftotext rétablit sa validation intégrale. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47937236337) |
+| TotalEnergies et Delmonicos | Offre carte Charge+ vérifiée et tarif Orne confirmé à 0,35 EUR TTC/kWh. [TotalEnergies](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790) et [Delmonicos](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47930433705) |
+| Kilowatt | L’accueil et les deux routes officielles renvoient 404. La chaîne conserve le code HTTP et bloque les produits dérivés jusqu’au retour d’un inventaire vérifiable. [Disponibilité](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936992355) |
+| REVE | Reprise vérifiée, prochaines pages 166 pour les tarifs et 111 pour le statut. Génération partielle. [Reçu du lancement](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47928847965) |
+
 ## 7 décembre 2026 — offre carte Charge+ vérifiée
 
 La page officielle affiche la carte à 9,90 EUR au lieu de 19,90 EUR jusqu’au 31 décembre. Le collecteur reconnaît cette offre de décembre, conserve la séparation des tarifs directs et valide le reste du contrat archivé. [Collecte complète vérifiée](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790).
