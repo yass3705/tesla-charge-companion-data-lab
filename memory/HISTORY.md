@@ -1,3 +1,7 @@
+## 7 décembre 2026 — collectes programmées
+
+Les PR #375 à #383 rétablissent les collectes validées et améliorent le diagnostic de l’indisponibilité Kilowatt. Les exécutions et limites sont consignées dans [CURRENT.md](CURRENT.md).
+
 ## 7 décembre 2026 — offre carte Charge+ vérifiée
 
 La page officielle affiche la carte à 9,90 EUR au lieu de 19,90 EUR jusqu’au 31 décembre. Le collecteur reconnaît cette offre de décembre, conserve la séparation des tarifs directs et valide le reste du contrat archivé. [Collecte complète vérifiée](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790).
