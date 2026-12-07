@@ -9,23 +9,18 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: a81fc5cc4db594bccd2285cc62606da45491a1fa
+          ref: 91d99ddd5b8970f168c034632712d8107892db43
           persist-credentials: false
-      - name: Diagnose the validated Connected Kerb collection
-        env:
-          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
+      - name: Verify the Orne public energy price and compute the reviewed source hash
         run: |
+          python scripts/refresh_fixed_tariffs_france_delmonicos.py >/dev/null
           python - <<'PY'
-          import re, subprocess, os
+          import json, urllib.request, re, html
           from pathlib import Path
-          from v9_rebuild.uk_connected_kerb_operator import run
-          def diagnostic(*args, **kwargs):
-              p=subprocess.run(*args, **kwargs)
-              if p.returncode:
-                  print('script',Path(args[0][1]).name,'exit',p.returncode)
-                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
-                      print(match)
-                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
-              return p
-          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
+          data=json.loads(Path('data/operator_direct/delmonicos_direct_france_20261001.json').read_text())
+          url=next(u for u in data['refresh']['sourceHashes'] if 'orne-transition.fr' in u)
+          raw=urllib.request.urlopen(url,timeout=30).read().decode()
+          text=' '.join(html.unescape(re.sub('<[^>]+>',' ',raw)).split())
+          for m in re.finditer(r'0,35',text): print(text[max(0,m.start()-110):m.end()+130])
+          print('source hash',data['refresh']['sourceHashes'][url])
           PY
