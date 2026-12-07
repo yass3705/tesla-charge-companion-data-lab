@@ -8,6 +8,7 @@ Historical tariff-grid amounts are deliberately not promoted as current nationwi
 from __future__ import annotations
 
 import argparse
+import subprocess
 import hashlib
 import html
 import json
@@ -19,8 +20,8 @@ from pathlib import Path
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36"
 SOURCES = {
-    "nomadTerms": "https://cdn.qovoltis.com/CGV_CP_VF.html",
-    "adHoc": "https://chargenow.qovoltis.com/",
+    "nomadTerms": "https://cdn.prod.website-files.com/67d143e1dd83c41b4fed7307/69f9ea4a5ca8696a9bd66235_CGVS%20service%20syder-%2012.02.2025.pdf",
+    "adHoc": "https://www.qovoltis.com/nos-bornes/qobox-e",
     "dataGouvOrg": "https://www.data.gouv.fr/organizations/qovoltis/datasets",
 }
 
@@ -38,6 +39,12 @@ def fetch(url: str) -> tuple[int, str]:
     })
     with urllib.request.urlopen(req, timeout=35) as resp:
         raw = resp.read()
+        if url == SOURCES["nomadTerms"]:
+            if not raw.startswith(b"%PDF-"):
+                raise ValueError("Qovoltis terms PDF missing")
+            result = subprocess.run(["pdftotext", "-raw", "-", "-"], input=raw,
+                                    stdout=subprocess.PIPE, check=True, timeout=40)
+            return resp.status, result.stdout.decode("utf-8")
         charset = resp.headers.get_content_charset() or "utf-8"
         return int(getattr(resp, "status", 200)), raw.decode(charset, errors="replace")
 
@@ -91,6 +98,9 @@ def main() -> None:
 
     texts: dict[str, str] = {}
     statuses: dict[str, int] = {}
+    _, listing = fetch("https://www.qovoltis.com/cgv")
+    if SOURCES["nomadTerms"] not in html.unescape(listing):
+        raise ValueError("Reviewed Nomad terms no longer linked by Qovoltis")
     for key, url in SOURCES.items():
         status, raw = fetch(url)
         if status != 200:
@@ -123,9 +133,11 @@ def main() -> None:
 
     require_any(
         adhoc,
-        ("je recharge par carte bancaire sans compte qovoltis", "carte bancaire sans compte qovoltis"),
+        ("sans compte ni application",),
         "Qovoltis ad-hoc card access",
     )
+
+    require_tokens(adhoc, ("qobox e", "carte bancaire", "terminal de paiement"), "Qobox E direct card payment")
 
     require_any(datagouv, ("irve qovoltis", "irve statique"), "Qovoltis data.gouv inventory")
     if "qovoltis" not in datagouv:
@@ -158,6 +170,7 @@ def main() -> None:
             "adHocBankCard": {
                 "available": True,
                 "accountRequired": False,
+                "verifiedEquipment": "Qobox E with integrated payment terminal",
                 "priceModel": "station_specific",
                 "exactPriceLookupRequired": True,
             },
@@ -203,7 +216,7 @@ def main() -> None:
             "This validator intentionally does not build a national station database.",
             "Do not promote historical Nomad tariff-grid amounts as current nationwide prices without a current official tariff grid.",
             "Exact Qovoltis-direct and partner-network prices must be resolved at station/location level in the Qovoltis app.",
-            "Ad-hoc bank-card charging without a Qovoltis account is currently exposed by the official ChargeNow flow.",
+            "Ad-hoc bank-card charging without a Qovoltis account is documented for Qobox E terminals.",
         ],
     }
 
