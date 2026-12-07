@@ -12,6 +12,7 @@ jobs:
         with:
           ref: be10ecf45b0f7062b0288f2efc09b3a4dc936a85
           persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
       - name: Review official SIGEIF guide and Qovoltis public terms
         run: |
           python - <<'PY'
