@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect operator-supplied Connected Kerb infrastructure API, without secrets in output."""
 import argparse
+from email.utils import parsedate_to_datetime
 import gzip
 import hashlib
 import http.client
@@ -19,6 +20,18 @@ BASE = "https://api.cpms.connectedkerb.co.uk/api/2.2.1/v1/"
 REPORT = "reports/uk/connected-kerb-latest.json"
 LOCATIONS = "data/national/uk_connected_kerb_locations.json.gz"
 TARIFFS = "data/national/uk_connected_kerb_tariffs.json.gz"
+
+
+def throttle_delay(header, attempt):
+    value = (header or "").strip()
+    if value.isascii() and value.isdigit():
+        return max(1, int(value))
+    if value:
+        try:
+            return max(1, parsedate_to_datetime(value).timestamp() - time.time())
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return 60 * (attempt + 1)
 
 
 class Client:
@@ -42,7 +55,13 @@ class Client:
                 if error.code == 401 and self.mode == "as_supplied" and not self.token.lower().startswith(("bearer ", "token ")):
                     self.mode = "bearer"
                     continue
-                if error.code in (429, 500, 502, 503, 504) and attempt < 4:
+                if error.code == 429 and attempt < 4:
+                    delay = throttle_delay(error.headers.get("Retry-After"), attempt)
+                    if delay > 300:
+                        raise RuntimeError("Connected Kerb cooldown exceeds this collection budget") from None
+                    time.sleep(delay)
+                    continue
+                if error.code in (500, 502, 503, 504) and attempt < 4:
                     time.sleep(min(2 ** attempt, 16))
                     continue
                 raise RuntimeError(f"Connected Kerb {path} page {page}: HTTP {error.code}") from None
@@ -90,7 +109,7 @@ def collect(client, path, identity):
                           "distinctIds": len(identities),
                           "duplicateIds": {k: n for k, n in identities.items() if n > 1}}
         page += 1
-        time.sleep(0.1)
+        time.sleep(1)
     raise ValueError(f"{path}: pagination limit exceeded")
 
 
