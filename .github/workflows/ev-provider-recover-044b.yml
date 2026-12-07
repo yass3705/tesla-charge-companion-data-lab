@@ -1,0 +1,95 @@
+name: Electroverse provider-first private checkpoint qualification
+run-name: Electroverse Recover pagination and grouped errors in France lot 044
+on:
+  push:
+    branches: [qualify/v9-ev-provider-first-20261206]
+    paths: [.github/workflows/ev-provider-recover-044b.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-verified-electroverse
+  cancel-in-progress: false
+jobs:
+  provider-checkpoint:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Restore exact verified inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/input.zip"
+          echo "bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121  $d/input.zip" | sha256sum -c
+          unzip -tq "$d/input.zip"
+          unzip -p "$d/input.zip" proof.json | jq -e '.status == "tiles_verified" and .expectedTiles == 568 and .verifiedTiles == 568 and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+          unzip -p "$d/input.zip" inventory-v2.json > "$d/inventory-v2.json"
+          unzip -p "$d/input.zip" expected-tiles.json > "$d/expected-tiles.json"
+          python scripts/ev_provider_queue.py --inventory "$d/inventory-v2.json" --expected-tiles "$d/expected-tiles.json" --out "$d/queue"
+          jq -e '.inventorySha256 == "bb9c9f5b6a92b7dc1f69f86550f08fe1094b8fd30da865178cedbc5a5a92ebc5" and .providerCandidates == 168695' "$d/queue/manifest.json" >/dev/null
+          jq -e 'index("2937266") != null' "$d/queue/part-000377.json" >/dev/null
+      - name: Confirm exact prior checkpoint and no provider cooldown
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16029843491" | jq -e '
+            .name == "ev-provider-sealed-checkpoint" and .expired == false and
+            .digest == "sha256:9885243f5fabbc1783e3c35afd436e02d55d077066165afbdb545573f940cdd7" and
+            .workflow_run.id == 47750285936 and .workflow_run.head_sha == "506603fc18af3b2b038fcb13c41b13675c6fe0d3" and
+            .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16029843491/zip" > "$d/parent.zip"
+          echo "9885243f5fabbc1783e3c35afd436e02d55d077066165afbdb545573f940cdd7  $d/parent.zip" | sha256sum -c
+          unzip -tq "$d/parent.zip"
+          unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 200 and .verified == 118 and .pending == 82 and .realCalls == 40 and ([.attempts[].status] | all(. == 200)) and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+      - name: Verify the exact recovery predecessor 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/ev-detail"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16029349345" | jq -e '
+            .name == "ev-provider-sealed-checkpoint" and .expired == false and
+            .digest == "sha256:e15ce685e228b10320e833f2fff394ca1291128f1af7ef3f0a8c51d616b57d17" and
+            .workflow_run.id == 47751687655 and .workflow_run.head_sha == "c4ad39eef8214a8d86c0f16cc4aa861a996b4ab2" and
+            .workflow_run.head_branch == "qualify/v9-ev-provider-first-20261206"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16029349345/zip" > "$d/verified-16029349345.zip"
+          echo "e15ce685e228b10320e833f2fff394ca1291128f1af7ef3f0a8c51d616b57d17  $d/verified-16029349345.zip" | sha256sum -c
+          unzip -tq "$d/verified-16029349345.zip"
+          unzip -p "$d/verified-16029349345.zip" proof.json | jq -e '.requested == 28 and .verified == 23 and .pending == 5 and .realCalls == 37 and ([.attempts[].status] | all(. == 200)) and .halt == null and .resumeNotBeforeUtc == null and .publication == false' >/dev/null
+      - name: Seal remaining real details without rereading successes
+        env:
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+        run: |
+          set -eu
+          umask 077
+          d="$RUNNER_TEMP/ev-detail"
+          mkdir "$d/sealed"
+          trap 'rm -f -- "$d/checkpoint.json" "$d/sealed/incoming.der"' EXIT
+          openssl x509 -in config/ev-checkpoint-recipient.pem -noout -checkend 0 >/dev/null
+          node scripts/ev_provider_recover_044b.mjs config/ev-provider-plans/044.json config/ev-provider-recover-044b.json "$d/checkpoint.json"
+          openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$d/checkpoint.json" -out "$d/sealed/incoming.der" -recip config/ev-checkpoint-recipient.pem -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          mv "$d/sealed/incoming.der" "$d/sealed/checkpoint.der"
+          jq -c '.proof' "$d/checkpoint.json" > "$d/sealed/proof.json"
+          jq -e '.halt == null and .requested == 28' "$d/sealed/proof.json" >/dev/null
+      - name: Transfer ciphertext and aggregate proof only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-provider-sealed-checkpoint
+          path: |
+            ${{ runner.temp }}/ev-detail/sealed/checkpoint.der
+            ${{ runner.temp }}/ev-detail/sealed/proof.json
+          if-no-files-found: warn
+          retention-days: 7
