@@ -2,6 +2,7 @@ name: Data Lab source diagnostics
 on: workflow_dispatch
 permissions:
   contents: read
+  actions: read
 jobs:
   diagnose:
     runs-on: ubuntu-24.04
@@ -9,30 +10,23 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5
+          ref: b42658a91cceeadf625a74768b85871df24afbde
           persist-credentials: false
-      - name: Diagnose the validated Connected Kerb collection
+      - name: Validate the updated Spain collection from the signed bootstrap generation
         env:
-          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          import re, subprocess, os
+          from scripts.v9_fixed_core_scheduled import bootstrap,fixed_continuation,read_sources,spain_fixed_core
           from pathlib import Path
-          from v9_rebuild.uk_connected_kerb_operator import run
-          def diagnostic(*args, **kwargs):
-              p=subprocess.run(*args, **kwargs)
-              if p.returncode:
-                  print('script',Path(args[0][1]).name,'exit',p.returncode)
-                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
-                      print(match)
-                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
-              return p
-          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
+          import os,subprocess
+          p=Path(os.environ['RUNNER_TEMP'])
+          spec=next(s for s in read_sources() if s['id']=='ES:fixed_tariff_core')
+          bootstrap(p/'parent',spec,spain_fixed_core)
+          os.environ.pop('GH_TOKEN',None)
+          r,_=fixed_continuation(p/'result',spec,spain_fixed_core,p/'parent',subprocess.run)
+          print('verified',r['artifact_set_sha256'])
           PY
-      - name: Quantify inconsistent operator records
-        if: failure()
+      - if: failure()
         run: |
-          report="$RUNNER_TEMP/kerb/reports/uk/connected-kerb-snapshot-audit-latest.json"
-          if test -f "$report"; then
-            jq '{rawLocationRows,tariffs,distinctPublishedLocations,conflictingLocationCount:(.substantiveConflictingLocationIds|length),missingReferencedTariffCount:(.missingReferencedTariffIds|length),priceUnambiguousStations}' "$report"
-          fi
+          jq -c '.results[]|{operator,status,values}' "$RUNNER_TEMP/result/staged/reports/fixed-tariff-refresh-spain-latest.json"
