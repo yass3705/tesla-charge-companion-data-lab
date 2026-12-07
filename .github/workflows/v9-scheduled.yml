@@ -612,6 +612,9 @@ jobs:
         if: matrix.node == '22'
         with:
           node-version: '22'
+      - name: Install SIGEIF tariff guide reader
+        if: matrix.source == 'FR:sigeif'
+        run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
       - name: Restore exact EnergyVision dependency
         if: matrix.package == 'defusedxml==0.7.1'
         run: python -m pip install --disable-pip-version-check -q defusedxml==0.7.1
