@@ -9,9 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
+          ref: 81a6c47541f3b36d324c9050638107e75184bc74
           persist-credentials: false
-      - name: Identify failing Spain contract on the exact scheduled revision
-        run: |
-          python scripts/refresh_fixed_tariffs_spain_core.py >/dev/null || true
-          jq -c '.results[] | {operator,status,error:(.error//""|split("https:")[0]|.[0:180])}' reports/fixed-tariff-refresh-spain-latest.json
+      - name: Validate full Delmonicos watch
+        run: python -m v9_rebuild.delmonicos_watch --out "$RUNNER_TEMP/accepted"
