@@ -1,3 +1,7 @@
+## 7 décembre 2026 — délai de collecte Electra
+
+Le job Electra du [run 47864543045](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47864543045) a été annulé après 25 minutes. Le délai du job passe à 45 minutes pour laisser au collecteur ses 40 minutes et permettre la conservation du diagnostic. La réussite de la collecte reste à vérifier sur la révision corrigée.
+
 # 18 octobre 2026 06:42 UTC — #333 : cinq workflows corrigés vérifiés, Electroverse en cours
 
 ## 2026-12-06 — Electroverse scheduled archive compatibility (pending native verification)
