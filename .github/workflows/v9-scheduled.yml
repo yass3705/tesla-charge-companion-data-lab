@@ -1000,7 +1000,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 8fc023b0b9ccf720ab4929b1be66ed81b8e86595
+          ref: ${{ matrix.source == 'GB:connected_kerb_operator' && 'a81fc5cc4db594bccd2285cc62606da45491a1fa' || '8fc023b0b9ccf720ab4929b1be66ed81b8e86595' }}
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
