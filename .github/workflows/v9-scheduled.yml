@@ -9,23 +9,30 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
+          ref: a81fc5cc4db594bccd2285cc62606da45491a1fa
           persist-credentials: false
-      - name: Read current public tariff tables and official source status codes
+      - name: Diagnose the validated Connected Kerb collection
+        env:
+          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
         run: |
           python - <<'PY'
-          import sys, re, urllib.request, ast
+          import re, subprocess, os
           from pathlib import Path
-          sys.path.insert(0,'scripts')
-          import qovoltis_official as q
-          for k,url in q.SOURCES.items():
-              try: print('Qovoltis',k,q.fetch(url)[0])
-              except Exception as e: print('Qovoltis',k,type(e).__name__,getattr(e,'code',None))
-          for path in ['charging-stations','public-connectors-count']:
-              try:
-                  with urllib.request.urlopen('https://kilowatt.ma/api/'+path,timeout=25) as r: print('Kilowatt',path,r.status)
-              except Exception as e: print('Kilowatt',path,type(e).__name__,getattr(e,'code',None))
-          for url,marker in [('https://eranovum.energy/es/nuestras-tarifas/','España'),('https://www.zunder.com/usuario-ve/','Horario Sin plan')]:
-              t=q.text_from_html(q.fetch(url)[1])
-              for m in list(re.finditer(marker,t,re.I))[-3:]:print('Official tariff text',t[m.start():m.end()+750])
+          from v9_rebuild.uk_connected_kerb_operator import run
+          def diagnostic(*args, **kwargs):
+              p=subprocess.run(*args, **kwargs)
+              if p.returncode:
+                  print('script',Path(args[0][1]).name,'exit',p.returncode)
+                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
+                      print(match)
+                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
+              return p
+          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
           PY
+      - name: Quantify inconsistent operator records
+        if: failure()
+        run: |
+          report="$RUNNER_TEMP/kerb/reports/uk/connected-kerb-snapshot-audit-latest.json"
+          if test -f "$report"; then
+            jq '{rawLocationRows,tariffs,distinctPublishedLocations,conflictingLocationCount:(.substantiveConflictingLocationIds|length),missingReferencedTariffCount:(.missingReferencedTariffIds|length),priceUnambiguousStations}' "$report"
+          fi
