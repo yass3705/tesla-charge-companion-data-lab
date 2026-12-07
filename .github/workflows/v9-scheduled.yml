@@ -9,22 +9,51 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 9abd15b1f09ca1c0b93a1816be8046156535dbb8
+          ref: a81fc5cc4db594bccd2285cc62606da45491a1fa
           persist-credentials: false
-      - name: Identify official replacement source links
+      - name: Diagnose the validated Connected Kerb collection
+        env:
+          CONNECTED_KERB_TOKEN: ${{ secrets.CONNECTED_KERB_TOKEN }}
         run: |
           python - <<'PY'
-          from urllib.request import urlopen,Request
-          from urllib.parse import urljoin,urlsplit
-          from html.parser import HTMLParser
-          class Links(HTMLParser):
-              def handle_starttag(self,tag,attrs):
-                  if tag=='a' and (u:=dict(attrs).get('href')):
-                      u=urlsplit(urljoin(base,u));path=u.path.lower()
-                      if u.scheme in ['http','https'] and any(k in path for k in ['cgv','nomad','service','pdf','station','carte','map','bornes','charg','bois-colombes']):print(u.hostname,u.path[:220])
-          for base in ['https://www.qovoltis.com/cgv','https://kilowatt.ma/','https://www.sigeif.fr/mobilite-electrique']:
-              try:
-                  with urlopen(Request(base,headers={'User-Agent':'Mozilla/5.0'}),timeout=30) as resp:
-                      print('source',base,resp.status);Links().feed(resp.read().decode('utf8','replace'))
-              except Exception as e: print(base,type(e).__name__,getattr(e,'code',None))
+          import re, subprocess, os
+          from pathlib import Path
+          from v9_rebuild.uk_connected_kerb_operator import run
+          def diagnostic(*args, **kwargs):
+              p=subprocess.run(*args, **kwargs)
+              if p.returncode:
+                  print('script',Path(args[0][1]).name,'exit',p.returncode)
+                  for match in re.findall(r'HTTP [0-9]{3}|inventory changed during pagination|expected [0-9]+|interrupted response after retries|ModuleNotFoundError|repeated entire page [0-9]+|empty page before declared pagination end|missing object ID|unexpected API response shape|TimeoutError|KeyError|ValueError|AssertionError|RuntimeError|FileNotFoundError',p.stderr):
+                      print(match)
+                  for file,line in re.findall(r'File "[^"]*/([a-zA-Z0-9_.]+\.py)", line (\d+)',p.stderr)[-5:]: print(file,line)
+              return p
+          run(Path(os.environ['RUNNER_TEMP'])/'kerb',runner=diagnostic)
+          PY
+      - name: Quantify inconsistent operator records
+        if: failure()
+        run: |
+          report="$RUNNER_TEMP/kerb/reports/uk/connected-kerb-snapshot-audit-latest.json"
+          if test -f "$report"; then
+            jq '{rawLocationRows,tariffs,distinctPublishedLocations,conflictingLocationCount:(.substantiveConflictingLocationIds|length),missingReferencedTariffCount:(.missingReferencedTariffIds|length),priceUnambiguousStations}' "$report"
+          fi
+      - name: Identify fields that differ between duplicate records
+        if: failure()
+        run: |
+          python - <<'PY'
+          import collections,gzip,json,os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'kerb/data/national/uk_connected_kerb_locations.json.gz'
+          if not p.exists(): raise SystemExit(0)
+          groups=collections.defaultdict(list)
+          for row in json.load(gzip.open(p))['locations']:groups[row['id']].append(row)
+          paths=collections.Counter()
+          def diff(a,b,path):
+              if isinstance(a,dict) and isinstance(b,dict):
+                  for k in a.keys()|b.keys():diff(a.get(k),b.get(k),path+'.'+k)
+              elif isinstance(a,list) and isinstance(b,list) and len(a)==len(b):
+                  for x,y in zip(a,b):diff(x,y,path+'[]')
+              elif a!=b:paths[path]+=1
+          for rows in groups.values():
+              for row in rows[1:]:diff(rows[0],row,'location')
+          print('Changed fields',json.dumps(paths))
           PY
