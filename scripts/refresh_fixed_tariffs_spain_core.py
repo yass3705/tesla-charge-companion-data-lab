@@ -45,8 +45,20 @@ def section(text,start,end):
         raise ValueError(f"section not found: {start} -> {end}")
     return m.group(1)
 
+def eranovum_flat(t):
+    s=section(t,r"España",r"Bélgica")
+    return {
+      "upTo22KwEurPerKwh":sanity(find_one(s,[r"Hasta\s*22\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 22")),
+      "30KwEurPerKwh":sanity(find_one(s,[r"30\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 30")),
+      "60KwEurPerKwh":sanity(find_one(s,[r"60\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 60")),
+      "120KwEurPerKwh":sanity(find_one(s,[r"120\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 120")),
+      "from150KwEurPerKwh":sanity(find_one(s,[r"partir\s+de\s+150\s*kW\s*([0-9]+[,.][0-9]+)\s*€"],"eranovum 150"))
+    }
+
 def eranovum_extract(t):
     s=section(t,r"España",r"Bélgica")
+    if "Horario solar" not in s and "Horario nocturno" not in s:
+        return eranovum_flat(t)
     if not all(token in s for token in ("Horario solar (09:00 - 16:00)", "Horario nocturno (16:00 - 09:00)", "0,12€/min", "0,25€/min", "30min de cortesía", "90min de cortesía", "Sin penalización de 12:00 de la noche a 8:00 de la mañana")):
         raise ValueError("Eranovum time bands or occupancy terms changed")
     bands = {}
@@ -153,7 +165,7 @@ configs=[
     "name":"Eranovum","path":"data/operator_direct/eranovum_official_spain.json",
     "url":"https://eranovum.energy/es/nuestras-tarifas/",
     "extract":eranovum_extract,
-    "apply":lambda d,v:d.update(v)
+    "apply":lambda d,v:d.update(v) if "timeBandTariffs" in v else d["publicTariffs"].update(v)
   },
   {"name":"Wenea","path":"data/operator_direct/wenea_official_spain.json",
     "url":"https://wenea.com/tarifas-de-carga/","extract":wenea_current,"apply":lambda d,v:d.update(v)},
