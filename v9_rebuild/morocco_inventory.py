@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
+from v9_rebuild.failure_diagnostics import historical_failure
 
 METHODS = {
     "fastvolt": ("scripts/morocco/extract_fastvolt_public_map_chargers.py",
@@ -80,6 +81,8 @@ def run(out: Path, method: str, *, runner=subprocess.run) -> None:
     result = runner([sys.executable, str(script)], cwd=out, capture_output=True,
                     text=True, timeout=900, check=False)
     if result.returncode:
+        if method == "kilowatt":
+            raise historical_failure("Kilowatt inventory acquisition failed", result, source_file=Path(source).name)
         raise RuntimeError(f"Historical Morocco {method} inventory failed")
     if method == "fastvolt":
         target = out / output
