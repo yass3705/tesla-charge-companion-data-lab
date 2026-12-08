@@ -76,3 +76,8 @@ jobs:
           cp candidate/scripts/reve_structured_candidate.py candidate/scripts/test_reve_structured_candidate.py preserved-collector/scripts/
           cd preserved-collector
           PYTHONPATH=. python3 scripts/test_reve_structured_candidate.py -v
+
+      - name: Test bounded recovery decision after simulated supplier interruption
+        run: |
+          cd candidate
+          PYTHONPATH=. python3 scripts/test_reve_transient_retry.py -v
