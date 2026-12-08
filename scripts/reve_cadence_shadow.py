@@ -6,6 +6,10 @@ import re
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.reve_transient_retry import plan as plan_retry
 from datetime import datetime, timedelta, timezone
 
 REPO = "yass3705/tesla-charge-companion-data-lab"
@@ -89,7 +93,16 @@ def decide(runs, now, get_report):
     if r["status"] != "completed":
         raise ValueError("latest run status unknown")
     rec, rel = get_report(r)
-    if rec["state"] == "supplier_error" or r["conclusion"] != "success":
+    if rec["state"] == "supplier_error":
+        if r["conclusion"] != "failure" or rec.get("retryPolicy") != "one_transient_v1":
+            return {"decision":"blocked", "run":r["id"]}
+        decision = plan_retry(rec, rel, r, now)
+        if decision.kind == "blocked":
+            return {"decision":"blocked", "run":r["id"]}
+        return {"decision": "eligible_transient_retry" if decision.kind == "retry" else "wait_transient_retry",
+                "run": r["id"], "eligibleAt": decision.retry_at.isoformat(),
+                "failedStream": decision.cursor[0], "failedPage": decision.cursor[1]}
+    if r["conclusion"] != "success":
         return {"decision":"blocked", "run":r["id"]}
     state = rel["stateAfter"]
     if rec["state"] in {"complete","already_complete"} and state["complete"] is True:

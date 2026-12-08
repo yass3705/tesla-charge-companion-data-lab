@@ -17,6 +17,7 @@ from v9_rebuild.orchestrator import artifact_digest, read_sources, run_batch, sa
 from v9_rebuild.reve_stream import DATA, FILES, save_checkpoint, seed_archived_checkpoint, validate_checkpoint
 
 from scripts.reve_rollover import eligible_for_promotion, prepare_rollover
+from scripts.reve_transient_retry import plan as plan_retry
 
 REPO = "yass3705/tesla-charge-companion-data-lab"
 WORKFLOW = 425938005
@@ -134,9 +135,21 @@ def collect(out, *, clock=lambda: datetime.now(timezone.utc)):
         save_checkpoint(prior_active, last_good)
         anchor = {"runId": prior["id"], "generation": prior_active.name}
     os.environ.pop("GH_TOKEN", None)
-    if prior_receipt and prior_receipt["state"] == "supplier_error":
+    retry_of = prior_receipt.get("retryOf") if prior_receipt else None
+    if retry_of is not None and (type(retry_of) is not int or not 0 < retry_of < prior["id"]):
+        raise ValueError("Invalid REVE bounded retry marker")
+    prior_error = prior_receipt is not None and prior_receipt["state"] == "supplier_error"
+    retry = (plan_retry(prior_receipt, read(prior_active / FILES[3]), prior, clock())
+             if prior_error and prior_receipt.get("retryPolicy") == "one_transient_v1" else None)
+    if retry is not None and retry.kind == "wait":
+        raise RuntimeError("REVE retry not eligible; original verified checkpoint remains authoritative")
+    if prior_error and (retry is None or retry.kind != "retry"):
         state_folder, status = prior_active, "supplier_error"
+        retry_capable = False
     else:
+        if prior_error:
+            retry_of = prior["id"]
+        retry_capable = False
         if not before["complete"]:
             save_checkpoint(prior_active, checkpoint)
             start = validate_checkpoint(checkpoint)
@@ -166,10 +179,19 @@ def collect(out, *, clock=lambda: datetime.now(timezone.utc)):
                 if not state_folder or state_folder.name == start.name:
                     raise ValueError("No new verified generation after requested collector execution")
                 report = read(state_folder / FILES[3])
+                if retry is not None and retry.kind == "retry":
+                    stream, page = retry.cursor
+                    attempts = [item["page"] for item in report["requests"] if item["stream"] == stream]
+                    if (attempts and attempts[0] != page or not attempts and
+                            (not report.get("stoppedAfterError") or report["requests"][-1]["status"] != 429)):
+                        raise ValueError("REVE retry did not attempt the preserved failed cursor")
                 if report.get("stoppedAfterError"):
                     status = "quota" if report["requests"][-1]["status"] == 429 else "supplier_error"
+                    retry_capable = status == "supplier_error" and retry_of is None
                 else:
                     status = "complete" if report["stateAfter"]["complete"] else "partial"
+                    if report["requestsSucceeded"] > 0:
+                        retry_of = None
                 if (status == "complete") != (batch["status"] == "complete"):
                     raise ValueError("Collector and checkpoint completion disagree")
     if status == "complete":
@@ -186,6 +208,8 @@ def collect(out, *, clock=lambda: datetime.now(timezone.utc)):
         "source": ID, "runId": current["id"], "head": current["head_sha"], "state": status,
         "parentRunId": prior["id"] if prior else None, "parentGeneration": prior_active.name,
         "generation": state_folder.name, "lastComplete": anchor, "published": False,
+        **({"retryOf": retry_of} if retry_of is not None else {}),
+        **({"retryPolicy": "one_transient_v1"} if retry_capable else {}),
     }, indent=2) + "\n")
     if status == "supplier_error":
         raise RuntimeError("Supplier batch failed; verified generation retained")
