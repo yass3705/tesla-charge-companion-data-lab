@@ -43,6 +43,11 @@ jobs:
           ref: 9695cb6a10f5ade872716a04439d3f4e643e9c28
           path: preserved-collector
           persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: a4b8044ae6ac4581a67462ab3a3fb9e49b689254
+          path: canonical-receiver
+          persist-credentials: false
       - name: Simulate an entire rollover through the preserved collector
         run: |
           set -eu
@@ -56,3 +61,11 @@ jobs:
           cd ../candidate
           python3 scripts/test_reve_stream_identity.py -v
           python3 scripts/test_reve_exact_connector_guard.py -v
+
+      - name: Validate isolated candidate through the pinned canonical receiver
+        run: |
+          set -eu
+          cp candidate/scripts/reve_admission_candidate.py candidate/scripts/reve_exact_connector_guard.py candidate/scripts/test_reve_admission_candidate.py preserved-collector/scripts/
+          cp canonical-receiver/v9_rebuild/canonical.py canonical-receiver/v9_rebuild/canonical_spain_reve.py preserved-collector/v9_rebuild/
+          cd preserved-collector
+          PYTHONPATH=. python3 scripts/test_reve_admission_candidate.py -v
