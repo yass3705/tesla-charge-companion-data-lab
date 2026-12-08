@@ -1,0 +1,31 @@
+name: REVE cadence qualification
+on:
+  push:
+    branches: [qualify/reve-cadence-20261208]
+    paths: [.github/workflows/reve-cadence-shadow.yml, scripts/reve_cadence_shadow.py, scripts/test_reve_cadence_shadow.py]
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: reve-cadence-shadow
+  cancel-in-progress: false
+jobs:
+  inspect:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test_reve_cadence_shadow.py
+      - name: Record scheduling decision without supplier calls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          decision=$(python3 scripts/reve_cadence_shadow.py)
+          printf '%s\n' "$decision"
+          printf '\x60\x60\x60json\n%s\n\x60\x60\x60\n' "$decision" >> "$GITHUB_STEP_SUMMARY"
