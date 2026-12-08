@@ -2004,6 +2004,34 @@ jobs:
               ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($hold[0].ids | keys)) ==
               (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
           fi
+          if test "$plan" = config/ev-provider-plans/094.json; then
+            test "$(git rev-parse HEAD^)" = bd042b6b654347789da1bde0e2daeefa8a7a7416
+            printf '%s  %s\n' f8b54e54324f7ae29c0bfaba22a505413836e63546829a9531556e2ca14929f1 "$plan" | sha256sum -c
+            printf '%s  %s\n' 3551fe0a18b16984a78f6a570f90c211af50da0d457ba38a9d31b52d1ca0ca61 config/ev-provider-plans/093.json | sha256sum -c
+            test "$ref" = 16157601483
+            unzip -p "$d/parent.zip" proof.json | jq -e '.requested == 200 and .verified == 188 and .pending == 12 and .realCalls == 40 and
+              (has("halt") and .halt == null and has("resumeNotBeforeUtc") and .resumeNotBeforeUtc == null) and .publication == false and
+              (has("retryAfter") | not) and (.attempts | length) == 40 and
+              ([.attempts[] | select(.status == 0)] | length) == 1 and
+              ([.attempts[] | select(.status == 0 and .elapsedMs == 45002 and .verified == 0 and .attempted == 5)] | length) == 1 and
+              ([.attempts[] | select(.status == 200)] | length) == 39 and
+              all(.attempts[]; .attempted == 5 and (has("retryAfter") | not) and ((.responseHeaders // {}) | has("retryAfter") | not))' >/dev/null
+            unzip -p "$d/parent.zip" proof.json | sha256sum | grep -Ex '6f7f6959e15c57a11efff344f0a2a603e31417f995e3ce50a8bdb694ddf1b034  -' >/dev/null
+            jq -e '(.paged==[]) and (.resumeIds==[]) and
+              ([.chunks[].siteIds[]] | length==200 and (unique|length)==200)' "$plan" >/dev/null
+          fi
+          if test "$(basename "$plan" .json)" -ge 94; then
+            printf '%s  %s\n' 92c8bc9f23607ca7182da3ec4e084088e53c474d9d234cb17210740dea6ac9ab config/ev-provider-transport-093-deferred.json | sha256sum -c
+            jq -e --slurpfile deferred config/ev-provider-transport-093-deferred.json '
+              ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($deferred[0].ids | keys)) ==
+              (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
+          fi
+          if test "$plan" = config/ev-provider-plans/094.json; then
+            printf '%s  %s\n' 5cd3ed7417cbfadf38455ddcffe985248721719c8c8044a0f9fb6f20e7a2562c config/ev-provider-deferred-details.json | sha256sum -c
+            jq -e --slurpfile held config/ev-provider-deferred-details.json '
+              ((.paged + .resumeIds + [.chunks[].siteIds[]]) - ($held[0].ids | keys)) ==
+              (.paged + .resumeIds + [.chunks[].siteIds[]])' "$plan" >/dev/null
+          fi
           printf '%s\n' "$plan" > "$d/plan-path"
           EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" "$plan" config unused
       - name: Seal remaining real details without rereading successes
