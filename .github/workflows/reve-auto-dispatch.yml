@@ -1,7 +1,7 @@
 name: REVE automatic controller
 on:
   push:
-    branches: [qualify/reve-auto-dispatch-20261208]
+    branches: [qualify/reve-auto-events-20261208]
     paths:
       - '.github/workflows/reve-auto-dispatch.yml'
       - 'scripts/reve_dispatch.py'
@@ -10,6 +10,10 @@ on:
       - 'scripts/test_reve_dispatch.py'
   schedule:
     - cron: '4,14,24,34,44,54 * * * *'
+  workflow_run:
+    workflows: [V9 scheduled collections]
+    types: [in_progress]
+    branches: [main]
 permissions: {}
 concurrency:
   group: reve-auto-dispatch-main
@@ -36,7 +40,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/reve_dispatch.py
   dispatch:
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
+    if: >-
+      github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_run' && github.event.action == 'in_progress' &&
+      github.event.workflow_run.workflow_id == 425938005 && github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'schedule' && github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.repository.id == github.event.repository.id))
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     permissions:

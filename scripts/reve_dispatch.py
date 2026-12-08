@@ -1,6 +1,7 @@
 """One dispatch at most per trusted, eligible REVE window. No supplier secret."""
 import json
 import os
+from pathlib import Path
 import subprocess
 from datetime import datetime, timezone
 from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, decide, report_for, visible_runs
@@ -28,10 +29,33 @@ def send():
                    input=json.dumps(request), text=True, check=True,
                    stdout=subprocess.DEVNULL, timeout=20)
 
+def allowed_context(environ, event=None):
+    if (environ.get("GITHUB_REPOSITORY"), environ.get("GITHUB_REF"),
+        environ.get("GITHUB_RUN_ATTEMPT")) != (REPO, "refs/heads/main", "1"):
+        return False
+    origin = environ.get("GITHUB_EVENT_NAME")
+    if origin == "schedule":
+        return True
+    if origin != "workflow_run" or not isinstance(event, dict):
+        return False
+    parent = event.get("workflow_run") or {}
+    return (
+        event.get("action") == "in_progress"
+        and (event.get("repository") or {}).get("id") == 1339783323
+        and parent.get("workflow_id") == WORKFLOW
+        and parent.get("head_branch") == "main"
+        and parent.get("event") == "schedule"
+        and parent.get("run_attempt") == 1
+        and (parent.get("repository") or {}).get("id") == 1339783323
+        and (parent.get("head_repository") or {}).get("id") == 1339783323
+    )
+
 if __name__ == '__main__':
     live = os.environ.get("REVE_DISPATCH_MODE") == "auto"
-    if live and (os.environ.get("GITHUB_REPOSITORY"), os.environ.get("GITHUB_REF"),
-                 os.environ.get("GITHUB_EVENT_NAME"), os.environ.get("GITHUB_RUN_ATTEMPT")) != (REPO, "refs/heads/main", "schedule", "1"):
-        raise SystemExit("REVE dispatch refuses this execution context")
+    if live:
+        event = (json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+                 if os.environ.get("GITHUB_EVENT_NAME") == "workflow_run" else None)
+        if not allowed_context(os.environ, event):
+            raise SystemExit("REVE dispatch refuses this execution context")
     output = advance(apply=live, dispatch=send)
     print(json.dumps(output, sort_keys=True))

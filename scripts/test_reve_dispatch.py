@@ -1,6 +1,7 @@
 import unittest
+import copy
 from datetime import datetime, timezone
-from reve_dispatch import advance
+from reve_dispatch import advance, allowed_context
 
 def moment(h,m): return datetime(2026,12,8,h,m,tzinfo=timezone.utc)
 def make_run(id=340,status="completed",conclusion="success"):
@@ -39,4 +40,24 @@ class DispatchTest(unittest.TestCase):
             self.evaluate([[make_run()],[make_run()]],call=bad)
         self.assertEqual(calls,[True])
 
+class EventGateTest(unittest.TestCase):
+    def setUp(self):
+        self.env=dict(GITHUB_REPOSITORY="yass3705/tesla-charge-companion-data-lab",
+                      GITHUB_REF="refs/heads/main",GITHUB_RUN_ATTEMPT="1",GITHUB_EVENT_NAME="workflow_run")
+        self.event=dict(action="in_progress",repository=dict(id=1339783323),workflow_run=dict(
+          workflow_id=425938005,head_branch="main",event="schedule",run_attempt=1,
+          repository=dict(id=1339783323),head_repository=dict(id=1339783323)))
+    def test_existing_schedule(self):
+        self.assertTrue(allowed_context(dict(self.env,GITHUB_EVENT_NAME="schedule")))
+    def test_trusted_scheduled_parent(self):
+        self.assertTrue(allowed_context(self.env,self.event))
+    def test_refuse_untrusted_event_or_attempt(self):
+        for key,value in [('event','workflow_dispatch'),('head_branch','evil'),('workflow_id',11),
+                          ('run_attempt',2),('head_repository',dict(id=2)),('repository',dict(id=2))]:
+            payload=copy.deepcopy(self.event); payload["workflow_run"][key]=value
+            self.assertFalse(allowed_context(self.env,payload))
+        self.assertFalse(allowed_context(self.env,dict(self.event,action='completed')))
+        self.assertFalse(allowed_context(self.env,dict(self.event,repository=dict(id=2))))
+        self.assertFalse(allowed_context(dict(self.env,GITHUB_RUN_ATTEMPT="2"),self.event))
+        self.assertFalse(allowed_context(self.env))
 if __name__=="__main__": unittest.main()
