@@ -1,0 +1,127 @@
+"""REVE scheduler eligibility; never contacts the supplier."""
+import hashlib
+import io
+import json
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.reve_transient_retry import plan as plan_retry
+from datetime import datetime, timedelta, timezone
+
+REPO = "yass3705/tesla-charge-companion-data-lab"
+WORKFLOW = 425938005
+TITLE = "V9 REVE bounded stream"
+NAME = "tcc-v9-REVE-generation"
+ACTIVE = {"requested", "waiting", "pending", "queued", "in_progress"}
+
+
+def timestamp(value):
+    dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        raise ValueError("timestamp without timezone")
+    return dt
+
+
+def visible_runs():
+    result = payload(f"actions/workflows/{WORKFLOW}/runs?branch=main&per_page=100")
+    runs = [r for r in result["workflow_runs"] if r["display_title"] == TITLE]
+    if not runs or any(r["workflow_id"] != WORKFLOW or r["head_branch"] != "main"
+                           or r["repository"]["full_name"] != REPO or r["run_attempt"] != 1
+                           or r["event"] not in {"schedule", "workflow_dispatch"} for r in runs):
+        raise ValueError("REVE workflow history unavailable or unexpected")
+    return sorted(runs, key=lambda r:r["run_number"], reverse=True)
+
+
+def api(path):
+    return subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"], timeout=20)
+
+
+def payload(path):
+    return json.loads(api(path))
+
+
+def report_for(run):
+    result = payload(f"actions/runs/{run['id']}/artifacts?per_page=100")
+    if result["total_count"] != len(result["artifacts"]):
+        raise ValueError("artifact list incomplete")
+    items = [a for a in result["artifacts"] if a["name"] == NAME]
+    if len(items) != 1 or items[0]["expired"]:
+        raise ValueError("latest checkpoint absent or expired")
+    a = items[0]
+    parent = a["workflow_run"]
+    if (parent["id"], parent["head_sha"], parent["head_branch"]) != (run["id"], run["head_sha"], "main"):
+        raise ValueError("artifact origin differs")
+    content = api(f"actions/artifacts/{a['id']}/zip")
+    return validate_zip(content, a["size_in_bytes"], a["digest"], run)
+
+
+def validate_zip(content, size, digest, run):
+    if len(content) != size or digest != "sha256:" + hashlib.sha256(content).hexdigest():
+        raise ValueError("checkpoint ZIP integrity")
+    with zipfile.ZipFile(io.BytesIO(content)) as z:
+        if len(z.namelist()) != len(set(z.namelist())) or z.testzip() is not None:
+            raise ValueError("checkpoint ZIP duplicate or CRC")
+        rec = json.loads(z.read("receipt.json"))
+        pointer = json.loads(z.read("current.json"))
+        gen = pointer["generation"]
+        if not re.fullmatch(r"[a-f0-9]{64}", gen):
+            raise ValueError("invalid generation")
+        if (rec["runId"], rec["head"], rec["generation"], rec["source"], rec["published"]) != (run["id"], run["head_sha"], gen, "ES:reve_stream", False):
+            raise ValueError("checkpoint receipt mismatch")
+        if hashlib.sha256(json.dumps(pointer["sha256"], sort_keys=True).encode()).hexdigest() != gen:
+            raise ValueError("generation manifest mismatch")
+        for f, sha in pointer["sha256"].items():
+            if "/" in f or "\\" in f or f in {"", ".", ".."} or hashlib.sha256(z.read(f"generations/{gen}/{f}")).hexdigest() != sha:
+                raise ValueError("checkpoint inner digest mismatch")
+        name = "tariff_status_stream_last_run.json"
+        if name not in pointer["sha256"]:
+            raise ValueError("checkpoint report absent")
+        report = json.loads(z.read(f"generations/{gen}/{name}"))
+    return rec, report
+
+
+def decide(runs, now, get_report):
+    if not runs:
+        raise ValueError("no prior REVE checkpoint")
+    if any(r["status"] in ACTIVE for r in runs):
+        return {"decision":"active"}
+    r = runs[0]
+    if r["status"] != "completed":
+        raise ValueError("latest run status unknown")
+    rec, rel = get_report(r)
+    if rec["state"] == "supplier_error":
+        if r["conclusion"] != "failure" or rec.get("retryPolicy") != "one_transient_v1":
+            return {"decision":"blocked", "run":r["id"]}
+        decision = plan_retry(rec, rel, r, now)
+        if decision.kind == "blocked":
+            return {"decision":"blocked", "run":r["id"]}
+        return {"decision": "eligible_transient_retry" if decision.kind == "retry" else "wait_transient_retry",
+                "run": r["id"], "eligibleAt": decision.retry_at.isoformat(),
+                "failedStream": decision.cursor[0], "failedPage": decision.cursor[1]}
+    if r["conclusion"] != "success":
+        return {"decision":"blocked", "run":r["id"]}
+    state = rel["stateAfter"]
+    if rec["state"] in {"complete","already_complete"} and state["complete"] is True:
+        return {"decision":"complete_requires_new_cycle", "run":r["id"]}
+    if rec["state"] not in {"partial","quota"} or state["complete"] is not False:
+        raise ValueError("unknown checkpoint state")
+    quota = state["quotaUntil"]
+    if not quota:
+        raise ValueError("expected hourly quota not reported")
+    until = max(timestamp(r["created_at"])+timedelta(hours=1),
+                timestamp(quota), timestamp(state["cooldownUntil"]) if state.get("cooldownUntil") else timestamp(quota))
+    return {"decision":"eligible" if now>=until else "wait", "eligibleAt":until.isoformat(), "run":r["id"],
+            "tariffPages":len(state["tariffPagesCollected"]),"statusPages":len(state["statusPagesCollected"]),
+            "requestsSucceeded":rel["requestsSucceeded"],"state":rec["state"]}
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(decide(visible_runs(), datetime.now(timezone.utc), report_for), sort_keys=True))
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile):
+        print('REVE: cannot establish a trusted scheduling decision', file=sys.stderr)
+        sys.exit(1)

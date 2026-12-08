@@ -1,0 +1,56 @@
+name: REVE automatic controller
+on:
+  push:
+    branches: [qualify/reve-auto-dispatch-20261208]
+    paths:
+      - '.github/workflows/reve-auto-dispatch.yml'
+      - 'scripts/reve_dispatch.py'
+      - 'scripts/reve_cadence_shadow.py'
+      - 'scripts/reve_transient_retry.py'
+      - 'scripts/test_reve_dispatch.py'
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+permissions: {}
+concurrency:
+  group: reve-auto-dispatch-main
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test quota, single dispatch and duplicate protection
+        run: |
+          set -euo pipefail
+          python3 scripts/test_reve_cadence_shadow.py
+          python3 scripts/test_reve_dispatch.py
+      - name: Observe real state without supplier calls or dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/reve_dispatch.py
+  dispatch:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Dispatch REVE once when the verified provider window opens
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVE_DISPATCH_MODE: auto
+        run: |
+          set -euo pipefail
+          decision=$(python3 scripts/reve_dispatch.py)
+          printf '%s\n' "$decision" | tee -a "$GITHUB_STEP_SUMMARY"
