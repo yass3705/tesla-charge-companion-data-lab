@@ -962,11 +962,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON('[{"source":"FR:fixed_tariff_core","slug":"FR_fixed_tariff_core"},{"source":"ES:fixed_tariff_core","slug":"ES_fixed_tariff_core"}]') }}
+        include: ${{ fromJSON('[{"source":"FR:fixed_tariff_core","slug":"FR_fixed_tariff_core"},{"source":"ES:fixed_tariff_core","slug":"ES_fixed_tariff_core","ref":"b42658a91cceeadf625a74768b85871df24afbde"}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ matrix.source == 'ES:fixed_tariff_core' && 'b42658a91cceeadf625a74768b85871df24afbde' || '9abd15b1f09ca1c0b93a1816be8046156535dbb8' }}
+          ref: ${{ matrix.ref || '9abd15b1f09ca1c0b93a1816be8046156535dbb8' }}
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -1003,11 +1003,11 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 6 * * 3' && '[{"source":"FR:bump_inventory_family","slug":"FR_bump_inventory_family","timeout":50},{"source":"FR:fastned_inventory_family","slug":"FR_fastned_inventory_family","timeout":50}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"CH:swisscharge_full","slug":"CH_swisscharge_full","timeout":240}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 6 * * 3' && '[{"source":"FR:bump_inventory_family","slug":"FR_bump_inventory_family","timeout":50},{"source":"FR:fastned_inventory_family","slug":"FR_fastned_inventory_family","timeout":50}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50,"ref":"ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"CH:swisscharge_full","slug":"CH_swisscharge_full","timeout":240}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ matrix.source == 'GB:connected_kerb_operator' && 'ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5' || '8fc023b0b9ccf720ab4929b1be66ed81b8e86595' }}
+          ref: ${{ matrix.ref || '8fc023b0b9ccf720ab4929b1be66ed81b8e86595' }}
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
