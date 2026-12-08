@@ -69,3 +69,10 @@ jobs:
           cp canonical-receiver/v9_rebuild/canonical.py canonical-receiver/v9_rebuild/canonical_spain_reve.py preserved-collector/v9_rebuild/
           cd preserved-collector
           PYTHONPATH=. python3 scripts/test_reve_admission_candidate.py -v
+
+      - name: Test national structured connector identity and exact tariff admission
+        run: |
+          set -eu
+          cp candidate/scripts/reve_structured_candidate.py candidate/scripts/test_reve_structured_candidate.py preserved-collector/scripts/
+          cd preserved-collector
+          PYTHONPATH=. python3 scripts/test_reve_structured_candidate.py -v
