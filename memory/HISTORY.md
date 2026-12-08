@@ -1,3 +1,7 @@
+## 8 décembre 2026 — préparation des imports planifiés
+
+Le job de préparation échouait sur `matrix_checkout` avant de lire les artefacts. Les références spécifiques Espagne et Connected Kerb passent dans les lignes de matrice. Le lecteur épinglé reproduit l’échec avant correction et reconnaît 109 routes après correction. [Incident REVE en aval de la collecte](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47940235689/job/147051966818).
+
 ## 7 décembre 2026 — collectes programmées
 
 Les PR #375 à #383 rétablissent les collectes validées et améliorent le diagnostic de l’indisponibilité Kilowatt. Les exécutions et limites sont consignées dans [CURRENT.md](CURRENT.md).

@@ -1,3 +1,7 @@
+## 8 décembre 2026 — préparation des imports planifiés
+
+Le job de préparation échouait sur `matrix_checkout` avant de lire les artefacts. Les références spécifiques Espagne et Connected Kerb passent dans les lignes de matrice. Le lecteur épinglé reproduit l’échec avant correction et reconnaît 109 routes après correction. [Incident REVE en aval de la collecte](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47940235689/job/147051966818).
+
 ## 7 décembre 2026 — validation des collectes programmées
 
 Collectes Data Lab validées avec les sources en ligne et les références installées sur main. Les essais WAAT et Espagne ont repris respectivement le parent vérifié de l’incident et la génération initiale signée. Aucun de ces essais ne publie de snapshot Production.
