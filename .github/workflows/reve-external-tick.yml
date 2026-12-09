@@ -1,0 +1,31 @@
+name: REVE independent tick qualification
+on:
+  push:
+    branches: [qualify/reve-independent-clock-20261209]
+    paths: ['.github/reve-independent-tick.txt']
+permissions: {}
+concurrency:
+  group: reve-independent-clock-observation
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.ref == 'refs/heads/qualify/reve-independent-clock-20261209' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: fba6be99214c67fdb574555dacb02b8fcb150350
+          persist-credentials: false
+      - name: Verify the external tick against the actual REVE checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/test_reve_cadence_shadow.py
+          python3 scripts/test_reve_dispatch.py
+          result=$(python3 scripts/reve_dispatch.py)
+          printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
