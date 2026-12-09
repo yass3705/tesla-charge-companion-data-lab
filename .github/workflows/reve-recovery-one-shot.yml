@@ -1,0 +1,62 @@
+name: REVE independent one-shot recovery
+on:
+  push:
+    branches: [qualify/reve-independent-clock-20261209]
+    paths: ['.github/reve-recovery-48250180887.txt']
+permissions: {}
+concurrency:
+  group: reve-auto-dispatch-main
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/reve-independent-clock-20261209' && github.event_name == 'push' && github.event.before == '54ec25dc796e7caba2ecc47885a2ebac4f5b2636' && github.event.sender.id == 302232195 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: fba6be99214c67fdb574555dacb02b8fcb150350
+          persist-credentials: false
+      - name: Attempt one REVE advance from the verified checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/test_reve_cadence_shadow.py
+          python3 scripts/test_reve_dispatch.py
+          PYTHONPATH=scripts python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, os, re
+          from datetime import datetime, timedelta, timezone
+          from reve_dispatch import advance, send
+          from reve_cadence_shadow import payload, visible_runs, timestamp
+
+          # Check real-time eligibility twice: advance() calls this before and after the ZIP gate.
+          def guarded_runs():
+              main = payload("branches/main")
+              if main["commit"]["sha"] != "fba6be99214c67fdb574555dacb02b8fcb150350":
+                  raise SystemExit("skip: main changed")
+              for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+                  q = payload(f"actions/workflows/425938005/runs?branch=main&status={status}&per_page=100")
+                  if q["total_count"] != len(q["workflow_runs"]) or q["workflow_runs"]:
+                      raise SystemExit("skip: collection queue not empty or incomplete")
+              runs = visible_runs()
+              if runs[0]["id"] != 48250180887:
+                  raise SystemExit("skip: expected REVE parent superseded")
+              return runs
+
+          def dispatch_once():
+              run = payload("actions/runs/" + os.environ["GITHUB_RUN_ID"])
+              if run["event"] != "push" or run["actor"]["id"] != 302232195:
+                  raise SystemExit("skip: unexpected actor")
+              if not re.fullmatch(r"[a-f0-9]{40}", run["head_sha"]):
+                  raise SystemExit("skip: invalid head")
+              age = datetime.now(timezone.utc) - timestamp(run["created_at"])
+              if not timedelta(0) <= age < timedelta(minutes=12):
+                  raise SystemExit("skip: expired pulse")
+              send()  # fixed official REVE workflow, main, reve_stream=true
+          
+          print(json.dumps(advance(apply=True, runs=guarded_runs, dispatch=dispatch_once), sort_keys=True))
+          PY
