@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           repo=yass3705/tesla-charge-companion-data-lab
-          parent=48367892876
+          parent=48421191227
           test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = 42ac6ce6bcfee4f02d4a939b933603bebc9cc565
           python3 scripts/reve_chain.py observe | tail -n 1 | jq -e --argjson p "$parent" '.run==$p and (.decision=="wait" or .decision=="eligible") and .state=="partial" and .requestsSucceeded>0'
           for s in requested pending queued waiting in_progress; do
