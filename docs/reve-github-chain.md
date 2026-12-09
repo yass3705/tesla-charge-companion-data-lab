@@ -1,0 +1,41 @@
+# REVE: rearm on a verified collection, using GitHub's wait timer
+
+The existing cron is a backstop, not the clock for each lot. A canonical REVE
+completion arms a 62-minute GitHub Actions environment wait timer. The final job
+then uses the existing REVE collector and dispatch guard. No external scheduler,
+PAT, browser session, computer, or person is needed between successful lots.
+
+A successful process exit does not suffice: the exact preceding run must still
+be current, have a valid generation artifact, and have made successful provider
+requests. The existing dispatch guard rechecks its actual provider quota and
+cooldown and refuses ambiguous or concurrent runs. The wait job has no
+write permissions and does not occupy a runner during the timer. The final job
+uses the existing controller concurrency group, not the wait job.
+Unexpected supplier delays or missing receipts fail closed. Native cron and
+manual fallback remain available; they are not counted as evidence of this
+handoff. A gap without any Actions execution still cannot be corrected during a
+platform outage. Cycle renewal and transient error recovery are separate work.
+
+## Qualification and rollout
+
+1. On the isolated qualification branch, run the push tests and observe the
+   actual provider checkpoint without any write permission or supplier calls.
+2. On the existing public Data Lab repository, configure a new environment
+   `reve-cadence-delay` with exactly a 62-minute wait timer, no reviewers or
+   secrets. No Data Lab data is made public by the change; no repository changes
+   visibility. Verify the wait timer via the official environment API.
+3. Merge only the REVE handoff, leaving repository variable
+   `REVE_DURABLE_ENABLED` unset for an inert rollout. Enable it after validation
+   of the timer configuration and trigger one safe REVE run or let an already
+   authorized recovery complete. The owner can also seed from one verified canonical REVE run ID. Confirm the parent → timer → bot dispatch →
+   advancing child → next timer chain. Note the real wake/dispatch/pagination
+   times and stop if a second run is accepted for the same parent.
+4. Only count real advancements, distinguish the source, and keep the previous
+   complete generation. Target: at least 20 real advancements in a rolling 24 h
+   plus one fresh complete renewal. Do not remove the other controller until
+   the durable route is proven. Disable the variable and cancel any pending
+   handoff (not the collector) when rolling back.
+
+References:
+- https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments
+- https://docs.github.com/en/actions/concepts/security/github_token
