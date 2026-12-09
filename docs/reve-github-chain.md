@@ -11,7 +11,7 @@ requests. The existing dispatch guard rechecks its actual provider quota and
 cooldown and refuses ambiguous or concurrent runs. The wait job has no
 write permissions and does not occupy a runner during the timer. The final job
 uses the existing controller concurrency group, not the wait job.
-A short bounded observation window waits for the child receipt. A successor
+A short bounded observation window waits for the child receipt. If GitHub cannot establish a clear queue, the same dispatch job rechecks read-only before acting. A non-clear queue never permits a supplier launch. A successor
 must link to the exact parent generation and advance page counts; a competing
 validated collection can be accepted instead of issuing a duplicate. Missing
 proof, supplier delays and transport ambiguity fail closed. Native cron and

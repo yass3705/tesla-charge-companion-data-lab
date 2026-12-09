@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from reve_chain import valid_timer, advancing, bound_runs, seed_parent, successor, rearm_after
+from reve_chain import valid_timer, advancing, bound_runs, seed_parent, successor, rearm_after, handoff, CollectionQueueUnavailable
 
 class ChainTests(unittest.TestCase):
     def test_timer_missing_or_changed_fails_closed(self):
@@ -89,6 +89,44 @@ class ChainTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             rearm_after(99, polls=3, find=lambda _: 100, rearm=ambiguous)
         self.assertEqual(attempts, [100])
+
+    def test_handoff_rechecks_transient_queue_then_dispatches_once(self):
+        calls, pauses = [], []
+        outcomes = iter((False, True))
+        def queue(_):
+            if not next(outcomes):
+                raise CollectionQueueUnavailable("queued")
+            return [{"id": 99}]
+        def run(*, apply, runs, dispatch):
+            self.assertTrue(apply)
+            runs()
+            dispatch()
+            return {"decision": "dispatch_accepted"}
+        result = handoff(99, run=run, queue=queue, dispatch=lambda: calls.append(99),
+                         follow=lambda n, **_: {"parent": n}, emit=lambda _: None, sleep=pauses.append)
+        self.assertEqual((result, calls, pauses), ({"parent":99}, [99], [8]))
+
+    def test_handoff_preserves_closed_guard_and_observes_only(self):
+        def queue(_):
+            raise CollectionQueueUnavailable("waiting")
+        def run(*, apply, runs, dispatch):
+            runs()
+            self.fail("uncertain queue must not dispatch")
+        observed = []
+        def follow(n, **kwargs):
+            observed.append((n, kwargs["polls"]))
+            return {"decision":"rearm_unverified"}
+        r=handoff(99,polls=2,run=run,queue=queue,follow=follow,emit=lambda _:None,sleep=lambda _:None)
+        self.assertEqual((r["decision"],observed), ("rearm_unverified",[(99,8)]))
+
+    def test_handoff_never_retries_uncertain_dispatch(self):
+        calls=[]
+        def run(**_):
+            calls.append(1)
+            raise TimeoutError()
+        with self.assertRaises(TimeoutError):
+            handoff(99,run=run,sleep=lambda _:None)
+        self.assertEqual(calls,[1])
 
 if __name__ == "__main__":
     unittest.main()

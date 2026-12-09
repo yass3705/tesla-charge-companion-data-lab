@@ -31,13 +31,16 @@ def state_now():
 class SupersededParent(ValueError):
     pass
 
+class CollectionQueueUnavailable(ValueError):
+    pass
+
 def bound_runs(parent):
     # Inspect all five upstream queues; unrelated scheduled collectors have separate locks.
     for status in ("requested", "waiting", "pending", "queued", "in_progress"):
         q = payload(f"actions/workflows/{WORKFLOW}/runs?branch=main&status={status}&per_page=100")
         if (q["total_count"] != len(q["workflow_runs"]) or
                 any(r.get("display_title") in (None, "", TITLE) for r in q["workflow_runs"])):
-            raise ValueError("Collection queue busy or incomplete")
+            raise CollectionQueueUnavailable(f"Collection queue busy or incomplete: {status}")
     runs = visible_runs()
     if not runs or runs[0]["id"] != parent:
         raise SupersededParent("REVE parent has been superseded")
@@ -103,6 +106,27 @@ def rearm_after(parent, *, polls=1, find=successor, sleep=time.sleep, rearm=queu
             sleep(8)
     return {"decision": "rearm_unverified", "parent": parent}
 
+def handoff(parent, *, polls=6, run=advance, queue=bound_runs, dispatch=send,
+            follow=rearm_after, emit=print, sleep=time.sleep):
+    # A queue ambiguity is a read-only retry; an ambiguous dispatch is never retried.
+    for attempt in range(polls):
+        try:
+            result = run(apply=True, runs=lambda: queue(parent), dispatch=dispatch)
+        except SupersededParent:
+            return follow(parent, polls=12)
+        except CollectionQueueUnavailable as exc:
+            emit(json.dumps({"decision": "queue_retry", "attempt": attempt + 1,
+                             "parent": parent, "reason": str(exc)}))
+            if attempt + 1 < polls:
+                sleep(8)
+            continue
+        emit(json.dumps(result, sort_keys=True))
+        if result["decision"] in {"dispatch_accepted", "superseded", "active"}:
+            return follow(parent, polls=12)
+        return result
+    return follow(parent, polls=8)
+
+
 def require_timer():
     if not valid_timer(payload(f"environments/{ENVIRONMENT}")):
         raise ValueError("REVE environment must have an exact 62-minute wait timer")
@@ -132,16 +156,10 @@ def main(mode):
     if mode == "dispatch":
         # A longer supplier cool-down is not a reason to run early.
         require_timer()
-        try:
-            result = advance(apply=True, runs=lambda: bound_runs(parent), dispatch=send)
-        except SupersededParent:
-            print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
-            return
+        result = handoff(parent)
         print(json.dumps(result, sort_keys=True))
-        if result["decision"] in {"dispatch_accepted", "superseded"}:
-            print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
-        if result["decision"] not in {"dispatch_accepted", "active", "superseded"}:
-            print(f"::warning::REVE handoff did not dispatch: {result['decision']}")
+        if result["decision"] not in {"rearm_accepted", "wait"}:
+            print(f"::warning::REVE handoff did not rearm: {result['decision']}")
         return
     raise ValueError("Unknown mode")
 
