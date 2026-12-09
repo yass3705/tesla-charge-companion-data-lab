@@ -1,28 +1,8 @@
-import copy
 import unittest
 from unittest.mock import patch
-from reve_chain import parent_id, valid_timer, advancing, bound_runs, seed_parent
+from reve_chain import valid_timer, advancing, bound_runs, seed_parent, successor, rearm_after
 
 class ChainTests(unittest.TestCase):
-    def setUp(self):
-        repo = {"id": 1339783323}
-        self.event = {"action": "completed", "repository": repo,
-                      "workflow_run": {"id": 99, "repository": repo, "head_repository": repo,
-                       "workflow_id": 425938005, "head_branch": "main",
-                       "display_title": "V9 REVE bounded stream", "event": "workflow_dispatch",
-                       "run_attempt": 1, "conclusion": "success"}}
-
-    def test_exact_parent(self):
-        self.assertEqual(parent_id(self.event), 99)
-        for key, wrong in {"head_repository": {"id": 1}, "workflow_id": 33,
-                           "head_branch": "qualify", "display_title": "Electroverse",
-                           "event": "pull_request", "run_attempt": 2,
-                           "conclusion": "failure", "id": "99"}.items():
-            with self.subTest(key=key):
-                event = copy.deepcopy(self.event)
-                event["workflow_run"][key] = wrong
-                self.assertIsNone(parent_id(event))
-
     def test_timer_missing_or_changed_fails_closed(self):
         self.assertFalse(valid_timer(None))
         self.assertFalse(valid_timer({"protection_rules": []}))
@@ -48,6 +28,7 @@ class ChainTests(unittest.TestCase):
     def test_operator_seed_is_exact(self):
         e = {"repository": {"id": 1339783323}, "inputs": {"expected_parent": "99"}}
         self.assertEqual(seed_parent("302232195", e), 99)
+        self.assertEqual(seed_parent("41898282", e), 99)
         self.assertIsNone(seed_parent("1", e))
         self.assertIsNone(seed_parent("302232195", dict(e, inputs={"expected_parent": "-1"})))
 
@@ -62,6 +43,52 @@ class ChainTests(unittest.TestCase):
             with patch("reve_chain.payload", return_value=q):
                 with self.assertRaises(ValueError):
                     bound_runs(99)
+
+    def test_exact_advancing_successor(self):
+        old = {"id": 99, "status": "completed", "conclusion": "success"}
+        new = dict(old, id=100)
+        rc = {"state": "partial", "parentRunId": 99, "parentGeneration": "same"}
+        summary = {"complete": False, "tariffPagesCollected": [1], "statusPagesCollected": [1]}
+        before = {"generation": "same"}, {"stateAfter": summary}
+        log = {"requestsSucceeded": 1, "stateAfter": dict(summary, tariffPagesCollected=[1, 2])}
+        def verify(r):
+            return (rc, log) if r is new else before
+        read = lambda: [new, old]
+        self.assertEqual(successor(99, runs=read, report=verify), 100)
+        for key, value in (("parentRunId", 98), ("parentGeneration", "other"), ("state", "quota")):
+            with patch.dict(rc, {key: value}):
+                self.assertIsNone(successor(99, runs=read, report=verify))
+        with patch.dict(log, {"requestsSucceeded": 0}):
+            self.assertIsNone(successor(99, runs=read, report=verify))
+        with patch.dict(log, {"stateAfter": dict(summary, tariffPagesCollected=[2, 3])}):
+            self.assertIsNone(successor(99, runs=read, report=verify))
+        with patch.dict(log, {"stateAfter": summary}):
+            self.assertIsNone(successor(99, runs=read, report=verify))
+        with patch.dict(new, {"status": "in_progress"}):
+            self.assertIsNone(successor(99, runs=read, report=verify))
+
+    def test_rearm_waits_then_dispatches_once(self):
+        calls, pauses = [], []
+        candidates = iter((None, None, 100))
+        got = rearm_after(99, polls=3, find=lambda _: next(candidates),
+                          sleep=pauses.append, rearm=calls.append)
+        self.assertEqual(got, {"decision": "rearm_accepted", "parent": 99, "child": 100})
+        self.assertEqual((calls, pauses), ([100], [8, 8]))
+
+    def test_rearm_fails_closed_without_a_verified_child(self):
+        calls = []
+        got = rearm_after(99, polls=2, find=lambda _: None, sleep=lambda _: None, rearm=calls.append)
+        self.assertEqual(got["decision"], "rearm_unverified")
+        self.assertEqual(calls, [])
+
+    def test_rearm_does_not_repeat_an_ambiguous_request(self):
+        attempts = []
+        def ambiguous(child):
+            attempts.append(child)
+            raise TimeoutError()
+        with self.assertRaises(TimeoutError):
+            rearm_after(99, polls=3, find=lambda _: 100, rearm=ambiguous)
+        self.assertEqual(attempts, [100])
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 name: REVE GitHub handoff
 on:
   push:
-    branches: [qualify/reve-github-chain-20261209]
+    branches: [qualify/reve-github-chain-20261209, qualify/reve-github-explicit-handoff-20261209]
     paths: ['.github/workflows/reve-durable-chain.yml']
   workflow_dispatch:
     inputs:
@@ -9,13 +9,9 @@ on:
         description: Validated canonical REVE run ID (one-time seed or manual recovery)
         required: true
         type: string
-  workflow_run:
-    workflows: [V9 scheduled collections]
-    types: [completed]
-    branches: [main]
 permissions: {}
 concurrency:
-  group: reve-github-handoff-${{ github.event.workflow_run.id || inputs.expected_parent || github.run_id }}
+  group: reve-github-handoff-${{ inputs.expected_parent || github.run_id }}
   cancel-in-progress: false
 jobs:
   qualify:
@@ -39,11 +35,8 @@ jobs:
     if: >-
       vars.REVE_DURABLE_ENABLED == 'true' && github.repository == 'yass3705/tesla-charge-companion-data-lab' &&
       github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
-      ((github.event_name == 'workflow_dispatch' && github.actor_id == '302232195') ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.workflow_id == 425938005 &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.display_title == 'V9 REVE bounded stream' &&
-      github.event.workflow_run.conclusion == 'success'))
+      github.event_name == 'workflow_dispatch' &&
+      (github.actor_id == '302232195' || github.actor_id == '41898282')
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     permissions: {actions: read, contents: read}
