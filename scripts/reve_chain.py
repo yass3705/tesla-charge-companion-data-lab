@@ -1,31 +1,17 @@
 """GitHub-owned REVE handoff: only a verified advancing parent may arm a timer."""
 import json
 import os
+import subprocess
+import time
 from pathlib import Path
 from datetime import datetime, timezone
-from reve_cadence_shadow import REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs
+from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs
 from reve_dispatch import advance, send
 
 REPO_ID = 1339783323
 ENVIRONMENT = "reve-cadence-delay"
-
-def parent_id(event):
-    run = event.get("workflow_run") or {}
-    if (
-        event.get("action") != "completed"
-        or (event.get("repository") or {}).get("id") != REPO_ID
-        or (run.get("repository") or {}).get("id") != REPO_ID
-        or (run.get("head_repository") or {}).get("id") != REPO_ID
-        or run.get("workflow_id") != WORKFLOW
-        or run.get("head_branch") != "main"
-        or run.get("display_title") != TITLE
-        or run.get("event") not in {"schedule", "workflow_dispatch"}
-        or run.get("run_attempt") != 1
-        or run.get("conclusion") != "success"
-        or type(run.get("id")) is not int
-    ):
-        return None
-    return run["id"]
+CHAIN = "reve-durable-chain.yml"
+BOT_ID = "41898282"
 
 def valid_timer(environment):
     rules = (environment or {}).get("protection_rules") or []
@@ -42,6 +28,9 @@ def advancing(state, parent):
 def state_now():
     return decide(visible_runs(), datetime.now(timezone.utc), report_for)
 
+class SupersededParent(ValueError):
+    pass
+
 def bound_runs(parent):
     # Inspect all five upstream queues; unrelated scheduled collectors have separate locks.
     for status in ("requested", "waiting", "pending", "queued", "in_progress"):
@@ -51,12 +40,12 @@ def bound_runs(parent):
             raise ValueError("Collection queue busy or incomplete")
     runs = visible_runs()
     if not runs or runs[0]["id"] != parent:
-        raise ValueError("REVE parent has been superseded")
+        raise SupersededParent("REVE parent has been superseded")
     return runs
 
 def seed_parent(actor_id, event):
     value = (event.get("inputs") or {}).get("expected_parent")
-    if (str(actor_id) == "302232195" and
+    if (str(actor_id) in {"302232195", BOT_ID} and
             (event.get("repository") or {}).get("id") == REPO_ID
             and isinstance(value, str) and value.isascii() and value.isdecimal()
             and 1 <= len(value) <= 16 and int(value) > 0):
@@ -68,13 +57,51 @@ def live_parent():
         os.getenv("GITHUB_RUN_ATTEMPT")) != (REPO, "refs/heads/main", "1"):
         raise ValueError("Unexpected workflow context")
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-    match os.getenv("GITHUB_EVENT_NAME"):
-        case "workflow_run":
-            return parent_id(event)
-        case "workflow_dispatch":
-            return seed_parent(os.getenv("GITHUB_ACTOR_ID"), event)
-        case _:
-            raise ValueError("Unexpected workflow event")
+    if os.getenv("GITHUB_EVENT_NAME") != "workflow_dispatch":
+        raise ValueError("Unexpected workflow event")
+    return seed_parent(os.getenv("GITHUB_ACTOR_ID"), event)
+
+def queue_rearm(parent):
+    request = {"ref": "main", "inputs": {"expected_parent": str(parent)}}
+    subprocess.run(["gh", "api", "--method", "POST",
+                    f"repos/{REPO}/actions/workflows/{CHAIN}/dispatches", "--input", "-"],
+                   input=json.dumps(request), text=True, check=True,
+                   stdout=subprocess.DEVNULL, timeout=20)
+
+def successor(parent, *, runs=visible_runs, report=report_for):
+    history = runs()
+    if any(r["status"] in ACTIVE for r in history):
+        return None
+    if not history or history[0]["id"] == parent:
+        return None
+    after = history[0]
+    prior = next((r for r in history if r["id"] == parent), None)
+    if prior is None or after["status"] != "completed" or after["conclusion"] != "success":
+        return None
+    receipt, log = report(after)
+    before, old_log = report(prior)
+    if not (receipt["state"] == "partial" and log["requestsSucceeded"] > 0 and
+            receipt.get("parentRunId") == parent and
+            receipt.get("parentGeneration") == before["generation"]):
+        return None
+    newer = log["stateAfter"]
+    older = old_log["stateAfter"]
+    keys = ("tariffPagesCollected", "statusPagesCollected")
+    before_pages = [set(older[key]) for key in keys]
+    after_pages = [set(newer[key]) for key in keys]
+    return (after["id"] if newer["complete"] is False
+            and all(a <= b for a, b in zip(before_pages, after_pages))
+            and any(a < b for a, b in zip(before_pages, after_pages)) else None)
+
+def rearm_after(parent, *, polls=1, find=successor, sleep=time.sleep, rearm=queue_rearm):
+    for attempt in range(polls):
+        child = find(parent)
+        if child is not None:
+            rearm(child)  # Only one request; transport ambiguity never triggers a retry.
+            return {"decision": "rearm_accepted", "parent": parent, "child": child}
+        if attempt + 1 < polls:
+            sleep(8)
+    return {"decision": "rearm_unverified", "parent": parent}
 
 def require_timer():
     if not valid_timer(payload(f"environments/{ENVIRONMENT}")):
@@ -88,6 +115,10 @@ def main(mode):
         print(json.dumps(state, sort_keys=True))
         return
     parent = live_parent()
+    if mode == "dispatch" and type(parent) is int and state.get("run") != parent:
+        require_timer()
+        print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
+        return
     if not advancing(state, parent):
         print(json.dumps({"decision": "no_handoff", "reason": state["decision"]}))
         return
@@ -101,8 +132,14 @@ def main(mode):
     if mode == "dispatch":
         # A longer supplier cool-down is not a reason to run early.
         require_timer()
-        result = advance(apply=True, runs=lambda: bound_runs(parent), dispatch=send)
+        try:
+            result = advance(apply=True, runs=lambda: bound_runs(parent), dispatch=send)
+        except SupersededParent:
+            print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
+            return
         print(json.dumps(result, sort_keys=True))
+        if result["decision"] in {"dispatch_accepted", "superseded"}:
+            print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
         if result["decision"] not in {"dispatch_accepted", "active", "superseded"}:
             print(f"::warning::REVE handoff did not dispatch: {result['decision']}")
         return

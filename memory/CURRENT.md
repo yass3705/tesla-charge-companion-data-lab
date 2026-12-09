@@ -1,3 +1,7 @@
+## 9 décembre 2026 — réarmement REVE explicite
+
+La première minuterie a bien expiré, mais le lot [48330022913](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48330022913) avait déjà avancé via le contrôleur existant. La minuterie n'a pas doublonné l'appel ; aucun prochain réarmement n'a été observé. La correction candidate réarme par un dispatch GitHub explicite seulement après vérification de la filiation, de la progression et du dernier reçu. La collecte et ses garde-fous demeurent inchangés. Validation de deux lots consécutifs et renouvellement complet encore requis.
+
 ## 8 décembre 2026 — préparation des imports planifiés
 
 Le job de préparation échouait sur `matrix_checkout` avant de lire les artefacts. Les références spécifiques Espagne et Connected Kerb passent dans les lignes de matrice. Le lecteur épinglé reproduit l’échec avant correction et reconnaît 109 routes après correction. [Incident REVE en aval de la collecte](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47940235689/job/147051966818).

@@ -1,7 +1,7 @@
 # REVE: rearm on a verified collection, using GitHub's wait timer
 
-The existing cron is a backstop, not the clock for each lot. A canonical REVE
-completion arms a 62-minute GitHub Actions environment wait timer. The final job
+The existing cron is a backstop, not the clock for each lot. The handoff explicitly dispatches its next 62-minute environment wait timer
+only after observing a verified REVE completion. The final job
 then uses the existing REVE collector and dispatch guard. No external scheduler,
 PAT, browser session, computer, or person is needed between successful lots.
 
@@ -11,7 +11,10 @@ requests. The existing dispatch guard rechecks its actual provider quota and
 cooldown and refuses ambiguous or concurrent runs. The wait job has no
 write permissions and does not occupy a runner during the timer. The final job
 uses the existing controller concurrency group, not the wait job.
-Unexpected supplier delays or missing receipts fail closed. Native cron and
+A short bounded observation window waits for the child receipt. A successor
+must link to the exact parent generation and advance page counts; a competing
+validated collection can be accepted instead of issuing a duplicate. Missing
+proof, supplier delays and transport ambiguity fail closed. Native cron and
 manual fallback remain available; they are not counted as evidence of this
 handoff. A gap without any Actions execution still cannot be corrected during a
 platform outage. Cycle renewal and transient error recovery are separate work.
@@ -26,8 +29,7 @@ platform outage. Cycle renewal and transient error recovery are separate work.
    visibility. Verify the wait timer via the official environment API.
 3. Merge only the REVE handoff, leaving repository variable
    `REVE_DURABLE_ENABLED` unset for an inert rollout. Enable it after validation
-   of the timer configuration and trigger one safe REVE run or let an already
-   authorized recovery complete. The owner can also seed from one verified canonical REVE run ID. Confirm the parent → timer → bot dispatch →
+   of the timer configuration and trigger one safe REVE run by having the owner seed one verified canonical REVE run ID. Confirm the parent → timer → bot dispatch →
    advancing child → next timer chain. Note the real wake/dispatch/pagination
    times and stop if a second run is accepted for the same parent.
 4. Only count real advancements, distinguish the source, and keep the previous
