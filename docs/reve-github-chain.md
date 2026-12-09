@@ -41,3 +41,15 @@ platform outage. Cycle renewal and transient error recovery are separate work.
 References:
 - https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments
 - https://docs.github.com/en/actions/concepts/security/github_token
+
+## Concurrent scheduled quota-check receipt (qualification)
+Runs 48408320615 and 48408545788 establish the collision: the native run
+made no provider requests, did not change collection state apart from updatedAt,
+and briefly caused the arm job to stop. The candidate rechecks an active
+queue a bounded number of times. It accepts exactly one completed successful
+scheduled child only when the verified reports bind the same generation,
+the child made no requests, its plan is empty and its state (including quota,
+cooldown, cursors and completeness) is unchanged. The dispatch still checks
+all queues and uses the latest eligible checkpoint without shortening any
+wait. No new permissions or supplier quota; no-op does not count as progress.
+Rollback: keep the current main version; qualification never collects.
