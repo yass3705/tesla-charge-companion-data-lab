@@ -1,0 +1,34 @@
+name: REVE one-time timer seed
+on:
+  push:
+    branches: [qualify/reve-queue-seed-20261209]
+    paths: ['.github/workflows/reve-queue-bootstrap.yml']
+permissions: {}
+concurrency:
+  group: reve-queue-seed-20261209
+  cancel-in-progress: false
+jobs:
+  seed:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.actor_id == '302232195' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions: {actions: write, contents: read}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 42ac6ce6bcfee4f02d4a939b933603bebc9cc565
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=yass3705/tesla-charge-companion-data-lab
+          parent=48367892876
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = 42ac6ce6bcfee4f02d4a939b933603bebc9cc565
+          python3 scripts/reve_chain.py observe | tail -n 1 | jq -e --argjson p "$parent" '.run==$p and (.decision=="wait" or .decision=="eligible") and .state=="partial" and .requestsSucceeded>0'
+          for s in requested pending queued waiting in_progress; do
+            gh api "repos/$repo/actions/workflows/reve-durable-chain.yml/runs?branch=main&status=$s&per_page=100" | jq -e '.total_count==0 and (.workflow_runs|length)==0' >/dev/null
+            gh api "repos/$repo/actions/workflows/425938005/runs?branch=main&status=$s&per_page=100" | jq -e '.total_count==(.workflow_runs|length) and all(.workflow_runs[];(.display_title|type)=="string" and .display_title!="" and .display_title!="V9 REVE bounded stream")' >/dev/null
+          done
+          jq -n --arg p "$parent" '{ref:"main",inputs:{expected_parent:$p}}' | timeout 20s gh api --method POST "repos/$repo/actions/workflows/reve-durable-chain.yml/dispatches" --input -
+          echo 'REVE GitHub timer dispatch accepted; no supplier invocation'
