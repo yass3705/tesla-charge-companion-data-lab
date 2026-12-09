@@ -1,7 +1,7 @@
 import copy
 import unittest
 from unittest.mock import patch
-from reve_chain import parent_id, valid_timer, advancing, bound_runs
+from reve_chain import parent_id, valid_timer, advancing, bound_runs, seed_parent
 
 class ChainTests(unittest.TestCase):
     def setUp(self):
@@ -40,10 +40,28 @@ class ChainTests(unittest.TestCase):
         self.assertFalse(advancing(state, 100))
 
     def test_parent_changes_between_checks(self):
-        with patch("reve_chain.visible_runs", side_effect=[[{"id": 99}], [{"id": 100}]]):
+        with patch("reve_chain.payload", return_value={"total_count": 0, "workflow_runs": []}), patch("reve_chain.visible_runs", side_effect=[[{"id": 99}], [{"id": 100}]]):
             self.assertEqual(bound_runs(99), [{"id": 99}])
             with self.assertRaises(ValueError):
                 bound_runs(99)
+
+    def test_operator_seed_is_exact(self):
+        e = {"repository": {"id": 1339783323}, "inputs": {"expected_parent": "99"}}
+        self.assertEqual(seed_parent("302232195", e), 99)
+        self.assertIsNone(seed_parent("1", e))
+        self.assertIsNone(seed_parent("302232195", dict(e, inputs={"expected_parent": "-1"})))
+
+    def test_unrelated_collection_does_not_block_reve(self):
+        q = {"total_count": 1, "workflow_runs": [{"id": 77, "display_title": "V9 Electroverse renewal"}]}
+        with patch("reve_chain.payload", return_value=q), patch("reve_chain.visible_runs", return_value=[{"id": 99}]):
+            self.assertEqual(bound_runs(99), [{"id": 99}])
+
+    def test_queue_must_be_exhaustive_and_clear(self):
+        for q in ({"total_count": 1, "workflow_runs": []},
+                  {"total_count": 1, "workflow_runs": [{"id": 77}]}):
+            with patch("reve_chain.payload", return_value=q):
+                with self.assertRaises(ValueError):
+                    bound_runs(99)
 
 if __name__ == "__main__":
     unittest.main()

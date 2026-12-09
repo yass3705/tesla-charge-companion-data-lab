@@ -27,7 +27,7 @@ platform outage. Cycle renewal and transient error recovery are separate work.
 3. Merge only the REVE handoff, leaving repository variable
    `REVE_DURABLE_ENABLED` unset for an inert rollout. Enable it after validation
    of the timer configuration and trigger one safe REVE run or let an already
-   authorized recovery complete. Confirm the parent → timer → bot dispatch →
+   authorized recovery complete. The owner can also seed from one verified canonical REVE run ID. Confirm the parent → timer → bot dispatch →
    advancing child → next timer chain. Note the real wake/dispatch/pagination
    times and stop if a second run is accepted for the same parent.
 4. Only count real advancements, distinguish the source, and keep the previous

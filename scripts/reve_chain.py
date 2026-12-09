@@ -43,22 +43,48 @@ def state_now():
     return decide(visible_runs(), datetime.now(timezone.utc), report_for)
 
 def bound_runs(parent):
+    # Inspect all five upstream queues; unrelated scheduled collectors have separate locks.
+    for status in ("requested", "waiting", "pending", "queued", "in_progress"):
+        q = payload(f"actions/workflows/{WORKFLOW}/runs?branch=main&status={status}&per_page=100")
+        if (q["total_count"] != len(q["workflow_runs"]) or
+                any(r.get("display_title") in (None, "", TITLE) for r in q["workflow_runs"])):
+            raise ValueError("Collection queue busy or incomplete")
     runs = visible_runs()
     if not runs or runs[0]["id"] != parent:
-        # Fail closed even on the post-verification refresh inside advance().
         raise ValueError("REVE parent has been superseded")
     return runs
 
+def seed_parent(actor_id, event):
+    value = (event.get("inputs") or {}).get("expected_parent")
+    if (str(actor_id) == "302232195" and
+            (event.get("repository") or {}).get("id") == REPO_ID
+            and isinstance(value, str) and value.isascii() and value.isdecimal()
+            and 1 <= len(value) <= 16 and int(value) > 0):
+        return int(value)
+    return None
+
 def live_parent():
     if (os.getenv("GITHUB_REPOSITORY"), os.getenv("GITHUB_REF"),
-        os.getenv("GITHUB_RUN_ATTEMPT"), os.getenv("GITHUB_EVENT_NAME")) != (
-            REPO, "refs/heads/main", "1", "workflow_run"):
+        os.getenv("GITHUB_RUN_ATTEMPT")) != (REPO, "refs/heads/main", "1"):
         raise ValueError("Unexpected workflow context")
-    return parent_id(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes()))
+    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+    match os.getenv("GITHUB_EVENT_NAME"):
+        case "workflow_run":
+            return parent_id(event)
+        case "workflow_dispatch":
+            return seed_parent(os.getenv("GITHUB_ACTOR_ID"), event)
+        case _:
+            raise ValueError("Unexpected workflow event")
+
+def require_timer():
+    if not valid_timer(payload(f"environments/{ENVIRONMENT}")):
+        raise ValueError("REVE environment must have an exact 62-minute wait timer")
 
 def main(mode):
     state = state_now()
     if mode == "observe":
+        require_timer()
+        print("Verified GitHub environment wait timer: 62 minutes")
         print(json.dumps(state, sort_keys=True))
         return
     parent = live_parent()
@@ -66,8 +92,7 @@ def main(mode):
         print(json.dumps({"decision": "no_handoff", "reason": state["decision"]}))
         return
     if mode == "arm":
-        if not valid_timer(payload(f"environments/{ENVIRONMENT}")):
-            raise ValueError("REVE environment must have an exact 62-minute wait timer")
+        require_timer()
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("armed=true", file=out)
         print(json.dumps({"decision": "armed", "parent": parent,
@@ -75,6 +100,7 @@ def main(mode):
         return
     if mode == "dispatch":
         # A longer supplier cool-down is not a reason to run early.
+        require_timer()
         result = advance(apply=True, runs=lambda: bound_runs(parent), dispatch=send)
         print(json.dumps(result, sort_keys=True))
         if result["decision"] not in {"dispatch_accepted", "active", "superseded"}:
