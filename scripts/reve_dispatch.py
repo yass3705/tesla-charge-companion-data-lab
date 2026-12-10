@@ -74,7 +74,13 @@ if __name__ == '__main__':
         output = advance(apply=True, runs=lambda: exact_collection(parent), dispatch=send)
     else:
         output = advance(apply=live, dispatch=send)
-    if live and output["decision"] == "wait" and os.getenv("REVE_ARM_FROM_WAIT") == "true":
-        from reve_wait_seed import seed_wait
-        output["timer"] = seed_wait(output)
+    if live and os.getenv("REVE_ARM_FROM_WAIT") == "true":
+        if output["decision"] == "wait":
+            from reve_wait_seed import seed_wait
+            output["timer"] = seed_wait(output)
+        if output["decision"] == "dispatch_accepted":
+            from reve_wait_seed import arm_after
+            print(json.dumps(output, sort_keys=True), flush=True)
+            print(json.dumps({"decision": "follow_accepted_dispatch", "timer": arm_after(output["run"])}))
+            raise SystemExit(0)
     print(json.dumps(output, sort_keys=True))

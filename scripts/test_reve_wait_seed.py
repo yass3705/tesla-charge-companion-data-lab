@@ -4,7 +4,7 @@ from copy import deepcopy
 from datetime import datetime
 from unittest.mock import patch
 from reve_dispatch import allowed_context
-from reve_wait_seed import seed_wait, first_timer, complete
+from reve_wait_seed import seed_wait, first_timer, complete, arm_after
 
 def fixture():
     state=dict(decision="wait", state="partial", run=12, requestsSucceeded=5,
@@ -80,4 +80,18 @@ class SeedTest(unittest.TestCase):
         self.assertTrue(allowed_context(env,event))
         self.assertFalse(allowed_context(env,dict(event,after="stale")))
         self.assertFalse(allowed_context(env,dict(event,deleted=True)))
+class FollowTest(unittest.TestCase):
+    def test_find_verified_child_and_arm_once(self):
+        observations=iter([None,None,12])
+        state=dict(run=12,decision="wait")
+        armed=[]
+        self.assertEqual(arm_after(11,find=lambda _:next(observations),observe=lambda:state,
+             arm=lambda current:armed.append(current) or "timer_requested",pause=lambda _:None),"timer_requested")
+        self.assertEqual(armed,[state])
+    def test_current_child_changed(self):
+        result=arm_after(11,find=lambda _:12,observe=lambda:dict(run=13,decision="wait"),arm=self.fail)
+        self.assertEqual(result,"new_state_not_waiting")
+    def test_expends_read_budget_without_retrying_dispatch(self):
+        result=arm_after(11,find=lambda _:None,observe=self.fail,arm=self.fail,pause=lambda _:None,attempts=2)
+        self.assertEqual(result,"new_checkpoint_not_verified_yet")
 if __name__=="__main__": unittest.main()

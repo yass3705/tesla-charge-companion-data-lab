@@ -1,5 +1,6 @@
 """Seed one existing GitHub timer from a verified REVE wait, without supplier calls."""
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from reve_cadence_shadow import ACTIVE, WORKFLOW, payload, timestamp, visible_runs, report_for
 from reve_chain import advancing, bound_runs, queue_rearm, require_timer, state_now, successor
@@ -81,3 +82,17 @@ def admit_this_timer(parent):
     run_id = int(os.environ["GITHUB_RUN_ID"])
     rows = visible_runs()
     return bool(rows and rows[0]["id"] == parent and first_timer(rows[0], run_id))
+
+def arm_after(parent, *, find=successor, observe=state_now, arm=seed_wait, pause=time.sleep, attempts=8):
+    # The collector started with GITHUB_TOKEN may not emit a downstream workflow_run.
+    # Watch its authenticated checkpoint within this controller's shared lock.
+    for i in range(attempts):
+        child = find(parent)
+        if child is not None:
+            current = observe()
+            if current.get("run") != child or current.get("decision") != "wait":
+                return "new_state_not_waiting"
+            return arm(current)
+        if i+1 < attempts:
+            pause(8)
+    return "new_checkpoint_not_verified_yet"
