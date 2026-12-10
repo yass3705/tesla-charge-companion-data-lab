@@ -60,3 +60,14 @@ for (const status of [429,503]) {
     assert.ok(!JSON.stringify(r).includes('private-error-fixture'));
   });
 }
+
+test('grouped collector interrupts the entire lot after the first ambiguous transport', async () => {
+  let calls = 0;
+  const r = await collectCheckpoint(['1','2','3','4','5','6'], async()=>{
+    calls++;
+    return {status:0,ms:45003,transportKind:'local_deadline'};
+  },async()=>{},()=>fixedTime);
+  assert.equal(calls,1);
+  assert.equal(r.proof.halt,'provider_transport_budget');
+  assert.equal(r.checkpoint.pending.filter(x=>x.reason==='not_attempted').length,1);
+});

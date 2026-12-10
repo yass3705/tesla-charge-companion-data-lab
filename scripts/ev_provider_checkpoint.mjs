@@ -9,7 +9,7 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
   if (!Array.isArray(ids)||ids.length===0||ids.length>300||new Set(ids).size!==ids.length||
       ids.some(x=>typeof x!=='string'||!/^\d{1,20}$/.test(x))) throw Error('bounded_checkpoint_ids');
   const begin=now(), verified=[],pending=[], attempts=[];
-  let halt=null,resumeNotBeforeUtc=null,cursor=0,transports=0;
+  let halt=null,resumeNotBeforeUtc=null,cursor=0;
   while(cursor<ids.length){
     if(now()-begin>=720000){halt='window_budget';break;}
     if(cursor)await wait();
@@ -19,13 +19,13 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
       halt='provider_wait';
       resumeNotBeforeUtc=cooldown(r.responseHeaders?.retryAfter,stamp);
     }else if(r.status===0){
-      if(++transports>=2)halt='provider_transport_budget';
+      halt='provider_transport_budget';
     }else if(outcome.halt){
       halt=outcome.halt;
     }
     const observedAt=new Date(stamp).toISOString();
     verified.push(...outcome.verified.map(x=>({...x,observedAt})));
-    pending.push(...outcome.pending.map(x=>halt?{...x,reason:halt}:r.status===0?{...x,reason:'provider_transport_unverified'}:x));
+    pending.push(...outcome.pending.map(x=>r.status===0?{...x,reason:'provider_transport_unverified'}:halt?{...x,reason:halt}:x));
     attempts.push({status:r.status,elapsedMs:r.ms,
       ...(r.status===0&&['local_deadline','network_unverified'].includes(r.transportKind)?{transportKind:r.transportKind}:{}),verified:outcome.verified.length,attempted:group.length});
     cursor+=group.length;
