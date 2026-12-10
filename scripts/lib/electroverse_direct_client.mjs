@@ -63,6 +63,7 @@ export class DirectElectroverseClient {
       } catch (error) {
         last = {
           status: 0,
+          transportKind: controller.signal.aborted ? 'local_deadline' : 'network_unverified',
           ms: Math.round(performance.now() - t0),
           bytes: 0,
           json: null,

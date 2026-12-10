@@ -26,7 +26,8 @@ export async function collectCheckpoint(ids, request, wait=()=>sleep(800), now=(
     const observedAt=new Date(stamp).toISOString();
     verified.push(...outcome.verified.map(x=>({...x,observedAt})));
     pending.push(...outcome.pending.map(x=>halt?{...x,reason:halt}:r.status===0?{...x,reason:'provider_transport_unverified'}:x));
-    attempts.push({status:r.status,elapsedMs:r.ms,verified:outcome.verified.length,attempted:group.length});
+    attempts.push({status:r.status,elapsedMs:r.ms,
+      ...(r.status===0&&['local_deadline','network_unverified'].includes(r.transportKind)?{transportKind:r.transportKind}:{}),verified:outcome.verified.length,attempted:group.length});
     cursor+=group.length;
     if(halt)break;
   }

@@ -25,7 +25,8 @@ export async function collectPaged(id, request, wait=()=>sleep(800), now=()=>Dat
   for(let i=0;i<5;i++){
     if(i)await wait();
     const r=await request(PAGED_QUERY,{pk:id,first:12,after},{attempts:1});
-    attempts.push({status:r.status,elapsedMs:r.ms});
+    attempts.push({status:r.status,elapsedMs:r.ms,
+      ...(r.status===0&&['local_deadline','network_unverified'].includes(r.transportKind)?{transportKind:r.transportKind}:{})});
     if(isRateLimited(r)||r.status===503&&r.responseHeaders?.retryAfter){
       reason='provider_wait';resumeNotBeforeUtc=cooldown(r.responseHeaders?.retryAfter,now());break;
     }
