@@ -46,3 +46,17 @@ test('paged collector keeps the transport category without error detail', async 
   assert.ok(JSON.stringify(r).includes('network_unverified'));
   assert.ok(!JSON.stringify(r).includes('private-error-fixture'));
 });
+
+for (const status of [429,503]) {
+  test(`known HTTP ${status} with unreadable body preserves Retry-After`, async () => {
+    const r=await exercise(async()=>({
+      status,
+      headers:new Headers({'Retry-After':'120'}),
+      text:async()=>{throw Error('private-error-fixture');},
+    }));
+    assert.equal(r.proof.attempts[0].status,status);
+    assert.equal(r.checkpoint.halt,'provider_wait');
+    assert.ok(Date.parse(r.checkpoint.resumeNotBeforeUtc)>=fixedTime+120000);
+    assert.ok(!JSON.stringify(r).includes('private-error-fixture'));
+  });
+}

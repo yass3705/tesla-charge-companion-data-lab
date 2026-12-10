@@ -1,3 +1,7 @@
+### Protection des signaux HTTP en lecture partielle
+
+Deux régressions reproduites sur le collecteur groupé : un corps illisible pouvait masquer un HTTP 429 ou un HTTP 503 avec Retry-After déjà reçu. Le candidat conserve les en-têtes utiles et impose la même attente fournisseur, sans exposition d’erreur brute. Sept tests hors ligne réussissent. Ce cas ne prouve pas qu’un tel signal ait été reçu au lot 160 ; aucune relance.
+
 ## 10 décembre 2026 — diagnostic transport Electroverse avant IRVE
 
 Candidat qualifié hors ligne sur les collecteurs groupé et paginé. Le reçu distingue une échéance locale (`local_deadline`) d'un autre problème réseau non confirmé (`network_unverified`), sans exposer de message brut. Le test simulant HTTP 429 confirme l'arrêt et le respect de Retry-After. Aucune augmentation de rythme, aucun appel fournisseur, aucune reprise ni publication. Le motif exact de la requête sans réponse du lot 160 reste inconnu ; cette télémétrie s'applique aux futures exécutions seulement.

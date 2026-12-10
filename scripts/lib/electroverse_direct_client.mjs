@@ -33,8 +33,9 @@ export class DirectElectroverseClient {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
       const t0 = performance.now();
+      let res;
       try {
-        const res = await fetch(this.endpoint, {
+        res = await fetch(this.endpoint, {
           method: 'POST',
           headers: this.headers(),
           body: JSON.stringify({ query, variables }),
@@ -61,6 +62,14 @@ export class DirectElectroverseClient {
         last = out;
         if (![429, 500, 502, 503, 504].includes(res.status) || attempt === attempts) return out;
       } catch (error) {
+        // An unreadable body must not discard an already received cooldown signal.
+        const retryAfter = res?.headers?.get('retry-after') ?? null;
+        if (res?.status === 429 || (res?.status === 503 && retryAfter)) {
+          return {
+            status: res.status, ms: Math.round(performance.now() - t0), bytes: 0,
+            json: null, text: null, attempt, responseHeaders: { retryAfter },
+          };
+        }
         last = {
           status: 0,
           transportKind: controller.signal.aborted ? 'local_deadline' : 'network_unverified',
