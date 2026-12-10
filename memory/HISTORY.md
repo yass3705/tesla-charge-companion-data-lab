@@ -1,3 +1,7 @@
+## 10 décembre 2026 — réarmement REVE après un lot vérifié
+
+Le contrôleur peut armer la minuterie existante quand il reçoit un état d’attente d’un lot ayant ajouté des pages. Une fin de lot REVE vérifiable peut réveiller le contrôleur, sans modification du cron ni du quota. Le réarmement exige un parent et une génération vérifiés, une file lisible et l’absence de minuterie concurrente ; le premier timer par parent est seul admissible. Le contrôle du quota est répété à son réveil. Aucun changement de collecte, de publication ou des permissions. Deux lots autonomes et le réarmement suivant restent à prouver après intégration ; l’objectif demeure vingt avancées en 24 h et un renouvellement complet.
+
 ## 9 décembre 2026 — contrôle de file REVE
 
 La deuxième minuterie s’est arrêtée devant une file GitHub incertaine ; le contrôleur existant a ensuite fait avancer la collecte (48367892876). Le relais reteste la file en lecture seule sur une fenêtre bornée, sans relancer un dispatch dont l’acceptation serait incertaine. Autonomie durable non encore attestée.

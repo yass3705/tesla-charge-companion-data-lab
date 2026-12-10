@@ -148,6 +148,10 @@ def main(mode):
         return
     if mode == "arm":
         require_timer()
+        from reve_wait_seed import admit_this_timer
+        if not admit_this_timer(parent):
+            print(json.dumps({"decision": "no_handoff", "reason": "duplicate_or_unverified_timer"}))
+            return
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("armed=true", file=out)
         print(json.dumps({"decision": "armed", "parent": parent,
