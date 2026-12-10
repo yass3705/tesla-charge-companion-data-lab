@@ -1,3 +1,7 @@
+## 10 décembre 2026 — réarmement après un départ du contrôleur
+
+Le départ d'installation a ajouté cinq pages sur REVE. Aucun événement de fin n'a été observé pour ce lot déclenché par le bot. Le contrôleur suit donc aussi son propre enfant pendant une fenêtre bornée, sans relancer la collecte, jusqu'au reçu vérifié qui permet d'armer la minuterie. Si l'enfant n'est pas prouvé, aucun nouvel envoi. Le quota et le verrou existants restent inchangés.
+
 ## 10 décembre 2026 — réarmement REVE après un lot vérifié
 
 Le contrôleur peut armer la minuterie existante quand il reçoit un état d’attente d’un lot ayant ajouté des pages. Une fin de lot REVE vérifiable peut réveiller le contrôleur, sans modification du cron ni du quota. Le réarmement exige un parent et une génération vérifiés, une file lisible et l’absence de minuterie concurrente ; le premier timer par parent est seul admissible. Le contrôle du quota est répété à son réveil. Aucun changement de collecte, de publication ou des permissions. Deux lots autonomes et le réarmement suivant restent à prouver après intégration ; l’objectif demeure vingt avancées en 24 h et un renouvellement complet.
