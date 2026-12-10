@@ -25,7 +25,16 @@ jobs:
         id: collect
         run: |
           set +e
-          python scripts/v9_reviewed_direct_renewal.py --source 'FR:irve_national' --out "$RUNNER_TEMP/v9"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.v9_reviewed_direct_renewal import run
+          if (os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF"], os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_RUN_ATTEMPT"]) != ("yass3705/tesla-charge-companion-data-lab", "refs/heads/qualify/irve-fr-live-20261210", "push", "1"):
+              raise RuntimeError("isolated_irve_qualification_only")
+          result = run("FR:irve_national", Path(os.environ["RUNNER_TEMP"]) / "v9")
+          print(json.dumps(result))
+          raise SystemExit(0 if result["status"] == "complete" else 1)
+          PY
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           test -f "$RUNNER_TEMP/v9/manifest.json"
