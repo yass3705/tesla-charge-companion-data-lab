@@ -1,0 +1,58 @@
+name: IRVE France isolated live extraction
+on:
+  push:
+    branches: [qualify/irve-fr-live-20261210]
+    paths: ['.github/workflows/irve-fr-live-extraction.yml']
+permissions:
+  contents: read
+concurrency:
+  group: v9-verified-17 2 * * *
+  cancel-in-progress: false
+jobs:
+  irve-fr:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 48b8ea4a013e7716cc2ced5fb0f916267e9b119f
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Renew only the pinned national IRVE source
+        id: collect
+        run: |
+          set +e
+          python scripts/v9_reviewed_direct_renewal.py --source 'FR:irve_national' --out "$RUNNER_TEMP/v9"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          test -f "$RUNNER_TEMP/v9/manifest.json"
+      - name: Verify safe output
+        id: safety
+        if: always() && steps.collect.outcome == 'success'
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/v9"
+      - name: Retain validated collection without import
+        if: always() && steps.safety.outcome == 'success' && steps.collect.outputs.code == '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-FR_irve_national
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain sanitized failure only
+        if: always() && steps.safety.outcome == 'success' && steps.collect.outputs.code != '0'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-failure-FR_irve_national
+          path: |
+            ${{ runner.temp }}/v9/manifest.json
+            ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Require complete validated source
+        if: always()
+        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safety.outcome }}' = 'success'
