@@ -4,6 +4,16 @@ on:
   push:
     branches: [qualify/v9-ev-provider-first-20261206]
     paths: ['config/ev-provider-plans/[0-9][0-9][0-9].json']
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: Exact validated collection commit
+        required: true
+        type: string
+      plan_sha:
+        description: SHA256 of the unique appended plan
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -12,7 +22,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   provider-checkpoint:
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.event_name == 'push' && github.run_attempt == 1
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/v9-ev-provider-first-20261206' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -23,6 +33,26 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Refuse duplicate or stale dispatch before using the supplier
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_PLAN_SHA: ${{ inputs.plan_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ && "$EXPECTED_PLAN_SHA" =~ ^[a-f0-9]{64}$ ]]
+          test "$EXPECTED_HEAD" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')" = "$EXPECTED_HEAD"
+          change="$(git diff --name-status HEAD^ HEAD -- config/ev-provider-plans)"
+          printf '%s\n' "$change" | grep -Ex $'A\tconfig/ev-provider-plans/[0-9]{3}\.json' >/dev/null
+          plan="$(printf '%s\n' "$change" | cut -f2)"
+          printf '%s  %s\n' "$EXPECTED_PLAN_SHA" "$plan" | sha256sum -c
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&per_page=100" |
+            jq -e --arg branch "$GITHUB_REF_NAME" --argjson id "$GITHUB_RUN_ID" '
+              .total_count==(.workflow_runs|length) and
+              ([.workflow_runs[] | select(.workflow_id==442921998 and .head_branch==$branch)] |
+               length==1 and .[0].id==$id and .[0].run_attempt==1)' >/dev/null
       - name: Restore exact verified inventory
         env:
           GH_TOKEN: ${{ github.token }}

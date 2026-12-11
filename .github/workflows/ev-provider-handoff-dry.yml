@@ -2,7 +2,7 @@ name: Electroverse provider-first handoff (dry run)
 on:
   push:
     branches: [qualify/v9-ev-auto-dry-20261212]
-    paths: ['.github/workflows/ev-provider-handoff-dry.yml', 'scripts/ev_provider_next_plan.py', 'tests/test_ev_provider_next_plan.py']
+    paths: ['.github/workflows/ev-provider-handoff-dry.yml', 'scripts/ev_provider_next_plan.py', 'tests/test_ev_provider_next_plan.py', 'tests/test_ev_provider_git_handoff.py', 'scripts/ev_provider_git_handoff.py']
 permissions:
   contents: read
   actions: read
@@ -30,6 +30,7 @@ jobs:
           trap 'rm -rf "$d"' EXIT
           parent=c631db212cd187981ff8acaa2ee174789ab2decd
           python -m unittest discover -s tests -p test_ev_provider_next_plan.py -v
+          python -m unittest discover -s tests -p test_ev_provider_git_handoff.py -v
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16429741967" | jq -e --arg head "$parent" '
             .expired==false and .name=="ev-provider-sealed-checkpoint" and
             .digest=="sha256:a4c7dc5c7601ec47bf76b557cd93b623230382ca4bc7fde8a650a560705b9fca" and
