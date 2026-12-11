@@ -1,0 +1,39 @@
+name: Electroverse provider-first GitHub relay
+on:
+  workflow_run:
+    workflows: ['Electroverse provider-first private checkpoint qualification']
+    branches: [qualify/v9-ev-provider-first-20261206]
+    types: [completed]
+  schedule:
+    - cron: '13,43 * * * *'
+permissions: {}
+concurrency:
+  group: ev-provider-github-relay
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && vars.V9_ELECTROVERSE_RELAY_DISABLED != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ${{ github.workflow_sha }}
+      - name: Fetch GitHub state and immutable boundary without executing branch code
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head="$(gh api repos/yass3705/tesla-charge-companion-data-lab/git/ref/heads/qualify/v9-ev-provider-first-20261206 --jq '.object.sha')"
+          [[ "$head" =~ ^[a-f0-9]{40}$ ]]
+          git fetch origin "$head" --depth=1
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          git archive "$head" config | tar -xf - -C "$d"
+          curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
+          python -m pip install shapely==2.1.2
+          python scripts/ev_provider_git_handoff.py --config "$d/config" --geo "$d/france.geojson" --checked-out "$head" --enable --min-parent-segment 163 --max-child-segment 165 --pilot-until 2026-12-12T10:00:00Z

@@ -1,0 +1,23 @@
+# Register the dispatch endpoint on the default branch. The collector implementation
+# and credentials remain isolated on qualify/v9-ev-provider-first-20261206.
+name: Electroverse provider-first private checkpoint qualification
+on:
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: Exact validated collection commit
+        required: true
+        type: string
+      plan_sha:
+        description: SHA256 of the unique appended plan
+        required: true
+        type: string
+permissions: {}
+jobs:
+  default-branch-disabled:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo 'The actual collector never runs on main.'
+          exit 1
