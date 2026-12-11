@@ -1,3 +1,7 @@
+## 11 décembre 2026 — Reprise Cloud de TCC V9
+
+La PR Production #149 contient les correctifs de nom Lidl et de date de statut. Les preuves et le suivi du run global, les dernières archives qualifiées et les contrôles de publication qui restent à lever figurent dans [le relevé de reprise Cloud](G9_CLOUD_20261211.md). G8 et G9 restent ouverts.
+
 ## 2026-12-05 — G6 : PASS technique
 
 [Moteur tarifaire validé et preuves](https://github.com/yass3705/tesla-charge-companion-production/blob/8261f80bfcc110846393bcec59559678a2981a20/docs/v9-rebuild/evidence/g6-closure-20261205.md), exécution sur le code Production `23b209ea02aae52f54cbdc7e88c8d17357d55e14` et le paquet local `216a676bbd171879e0006a3c9b3a69eb3f9987c6538b532961ec6eb96f48b11c`. Tests et oracles des mécanismes, 62 anciens prix sans oracle classifiés, refus explicites pour les frais non prouvés, et Firefox ordinateur/mobile validé. Ce PASS ne transforme pas les sorties historiques en tarifs actuels ni les offres incertaines en totaux vérifiés. G0 à G5 conservent leurs décisions ; [preuve G5](../docs/v9-rebuild/evidence/g5-closure-20261204.md).

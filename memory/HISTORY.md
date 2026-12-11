@@ -1,3 +1,7 @@
+## 11 décembre 2026 — Reprise Cloud de TCC V9
+
+La PR Production #149 contient les correctifs de nom Lidl et de date de statut. Les preuves et le suivi du run global, les dernières archives qualifiées et les contrôles de publication qui restent à lever figurent dans [le relevé de reprise Cloud](G9_CLOUD_20261211.md). G8 et G9 restent ouverts.
+
 ## 2026-12-04 — Clôture de la porte G2
 
 Validation hors fournisseur sur la branche de reconstruction. Aucun changement d’octets des données tarifaires, de main ou de cadence. Le statut global du registre reflète le PASS ; tous les reçus, drapeaux historiques et états de renouvellement sont préservés. [Détail et rollback](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026).

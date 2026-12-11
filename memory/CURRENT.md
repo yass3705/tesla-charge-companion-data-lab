@@ -1,3 +1,7 @@
+## 11 décembre 2026 — Reprise Cloud de TCC V9
+
+La PR Production #149 contient les correctifs de nom Lidl et de date de statut. Les preuves et le suivi du run global, les dernières archives qualifiées et les contrôles de publication qui restent à lever figurent dans [le relevé de reprise Cloud](G9_CLOUD_20261211.md). G8 et G9 restent ouverts.
+
 ## 2026-12-04 — G2 validé, reprise G3–G5
 
 La porte Data Lab G2 est **PASS** : 135 sources réconciliées, aucune méthode utile manquante, 127 transferts techniques historiques + 1 transfert FR/IT unifié + 7 exceptions documentées. Les 54 tests hors fournisseur sont passés. La vérification des cadences, la fraîcheur des tarifs et l’admission runtime restent distinctes. [Preuves G2](G2_G5_SCHEDULED_EVIDENCE_20261203.md#clôture-technique-g2--4-décembre-2026). Priorité suivante : filiation G3–G5 et diagnostics du journal exact servi, puis G6–G9. Aucun changement de main ni déploiement.
