@@ -1,6 +1,6 @@
 ## 11 décembre 2026 — Reprise Cloud de TCC V9
 
-La PR Production #149 contient les correctifs de nom Lidl et de date de statut. Les preuves et le suivi du run global, les dernières archives qualifiées et les contrôles de publication qui restent à lever figurent dans [le relevé de reprise Cloud](G9_CLOUD_20261211.md). G8 et G9 restent ouverts.
+La PR Production #149 contient les correctifs de nom Lidl et de date de statut. Les preuves et le suivi du run global, les dernières archives qualifiées et les contrôles de publication qui restent à lever figurent dans [le relevé de reprise Cloud](G9_CLOUD_20261211.md). GitHub Pages est confirmé comme destination. Le workflow isole les replis UK, DE et EVGO. L’intégration des dernières bases FR et NL et la publication depuis l’environnement Pages protégé restent ouvertes.
 
 ## 2026-12-04 — G2 validé, reprise G3–G5
 
