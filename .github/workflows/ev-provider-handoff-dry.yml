@@ -1,0 +1,50 @@
+name: Electroverse provider-first handoff (dry run)
+on:
+  push:
+    branches: [qualify/v9-ev-auto-dry-20261212]
+    paths: ['.github/workflows/ev-provider-handoff-dry.yml', 'scripts/ev_provider_next_plan.py', 'tests/test_ev_provider_next_plan.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ev-provider-handoff-dry
+  cancel-in-progress: false
+jobs:
+  qualify-handoff:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - run: python -m pip install shapely==2.1.2
+      - name: Replay verified lot 161 without supplier calls
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          trap 'rm -rf "$d"' EXIT
+          parent=c631db212cd187981ff8acaa2ee174789ab2decd
+          python -m unittest discover -s tests -p test_ev_provider_next_plan.py -v
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16429741967" | jq -e --arg head "$parent" '
+            .expired==false and .name=="ev-provider-sealed-checkpoint" and
+            .digest=="sha256:a4c7dc5c7601ec47bf76b557cd93b623230382ca4bc7fde8a650a560705b9fca" and
+            .workflow_run.id==48595077415 and .workflow_run.head_sha==$head and
+            .workflow_run.head_branch=="qualify/v9-ev-provider-first-20261206"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/inventory.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16429741967/zip" > "$d/parent.zip"
+          curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
+          git archive "$parent" config | tar -xf - -C "$d"
+          python scripts/ev_provider_next_plan.py --inventory "$d/inventory.zip" --geo "$d/france.geojson" \
+            --config "$d/config" --receipt "$d/parent.zip" --artifact-id 16429741967 --run-id 48595077415 \
+            --head "$parent" --sha a4c7dc5c7601ec47bf76b557cd93b623230382ca4bc7fde8a650a560705b9fca \
+            --output "$d/config/ev-provider-plans/162.json"
+          printf '%s  %s\n' 66f5310d06cddffea50e5e7a3275861804ad5c5431db4eb4ef8a96ece5c9ada2 "$d/config/ev-provider-plans/162.json" | sha256sum -c
+          unzip -p "$d/inventory.zip" inventory-v2.json > "$d/inventory.json"
+          EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory.json" "$d/config/ev-provider-plans/162.json" "$d/config" unused |
+            jq -e '.requested==200 and .maxCalls==40' >/dev/null
+          echo 'Plan replay and existing admission check passed. No supplier requests, branch write or dispatch.'
