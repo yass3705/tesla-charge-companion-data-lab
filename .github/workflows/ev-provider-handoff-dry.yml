@@ -39,6 +39,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15982589327/zip" > "$d/inventory.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16429741967/zip" > "$d/parent.zip"
           curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
+          git fetch origin "$parent" --depth=1
           git archive "$parent" config | tar -xf - -C "$d"
           python scripts/ev_provider_next_plan.py --inventory "$d/inventory.zip" --geo "$d/france.geojson" \
             --config "$d/config" --receipt "$d/parent.zip" --artifact-id 16429741967 --run-id 48595077415 \
