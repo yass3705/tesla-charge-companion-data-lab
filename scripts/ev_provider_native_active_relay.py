@@ -82,14 +82,14 @@ def busy():
 def get_head():
     return get(f"git/ref/heads/{BRANCH}")["object"]["sha"]
 
-def check_run(run, head, now):
+def parent_ready_at(run, head):
     if (run.get("head_sha") != head or run.get("head_branch") != BRANCH or run.get("workflow_id") != WORKER
         or run.get("event") not in {"push", "workflow_dispatch"} or run.get("run_attempt") != 1
         or run.get("status") != "completed" or run.get("conclusion") != "success"):
         raise ValueError("parent_not_verified")
     # Use completion not creation. There is no catch-up burst.
     end = dt.datetime.fromisoformat(run["updated_at"].replace("Z", "+00:00"))
-    return now >= end + MIN_GAP
+    return end + MIN_GAP
 
 def pin_archive(rows, run, name):
     hits = [a for a in rows if a.get("name") == name]
@@ -162,7 +162,7 @@ def main():
     if args.expected_parent and run["id"] != args.expected_parent:
         print('{"decision":"superseded_event"}')
         return
-    ready = check_run(run, head, dt.datetime.now(dt.timezone.utc)) + MIN_GAP
+    ready = parent_ready_at(run, head)
     delay = (ready - dt.datetime.now(dt.timezone.utc)).total_seconds()
     if delay > MIN_GAP.total_seconds() + 5:
         raise ValueError("unexpected_parent_completion_time")
