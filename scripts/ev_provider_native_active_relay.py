@@ -166,7 +166,7 @@ def main():
     delay = (ready - dt.datetime.now(dt.timezone.utc)).total_seconds()
     if delay > MIN_GAP.total_seconds() + 5:
         raise ValueError("unexpected_parent_completion_time")
-    if delay > 0:
+    if args.enable and delay > 0:
         time.sleep(delay + 1)
     if get_head() != head or busy() or sole_run(head)["id"] != run["id"]:
         print('{"decision":"superseded_or_occupied"}')
