@@ -31,14 +31,15 @@ env -u GH_TOKEN python scripts/ev_provider_next_plan.py "${args[@]}" --sha "$sha
 unzip -p "$d/inventory.zip" inventory-v2.json > "$d/inventory.json"
 jq -e '.segmentId=="164" and .paged==[] and .resumeIds==[] and
   ([.chunks[].siteIds[]] | length==200 and (unique|length)==200)' "$d/164.json" >/dev/null
-env -u GH_TOKEN -u ELECTROVERSE_API_KEY EV_PLAN_VALIDATE_ONLY=1 node "$d/scripts/ev_provider_mixed_segment.mjs" "$d/inventory.json" "$d/164.json" "$d/config" "$d/no-output.json"
-test ! -e "$d/no-output.json"
 if env -u GH_TOKEN python scripts/ev_provider_next_plan.py "${args[@]}" --sha "$seedsha" --output "$d/rejected.json" > "$d/rejected.log" 2>&1; then
   exit 1
 fi
 grep -q archive_hash "$d/rejected.log"
 test ! -e "$d/rejected.json"
 digest="$(sha256sum "$d/164.json" | cut -d' ' -f1)"
+mv -- "$d/164.json" "$d/config/ev-provider-plans/164.json"
+env -u GH_TOKEN -u ELECTROVERSE_API_KEY EV_PLAN_VALIDATE_ONLY=1 node "$d/scripts/ev_provider_mixed_segment.mjs" "$d/inventory.json" "$d/config/ev-provider-plans/164.json" "$d/config" "$d/no-output.json"
+test ! -e "$d/no-output.json"
 if [[ -n "${EXPECTED_DIGEST:-}" ]]; then
   [[ "$EXPECTED_DIGEST" =~ ^[0-9a-f]{64}$ && "$digest" == "$EXPECTED_DIGEST" ]]
   printf '%s\n' 'independent_plan_handoff_verified=true'
