@@ -25,6 +25,53 @@ def advancing(state, parent):
             and type(state.get("requestsSucceeded")) is int
             and state["requestsSucceeded"] > 0)
 
+def exact_quota_noop(head, parent, *, runs=visible_runs, report=report_for):
+    """Prove a single scheduled successor updated only receipt time, not collection."""
+    history = runs()
+    if (len(history) < 2 or history[0]["id"] != head or history[1]["id"] != parent
+            or any(r["status"] in ACTIVE for r in history)):
+        return False
+    latest, previous = history[:2]
+    if ((latest["event"], latest["status"], latest["conclusion"]) !=
+            ("schedule", "completed", "success")
+            or (previous["status"], previous["conclusion"]) != ("completed", "success")):
+        return False
+    receipt, log = report(latest)
+    prior, plog = report(previous)
+    if not (receipt["state"] == prior["state"] == "partial"
+            and receipt.get("parentRunId") == parent
+            and receipt.get("parentGeneration") == prior["generation"]
+            and type(plog["requestsSucceeded"]) is int and plog["requestsSucceeded"] > 0
+            and type(log["requestsAttempted"]) is int and log["requestsAttempted"] == 0
+            and type(log["requestsSucceeded"]) is int and log["requestsSucceeded"] == 0
+            and log["requests"] == [] and log["plan"] == []
+            and log["note"] == "Waiting for REVE Retry-After or hourly quota"):
+        return False
+    expected = {k:v for k,v in plog["stateAfter"].items() if k != "updatedAt"}
+    observed = {k:v for k,v in log["stateAfter"].items() if k != "updatedAt"}
+    return expected == observed and observed["complete"] is False
+
+
+def timer_state(parent, *, observe=None, probe=exact_quota_noop, sleep=time.sleep, polls=8):
+    """Give a briefly active native job time to seal an unchanged receipt."""
+    if observe is None:
+        observe = state_now
+    for attempt in range(polls):
+        state = observe()
+        if state["decision"] != "active":
+            head = state.get("run")
+            if advancing(state, parent):
+                return state, parent
+            if (state["decision"] in {"wait", "eligible"} and state.get("state") == "partial"
+                    and type(head) is int and type(parent) is int and head != parent
+                    and state.get("requestsSucceeded") == 0 and probe(head, parent)):
+                return state, head
+            return state, None
+        if attempt + 1 < polls:
+            sleep(8)
+    return state, None
+
+
 def state_now():
     return decide(visible_runs(), datetime.now(timezone.utc), report_for)
 
@@ -132,18 +179,19 @@ def require_timer():
         raise ValueError("REVE environment must have an exact 62-minute wait timer")
 
 def main(mode):
-    state = state_now()
     if mode == "observe":
+        state = state_now()
         require_timer()
         print("Verified GitHub environment wait timer: 62 minutes")
         print(json.dumps(state, sort_keys=True))
         return
     parent = live_parent()
-    if mode == "dispatch" and type(parent) is int and state.get("run") != parent:
+    state, effective = timer_state(parent)
+    if mode == "dispatch" and effective is None and type(parent) is int and state.get("run") != parent:
         require_timer()
         print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
         return
-    if not advancing(state, parent):
+    if effective is None:
         print(json.dumps({"decision": "no_handoff", "reason": state["decision"]}))
         return
     if mode == "arm":
@@ -155,12 +203,12 @@ def main(mode):
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("armed=true", file=out)
         print(json.dumps({"decision": "armed", "parent": parent,
-                          "eligibleAt": state["eligibleAt"]}))
+                          "checkpoint": effective, "eligibleAt": state["eligibleAt"]}))
         return
     if mode == "dispatch":
         # A longer supplier cool-down is not a reason to run early.
         require_timer()
-        result = handoff(parent)
+        result = handoff(effective)
         print(json.dumps(result, sort_keys=True))
         if result["decision"] not in {"rearm_accepted", "wait"}:
             print(f"::warning::REVE handoff did not rearm: {result['decision']}")
