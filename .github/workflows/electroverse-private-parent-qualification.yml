@@ -1,0 +1,45 @@
+name: Rebuild an Electroverse lot with the original parent unavailable
+on:
+  push:
+    branches: [qualify/electroverse-private-restore-20261212]
+    paths: ['.github/workflows/electroverse-private-parent-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/electroverse-private-restore-20261212'
+    environment: electroverse-private-restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85b677262
+        with:
+          ref: '0ca20d2c5bee388590916ed1dd148b1189a5b40d'
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Restore both inputs only from private releases and validate the plan offline
+        env:
+          GH_TOKEN: ${{ secrets.TCC_STORAGE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$(mktemp -d)"
+          repo=yass3705/tesla-charge-companion-private-storage
+          test "$(gh api "repos/$repo" --jq .visibility)" = private
+          for v in 1 2; do
+            mkdir "$d/v$v"
+            gh release download "electroverse-checkpoints-20261212-v$v" --repo "$repo" --pattern electroverse-checkpoints.tar --dir "$d/v$v"
+          done
+          printf '%s  %s\n' f961b959bf71444a8f22dc8b5f2365e5c37f8b128fc2beca2917a2a48f6c0d94 "$d/v1/electroverse-checkpoints.tar" | sha256sum -c
+          printf '%s  %s\n' 416fb526ddc0c199d3722f245cfaa3438395414b670baf88d9118a3a5ceb4315 "$d/v2/electroverse-checkpoints.tar" | sha256sum -c
+          tar -xOf "$d/v1/electroverse-checkpoints.tar" checks/15982589327.zip > "$d/seed.zip"
+          tar -xOf "$d/v2/electroverse-checkpoints.tar" checks/16638082313.zip > "$d/parent.zip"
+          tar -xOf "$d/v2/electroverse-checkpoints.tar" provenance/16638082313.json | jq -e '.id==16638082313 and .name=="ev-provider-sealed-checkpoint" and .digest=="sha256:31930251dc1a6b98d15e8bd4c9f12ddc90a966cfd8f87fa98c9aa82a572ec414" and .workflow_run.id==49023577816 and .workflow_run.head_sha=="0ca20d2c5bee388590916ed1dd148b1189a5b40d" and .workflow_run.head_branch=="qualify/v9-ev-provider-first-20261206" and .expired==false' >/dev/null
+          curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
+          python -m pip install shapely==2.1.2
+          python scripts/ev_provider_next_plan.py --inventory "$d/seed.zip" --geo "$d/france.geojson" --config config --receipt "$d/parent.zip" --artifact-id 16638082313 --run-id 49023577816 --head 0ca20d2c5bee388590916ed1dd148b1189a5b40d --sha 31930251dc1a6b98d15e8bd4c9f12ddc90a966cfd8f87fa98c9aa82a572ec414 --output config/ev-provider-plans/172.json
+          unzip -p "$d/seed.zip" inventory-v2.json > "$d/inventory-v2.json"
+          EV_PLAN_VALIDATE_ONLY=1 node scripts/ev_provider_mixed_segment.mjs "$d/inventory-v2.json" config/ev-provider-plans/172.json config unused
+          printf 'archive-only parent verified; supplier calls: 0; candidate sha: %s\n' "$(sha256sum config/ev-provider-plans/172.json | cut -d ' ' -f1)"
