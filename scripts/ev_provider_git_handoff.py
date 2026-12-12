@@ -15,6 +15,7 @@ except ImportError:
 REPO = "yass3705/tesla-charge-companion-data-lab"
 BRANCH = "qualify/v9-ev-provider-first-20261206"
 WORKER = 442921998
+RELAY = 450518950
 ARCHIVE = 15982589327
 QUEUES = ("in_progress", "queued", "pending", "waiting", "requested")
 MIN_GAP = dt.timedelta(minutes=15)
@@ -43,6 +44,9 @@ def listed(path, key):
 def worker_is_busy(states):
     for rows in states:
         for run in rows:
+            # Relay runs share one Actions concurrency group and never collect data themselves.
+            if run.get("workflow_id") == RELAY and run.get("head_branch") == "main":
+                continue
             if run.get("head_branch") == BRANCH or (
                 "electroverse" in (run.get("display_title") or "").lower()
                 and "dry run" not in (run.get("display_title") or "").lower()
