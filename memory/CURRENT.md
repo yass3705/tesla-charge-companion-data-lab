@@ -1,3 +1,7 @@
+## 12 décembre 2026 — Bois-d’Arcy et Dole
+
+La [mémoire de recette](G9_SOURCE_INCLUSION_20261212.md) décrit la publication 49027586711 vérifiée, le renouvellement des données, puis les corrections de la PR 161 et leurs contrôles Chrome. Suivre la [publication 49035249503](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49035249503) et le rejeu de la branche Production `verify/bois-arcy`. La recette G9 reste ouverte.
+
 ## 12 décembre 2026 — Vérification des sources servies
 
 [Audit des sources](G9_SOURCE_INCLUSION_20261212.md) sur les neuf pays et les 135 entrées Data Lab. Le build `49022089995` est publié sur l’adresse GitHub Pages depuis 20:37:32 UTC. Les recherches post-publication et les sources sont relevées dans le journal associé. L’exhaustivité reste ouverte. Le journal distingue la génération réellement servie, les correctifs fusionnés et les sources à requalifier.
