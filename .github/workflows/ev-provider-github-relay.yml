@@ -3,47 +3,53 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/ev-provider-github-relay.yml']
-  workflow_dispatch:
   workflow_run:
     workflows: ['Electroverse provider-first private checkpoint qualification']
     branches: [qualify/v9-ev-provider-first-20261206]
     types: [completed]
   schedule:
     - cron: '13,43 * * * *'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Expected finished worker run (0 for latest)
+        type: string
+        default: '0'
+      mode:
+        description: No-write check or verified launch
+        type: choice
+        options: [dry, live]
+        default: dry
 permissions: {}
 concurrency:
-  group: ev-provider-github-relay
+  group: ev-provider-github-relay-router
   cancel-in-progress: false
 jobs:
-  dispatch:
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && vars.V9_ELECTROVERSE_RELAY_DISABLED != 'true'
+  route:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && vars.V9_ELECTROVERSE_RELAY_DISABLED != 'true' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.workflow_id == 442921998 && github.event.workflow_run.head_repository.full_name == 'yass3705/tesla-charge-companion-data-lab'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 5
     permissions:
-      contents: write
       actions: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          persist-credentials: false
-          ref: ${{ github.workflow_sha }}
-      - name: Install pinned planner dependency
-        run: python -m pip install shapely==2.1.2
-      - name: Verify that the queue guard never blocks on the relay itself
-        run: python -m unittest discover -s tests -p test_ev_provider_relay_queue.py
-      - name: Preserve the operating interval after a successful parent
-        if: github.event_name == 'workflow_run'
-        run: sleep 900
-      - name: Fetch GitHub state, immutable boundary and guarded ref handoff
+      - name: Route the finished lot to the protected relay branch
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_RUN: ${{ github.event.workflow_run.id }}
+          SELECTED_RUN: ${{ inputs.source_run }}
+          SELECTED_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          head="$(gh api repos/yass3705/tesla-charge-companion-data-lab/git/ref/heads/qualify/v9-ev-provider-first-20261206 --jq '.object.sha')"
-          [[ "$head" =~ ^[a-f0-9]{40}$ ]]
-          git fetch origin "$head" --depth=1
-          d="$(mktemp -d)"
-          trap 'rm -rf "$d"' EXIT
-          git archive "$head" config | tar -xf - -C "$d"
-          curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
-          python scripts/ev_provider_git_handoff.py --config "$d/config" --geo "$d/france.geojson" --checked-out "$head" --enable --min-parent-segment 163 --max-child-segment 165 --pilot-until 2026-12-12T10:00:00Z
+          mode=live
+          case "$GITHUB_EVENT_NAME" in
+            workflow_run) source_run="$EVENT_RUN" ;;
+            schedule) source_run=0 ;;
+            push) source_run=0; mode=dry ;;
+            workflow_dispatch) source_run="${SELECTED_RUN:-0}"; mode="${SELECTED_MODE:-dry}" ;;
+            *) exit 1 ;;
+          esac
+          [[ "$source_run" =~ ^[0-9]{1,14}$ ]]
+          [[ "$mode" == live || "$mode" == dry ]]
+          jq -n --arg ref 'qualify/electroverse-private-restore-20261212' --arg run "$source_run" --arg mode "$mode" '{ref:$ref,inputs:{source_run:$run,mode:$mode}}' |
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ev-provider-github-relay.yml/dispatches" -X POST --input -
+          printf 'Protected relay requested; parent=%s; mode=%s\n' "$source_run" "$mode"
