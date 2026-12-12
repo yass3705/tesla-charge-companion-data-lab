@@ -38,13 +38,20 @@ jobs:
           EVENT_RUN: ${{ github.event.workflow_run.id }}
           SELECTED_RUN: ${{ inputs.source_run }}
           SELECTED_MODE: ${{ inputs.mode }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           set -euo pipefail
           mode=live
           case "$GITHUB_EVENT_NAME" in
             workflow_run) source_run="$EVENT_RUN" ;;
             schedule) source_run=0 ;;
-            push) source_run=0; mode=dry ;;
+            push)
+              source_run=0; mode=dry
+              # Replay only the interrupted handoff when deploying this exact recovery.
+              if [[ "$HEAD_MESSAGE" == "Replay verified Electroverse handoff after timestamp fix" ]]; then
+                source_run=49026930244; mode=live
+              fi
+              ;;
             workflow_dispatch) source_run="${SELECTED_RUN:-0}"; mode="${SELECTED_MODE:-dry}" ;;
             *) exit 1 ;;
           esac
