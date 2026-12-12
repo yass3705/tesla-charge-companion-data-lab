@@ -1,24 +1,29 @@
 name: Electroverse provider-first GitHub relay
 on:
   push:
-    branches: [main]
+    branches: [qualify/electroverse-private-restore-20261212]
     paths: ['.github/workflows/ev-provider-github-relay.yml']
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Electroverse provider-first private checkpoint qualification']
-    branches: [qualify/v9-ev-provider-first-20261206]
-    types: [completed]
-  schedule:
-    - cron: '13,43 * * * *'
+    inputs:
+      source_run:
+        description: Expected finished worker run (0 for latest)
+        type: string
+        default: '0'
+      mode:
+        description: No-write check or verified launch
+        type: choice
+        options: [dry, live]
+        default: dry
 permissions: {}
 concurrency:
-  group: ev-provider-github-relay
+  group: ev-provider-github-relay-gate
   cancel-in-progress: false
 jobs:
   dispatch:
-    if: (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && vars.V9_ELECTROVERSE_RELAY_DISABLED != 'true'
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/electroverse-private-restore-20261212' && vars.V9_ELECTROVERSE_RELAY_DISABLED != 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 28
+    timeout-minutes: 25
+    environment: electroverse-private-restore
     permissions:
       contents: write
       actions: write
@@ -27,23 +32,38 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.workflow_sha }}
-      - name: Install pinned planner dependency
-        run: python -m pip install shapely==2.1.2
-      - name: Verify that the queue guard never blocks on the relay itself
-        run: python -m unittest discover -s tests -p test_ev_provider_relay_queue.py
-      - name: Preserve the operating interval after a successful parent
-        if: github.event_name == 'workflow_run'
-        run: sleep 900
-      - name: Fetch GitHub state, immutable boundary and guarded ref handoff
+      - name: Restore pinned seed for the relay without exposing it
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.TCC_STORAGE_READ_TOKEN }}
         run: |
           set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/ev-relay-private"
+          mkdir "$d"
+          repo='yass3705/tesla-charge-companion-private-storage'
+          test "$(gh api "repos/$repo" --jq .visibility)" = private
+          gh release download electroverse-checkpoints-20261212-v1 --repo "$repo" --pattern electroverse-checkpoints.tar --dir "$d"
+          printf '%s  %s\n' f961b959bf71444a8f22dc8b5f2365e5c37f8b128fc2beca2917a2a48f6c0d94 "$d/electroverse-checkpoints.tar" | sha256sum -c
+          tar -xOf "$d/electroverse-checkpoints.tar" checks/15982589327.zip > "$d/seed.zip"
+      - name: Check queues and pin both the receipt and generated plan before any launch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          SOURCE_RUN: ${{ inputs.source_run }}
+        run: |
+          set -euo pipefail
+          umask 077
+          d="$RUNNER_TEMP/ev-relay-private"
+          trap 'rm -rf -- "$d"' EXIT
+          python -m pip install shapely==2.1.2
+          python -m py_compile scripts/ev_provider_native_active_relay.py
           head="$(gh api repos/yass3705/tesla-charge-companion-data-lab/git/ref/heads/qualify/v9-ev-provider-first-20261206 --jq '.object.sha')"
           [[ "$head" =~ ^[a-f0-9]{40}$ ]]
           git fetch origin "$head" --depth=1
-          d="$(mktemp -d)"
-          trap 'rm -rf "$d"' EXIT
           git archive "$head" config | tar -xf - -C "$d"
           curl -fsSL --max-time 25 'https://gisco-services.ec.europa.eu/distribution/v2/countries/distribution/FR-region-01m-4326-2024.geojson' > "$d/france.geojson"
-          python scripts/ev_provider_git_handoff.py --config "$d/config" --geo "$d/france.geojson" --checked-out "$head" --enable --min-parent-segment 163 --max-child-segment 165 --pilot-until 2026-12-12T10:00:00Z
+          SOURCE_RUN="${SOURCE_RUN:-0}"
+          [[ "$SOURCE_RUN" =~ ^[0-9]{1,14}$ ]]
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == live ]]; then args=(--enable); fi
+          python scripts/ev_provider_native_active_relay.py --config "$d/config" --geo "$d/france.geojson" --checked-out "$head" --seed-zip "$d/seed.zip" --expected-parent "$SOURCE_RUN" "${args[@]}"
