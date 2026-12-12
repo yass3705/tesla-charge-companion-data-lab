@@ -1,0 +1,27 @@
+name: Qualify native Electroverse relay write access, no collection
+on:
+  push:
+    branches: [qualify/electroverse-relay-write-20261212]
+    paths: ['.github/workflows/electroverse-relay-write-qualification.yml']
+permissions:
+  contents: write
+jobs:
+  qualify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/electroverse-relay-write-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Prove expected-head atomic commit for one diagnostic file on a test branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = 'qualify/electroverse-relay-write-20261212'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
+          p='reports/electroverse-relay-native-write-qualification.txt'
+          data="$(printf '%s\n' 'Dry run. No collector workflow or live branch modified.' | base64 -w0)"
+          q='mutation($repo:String!,$branch:String!,$old:GitObjectID!,$path:String!,$data:Base64String!){createCommitOnBranch(input:{branch:{repositoryNameWithOwner:$repo,branchName:$branch},expectedHeadOid:$old,message:{headline:"Prove atomic plan-only write in test branch"},fileChanges:{additions:[{path:$path,contents:$data}]}}){commit{oid}}}'
+          oid="$(gh api graphql -f query="$q" -F repo="$GITHUB_REPOSITORY" -F branch="$GITHUB_REF_NAME" -F old="$GITHUB_SHA" -F path="$p" -F data="$data" --jq .data.createCommitOnBranch.commit.oid)"
+          [[ "$oid" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/commits/$oid" | jq -e --arg old "$GITHUB_SHA" --arg p "$p" '(.parents|length)==1 and .parents[0].sha==$old and (.files|length)==1 and .files[0].filename==$p and .files[0].status=="added"' >/dev/null
+          echo 'Native Actions token produced a verified single-file expected-head write on the test branch. Zero Electroverse calls.'
