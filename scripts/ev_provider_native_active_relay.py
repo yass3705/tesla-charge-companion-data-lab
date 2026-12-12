@@ -19,6 +19,8 @@ REPO = "yass3705/tesla-charge-companion-data-lab"
 BRANCH = "qualify/v9-ev-provider-first-20261206"
 WORKER = 442921998
 RELAY = 450518950
+RELAY_BRANCH = "qualify/electroverse-private-restore-20261212"
+ACTIVE = {"queued", "in_progress", "pending", "waiting", "requested"}
 ARCHIVE = 15982589327
 QUEUES = ("in_progress", "queued", "pending", "waiting", "requested")
 MIN_GAP = dt.timedelta(minutes=15)
@@ -114,6 +116,45 @@ def sole_run(head):
         raise ValueError("parent_run_absent_or_ambiguous")
     return rows[0]
 
+def await_exact_parent(head, source_run):
+    deadline = time.monotonic() + 390
+    while True:
+        if get_head() != head:
+            raise ValueError("parent_head_changed")
+        run = sole_run(head)
+        if run["id"] != source_run or run.get("run_attempt") != 1:
+            raise ValueError("parent_not_verified")
+        if run["status"] not in ACTIVE:
+            return run
+        if time.monotonic() >= deadline:
+            raise TimeoutError("exact_parent_still_active")
+        time.sleep(10)
+
+def arm_successor(head, prior_id):
+    deadline = time.monotonic() + 40
+    while True:
+        if get_head() != head:
+            raise ValueError("new_worker_head_changed")
+        rows = same_head_runs(head)
+        if rows:
+            if len(rows) != 1:
+                raise ValueError("new_worker_ambiguous")
+            worker = rows[0]
+            if (worker.get("event") != "workflow_dispatch"
+                or (worker.get("actor") or {}).get("login") != "github-actions[bot]"
+                or worker.get("run_attempt") != 1 or worker["id"] == prior_id
+                or (worker["status"] not in ACTIVE and worker.get("conclusion") != "success")):
+                raise ValueError("new_native_worker_not_confirmed")
+            break
+        if time.monotonic() >= deadline:
+            raise TimeoutError("new_native_worker_not_visible")
+        time.sleep(3)
+    # Explicit dispatch works with GITHUB_TOKEN. The successor checks the
+    # actual completion, verifies the receipt, and enforces the minimum gap.
+    gh(f"actions/workflows/{RELAY}/dispatches", query=("-X","POST"), body={
+        "ref": RELAY_BRANCH, "inputs": {"source_run": str(worker["id"]), "mode": "live"}})
+    print(json.dumps({"decision":"successor_armed","workerRun":worker["id"],"head":head}))
+
 def update_plan(head, plan):
     file = f"config/ev-provider-plans/{plan['segmentId']}.json"
     contents = json.dumps(plan, separators=(",", ":"))+"\n"
@@ -141,7 +182,8 @@ def update_plan(head, plan):
     gh(f"actions/workflows/{WORKER}/dispatches",query=("-X","POST"),body={
         "ref":BRANCH, "inputs":{"expected_head":commit,
         "plan_sha":hashlib.sha256(contents.encode()).hexdigest()}})
-    print(json.dumps({"decision":"dispatch_accepted", "segment":plan["segmentId"], "head":commit, "parentRun":plan["parent"]["runId"]}))
+    print(json.dumps({"decision":"dispatch_accepted", "segment":plan["segmentId"], "head":commit, "parentRun":plan["parent"]["runId"]}), flush=True)
+    arm_successor(commit, plan["parent"]["runId"])
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -155,13 +197,17 @@ def main():
     head = get_head()
     if args.checked_out != head:
         raise ValueError("stale_checkout")
-    if busy():
-        print('{"decision":"occupied"}')
-        return
-    run = sole_run(head)
-    if args.expected_parent and run["id"] != args.expected_parent:
-        print('{"decision":"superseded_event"}')
-        return
+    if args.enable and args.expected_parent:
+        run = sole_run(head)
+        if run["id"] != args.expected_parent:
+            print('{"decision":"superseded_event"}')
+            return
+        run = await_exact_parent(head, args.expected_parent)
+    else:
+        if busy():
+            print('{"decision":"occupied"}')
+            return
+        run = sole_run(head)
     ready = parent_ready_at(run, head)
     delay = (ready - dt.datetime.now(dt.timezone.utc)).total_seconds()
     if delay > MIN_GAP.total_seconds() + 5:
