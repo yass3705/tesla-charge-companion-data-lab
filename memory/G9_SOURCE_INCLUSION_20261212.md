@@ -1,0 +1,261 @@
+# Inclusion des sources TCC sur GitHub Pages — 12 décembre 2026
+
+Le [run 49013311674](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49013311674) a lu la configuration, le manifeste et les deux registres à l’adresse définitive. Les SHA-256 du registre de sources et du journal de renouvellement correspondent aux manifestes. Le registre de collecte de référence comporte 135 entrées, dont des agrégats, des méthodes d’acquisition et des sources internes. Les 63 lignes du registre d’exécution décrivent des adaptateurs et des fichiers. Les deux inventaires ne partagent pas une correspondance univoque.
+
+Le site annonce `2026-12-12-r48989154135`. Son moteur attend `353ddb6b572cd1d141d37fd9b51e958b16f457749440d1093e36f8705a5c4156`. La branche de données indique `3920277fd9b5158799db4a021ac2875b618170d2` avec le moteur `b7d4060582722139aaf1bf08fccb8bffa698516e06160469635e85538d4cb66e`. Le contrôle du navigateur écarte cette génération incompatible et conserve les données intégrées à GitHub Pages. Le reçu REVE intégré est daté de 14:44:03 UTC, contre 16:53:16 UTC dans le pack distant. Le [déploiement du moteur compatible](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/48994270558) attend toujours le contrôle GitHub Pages.
+
+Le contrôle de manifestes couvre les chemins d’entrée déclarés par chaque source active. Aucun de ces chemins n’est absent. `user-stations` dépend du navigateur et ne déclare aucun fichier publié. La présence d’un fichier certifie son inclusion dans le manifeste. La couverture tarifaire, la lecture de chaque tuile et l’admission de chaque EVSE restent des contrôles distincts.
+
+| Pays | Actives | Désactivées | Reçu accepté | Reçu partiel | Référence sans reçu récent |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FR | 24 | 8 | 2 | 0 | 22 |
+| NL | 1 | 2 | 1 | 0 | 0 |
+| BE | 1 | 0 | 0 | 0 | 1 |
+| DE | 2 | 0 | 0 | 0 | 2 |
+| ES | 2 | 0 | 0 | 1 | 1 |
+| IT | 4 | 0 | 0 | 0 | 4 |
+| CH | 3 | 0 | 0 | 0 | 3 |
+| GB | 7 | 2 | 2 | 0 | 5 |
+| MA | 5 | 0 | 1 | 0 | 4 |
+| Transversales | 2 | 0 | 0 | 0 | 2 |
+| Total | 51 | 12 | 6 | 1 | 44 |
+
+## Registre effectivement servi
+
+| Source runtime | Pays | État | Date UTC de l’extraction intégrée | Reçu Data Lab |
+| --- | --- | --- | --- | --- |
+| `tesla-global` | * | Référence sans reçu récent | — | — |
+| `france-national` | FR | Reçu accepté | 2026-12-11 18:14:17 | [48844964109](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48844964109) |
+| `france-crosswalk` | FR | Référence sans reçu récent | — | — |
+| `france-provider-crosswalk` | FR | Référence sans reçu récent | — | — |
+| `france-irve-dynamic` | FR | Référence sans reçu récent | — | — |
+| `france-canonical-direct-offers` | FR | Référence sans reçu récent | — | — |
+| `france-belib-offers` | FR | Référence sans reçu récent | — | — |
+| `france-e55c-offers` | FR | Référence sans reçu récent | — | — |
+| `france-etotem-offers` | FR | Référence sans reçu récent | — | — |
+| `france-qovoltis-offers` | FR | Référence sans reçu récent | — | — |
+| `france-freshmile-offers` | FR | Référence sans reçu récent | — | — |
+| `france-bump-offers` | FR | Référence sans reçu récent | — | — |
+| `france-izivia-offers` | FR | Référence sans reçu récent | — | — |
+| `france-loadmotion-offers` | FR | Référence sans reçu récent | — | — |
+| `france-zewatt-offers` | FR | Référence sans reçu récent | — | — |
+| `france-zephyre-offers` | FR | Référence sans reçu récent | — | — |
+| `france-emsp-offers` | FR | Désactivée | — | — |
+| `france-ionity-offers` | FR | Référence sans reçu récent | — | — |
+| `ionity-direct-france` | FR | Désactivée | — | — |
+| `atlante-direct-france` | FR | Référence sans reçu récent | — | — |
+| `powerdot-direct-france` | FR | Référence sans reçu récent | — | — |
+| `belib-direct-france` | FR | Désactivée | — | — |
+| `e55c-direct-france` | FR | Désactivée | — | — |
+| `etotem-direct-france` | FR | Désactivée | — | — |
+| `netherlands-dotnl` | NL | Désactivée | — | — |
+| `netherlands-direct-offers` | NL | Désactivée | — | — |
+| `spain-reve` | ES | Référence sans reçu récent | — | — |
+| `spain-reve-offers` | ES | Reçu partiel | 2026-12-12 14:44:03 | [48987047689](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48987047689) |
+| `italy-pun` | IT | Référence sans reçu récent | — | — |
+| `italy-verified-offers` | IT | Référence sans reçu récent | — | — |
+| `switzerland-national` | CH | Référence sans reçu récent | — | — |
+| `switzerland-verified-offers` | CH | Référence sans reçu récent | — | — |
+| `morocco-evgo-native` | MA | Reçu accepté | 2026-12-12 11:52:38 | [48970917215](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48970917215) |
+| `morocco-fastvolt-public` | MA | Référence sans reçu récent | — | — |
+| `morocco-kilowatt-public` | MA | Référence sans reçu récent | — | — |
+| `morocco-totalenergies-hosts` | MA | Référence sans reçu récent | — | — |
+| `allego-uk-pcpr-direct` | GB | Référence sans reçu récent | — | — |
+| `user-stations` | * | Référence sans reçu récent | — | — |
+| `morocco-shell-al-jazira` | MA | Référence sans reçu récent | — | — |
+| `germany-production-snapshot` | DE | Référence sans reçu récent | — | — |
+| `germany-ionity-isolated-r8` | DE | Référence sans reçu récent | — | — |
+| `uk-production-open-feeds` | GB | Référence sans reçu récent | — | — |
+| `uk-gridserve-pcpr-direct` | GB | Reçu accepté | 2026-12-11 19:46:20 | [48861627635](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48861627635) |
+| `uk-ubitricity-pcpr-payg` | GB | Désactivée | — | — |
+| `uk-connected-kerb-guest-direct` | GB | Référence sans reçu récent | — | — |
+| `uk-connected-kerb-midhope-guest-verified` | GB | Référence sans reçu récent | — | — |
+| `uk-eco-movement-pcpr-cpo-direct` | GB | Désactivée | — | — |
+| `uk-blink-pcpr-direct` | GB | Reçu accepté | 2026-12-11 19:46:22 | [48861627635](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48861627635) |
+| `uk-source-ev-pcpr-direct` | GB | Référence sans reçu récent | — | — |
+| `france-electra-platform` | FR | Référence sans reçu récent | — | — |
+| `france-electroverse-r8` | FR | Référence sans reçu récent | — | — |
+| `france-ionity-r8` | FR | Référence sans reçu récent | — | — |
+| `italy-atlante-r8` | IT | Référence sans reçu récent | — | — |
+| `italy-ionity-r8` | IT | Référence sans reçu récent | — | — |
+| `switzerland-avia-r8` | CH | Référence sans reçu récent | — | — |
+| `france-izivia-fast-connector-correction` | FR | Désactivée | — | — |
+| `france-izivia-fast-direct-exact` | FR | Désactivée | — | — |
+| `france-electra-direct-exact` | FR | Référence sans reçu récent | — | — |
+| `france-spie-metropolis-direct-exact` | FR | Désactivée | — | — |
+| `netherlands-dotnl-national` | NL | Reçu accepté | 2026-12-11 19:46:49 | [48861627635](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48861627635) |
+| `belgium-nap-national` | BE | Référence sans reçu récent | — | — |
+| `france-e55c-exact` | FR | Référence sans reçu récent | — | — |
+| `france-labornebleue-live` | FR | Reçu accepté | 2026-12-12 03:26:35 | [48925046608](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48925046608) |
+
+## Écarts confirmés avec les versions précédentes
+
+- IZIVIA FAST et SPIE Métropolis ont des entrées exactes désactivées. Le workflow global reprend `2026-10-06-r14-complete-left-join.json`, qui omet les activations présentes dans `2026-10-15-v9-tesla-mac-ingress-verified.json`.
+- EnergyVision officiel Belgique figure dans la configuration précédente et n’a aucune entrée distincte dans le registre publié. La Belgique est servie par le NAP. La présence d’une station EnergyVision via le NAP ne certifie pas la reprise des tarifs officiels.
+- Le supplément Bélib et les deux compléments Bump de la précédente configuration sont absents du profil global. Le registre maintient les routes Bélib et Bump générales. L’audit n’attribue pas la couverture des anciens compléments à ces routes.
+- Electra et Electroverse disposent de routes tarifaires françaises actives, avec jointure IRVE contrôlée. Le site ne démontre ni l’admission des derniers relevés ni la couverture des autres pays pour ces canaux.
+- Certaines routes désactivées ont une route de remplacement active. Cela concerne notamment DOT-NL et IONITY France. Une ligne désactivée ne compte donc pas automatiquement comme un opérateur absent.
+
+## Extractions repérées dans Data Lab
+
+La recherche par le nom standard du ZIP porte sur les 135 identifiants de `v9_rebuild/sources.json`. Elle trouve 101 identifiants avec une archive encore disponible sous ce nom. Les 34 autres peuvent utiliser un nom spécialisé, une archive expirée ou un processus sans archive de collecte. La date ci-dessous correspond à la création de l’artefact. La qualification de son contenu et sa consommation runtime doivent être confirmées avec le reçu.
+
+Exemples d’écarts avec le site audité. Les artefacts IRVE France (16627354373), DOT-NL (16632132698), Blink (16631308563) et Gridserve (16632017352) proviennent de runs planifiés réussis et sont postérieurs aux reçus servis. Le catalogue Data Lab contient aussi des archives identifiées pour le NAP belge, EnergyVision, Allego et Source EV. Aucun reçu de la version servie ne prouve leur admission. La dernière extension REVE est retrouvée via la chaîne de génération dédiée.
+
+| Identifiant de collecte | Dernier artefact au nom standard, non expiré | Création UTC |
+| --- | --- | --- |
+| `BE:energyvision` | [16575149644](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48889367736/artifacts/16575149644) | 2026-12-11 22:29:38 |
+| `BE:final_gap_archive` | — | — |
+| `BE:nap` | [15996165569](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47668182461/artifacts/15996165569) | 2026-12-06 15:43:26 |
+| `CH:ail_emoti` | — | — |
+| `CH:autosense_amag` | [16626979755](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16626979755) | 2026-12-12 16:56:32 |
+| `CH:avia_guest` | — | — |
+| `CH:cci_move` | — | — |
+| `CH:chevp_evpass` | [16628056013](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16628056013) | 2026-12-12 16:56:36 |
+| `CH:cpi_finalization` | — | — |
+| `CH:easy_closeouts` | — | — |
+| `CH:ebs_closeout` | — | — |
+| `CH:ebs_ecarup` | — | — |
+| `CH:ecarup_coordinate` | [16301335303](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48329827585/artifacts/16301335303) | 2026-12-09 15:24:12 |
+| `CH:ecarup_finalization` | [16301695835](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48329827585/artifacts/16301695835) | 2026-12-09 15:24:14 |
+| `CH:ecarup_owner` | [16300931046](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48329827585/artifacts/16300931046) | 2026-12-09 15:24:10 |
+| `CH:ewd_official` | [16627074295](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627074295) | 2026-12-12 16:56:30 |
+| `CH:ewo_ecarup` | [16301635857](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48329827585/artifacts/16301635857) | 2026-12-09 15:24:16 |
+| `CH:fastned_official` | [16627916537](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627916537) | 2026-12-12 16:56:35 |
+| `CH:ionity_national` | [16627906649](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627906649) | 2026-12-12 16:56:38 |
+| `CH:iwb_basel` | — | — |
+| `CH:lidl_official` | [16628480038](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16628480038) | 2026-12-12 16:56:39 |
+| `CH:migrol_official` | [16627657136](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627657136) | 2026-12-12 16:56:31 |
+| `CH:mmn_move` | — | — |
+| `CH:partino_restricted` | [16627597334](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627597334) | 2026-12-12 16:56:33 |
+| `CH:plenitude_closeout` | — | — |
+| `CH:plenitude_official` | [16627971335](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627971335) | 2026-12-12 16:56:40 |
+| `CH:powerup_closeout` | [16628126788](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16628126788) | 2026-12-12 16:57:27 |
+| `CH:powerup_monta` | [16628111758](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16628111758) | 2026-12-12 16:57:26 |
+| `CH:saascharge_official` | [16627856683](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627856683) | 2026-12-12 16:56:37 |
+| `CH:shell_evpass` | [16626994744](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16626994744) | 2026-12-12 16:56:36 |
+| `CH:soc_move` | — | — |
+| `CH:swiss_bundle` | — | — |
+| `CH:swiss_integration` | — | — |
+| `CH:swisscharge_full` | [16451174165](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48633461470/artifacts/16451174165) | 2026-12-10 20:13:45 |
+| `CH:tae_matterhorn` | [16628500009](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16628500009) | 2026-12-12 16:56:34 |
+| `ES:fixed_tariff_core` | [16321924926](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48382032099/artifacts/16321924926) | 2026-12-09 19:08:13 |
+| `ES:fixed_tariff_secondary` | [16591480359](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591480359) | 2026-12-12 02:02:56 |
+| `ES:reve_national` | — | — |
+| `ES:reve_stream` | — | — |
+| `FR:alize_toulouse` | [16575581260](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48889367736/artifacts/16575581260) | 2026-12-11 22:29:38 |
+| `FR:allego_official` | [16590044913](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16590044913) | 2026-12-12 02:03:23 |
+| `FR:allego_stations` | [16322414327](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48380527775/artifacts/16322414327) | 2026-12-09 19:01:36 |
+| `FR:atlante_direct` | — | — |
+| `FR:atlante_fr_it` | [16334029880](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48403306366/artifacts/16334029880) | 2026-12-09 21:01:50 |
+| `FR:atlante_official` | [16479885297](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48695211578/artifacts/16479885297) | 2026-12-11 02:07:35 |
+| `FR:avia_picoty_extract` | [16326607500](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48385718894/artifacts/16326607500) | 2026-12-09 19:26:24 |
+| `FR:avia_picoty_inventory` | [16325792033](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48384920824/artifacts/16325792033) | 2026-12-09 19:22:17 |
+| `FR:belib` | [15687438738](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47041317903/artifacts/15687438738) | 2026-12-03 05:17:26 |
+| `FR:bfc_fixed_watch` | [16628937315](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49003558111/artifacts/16628937315) | 2026-12-12 17:25:06 |
+| `FR:bump_inventory_family` | [16334601211](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48403306366/artifacts/16334601211) | 2026-12-09 20:57:48 |
+| `FR:bump_official` | [16590983320](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16590983320) | 2026-12-12 02:03:29 |
+| `FR:bump_tariffs` | [16342698483](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48423390810/artifacts/16342698483) | 2026-12-09 22:47:39 |
+| `FR:canonical` | — | — |
+| `FR:chargezy_te63` | [16317700152](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48369240097/artifacts/16317700152) | 2026-12-09 18:04:23 |
+| `FR:delmonicos_watch` | [16632017358](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817/artifacts/16632017358) | 2026-12-12 18:28:32 |
+| `FR:driveco_evse` | [16591201026](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591201026) | 2026-12-12 01:57:54 |
+| `FR:driveco_official` | [16108564773](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47931039359/artifacts/16108564773) | 2026-12-07 22:13:33 |
+| `FR:eborn_official` | [16591002634](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591002634) | 2026-12-12 02:00:26 |
+| `FR:electra_platform` | — | — |
+| `FR:electra_residual_audit` | — | — |
+| `FR:electric55_chain` | [16592273563](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48919913128/artifacts/16592273563) | 2026-12-12 02:36:09 |
+| `FR:electric55_official` | [16589509330](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48915977493/artifacts/16589509330) | 2026-12-12 01:56:28 |
+| `FR:electroverse_daily` | [15914117199](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47475575155/artifacts/15914117199) | 2026-12-05 03:57:33 |
+| `FR:electroverse_full` | — | — |
+| `FR:electroverse_overlay` | [15914237248](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47475575155/artifacts/15914237248) | 2026-12-05 03:57:38 |
+| `FR:electroverse_status` | — | — |
+| `FR:etotem_inventory` | [16569105980](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48873701986/artifacts/16569105980) | 2026-12-11 20:55:26 |
+| `FR:etotem_official` | [16587731254](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48908431411/artifacts/16587731254) | 2026-12-12 00:49:00 |
+| `FR:evadea_official` | [16591107439](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591107439) | 2026-12-12 02:04:10 |
+| `FR:fastned_inventory_family` | [16333474290](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48403306366/artifacts/16333474290) | 2026-12-09 20:57:28 |
+| `FR:fastned_official` | [16591445860](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591445860) | 2026-12-12 01:59:34 |
+| `FR:fixed_tariff_core` | [15687669464](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47041317903/artifacts/15687669464) | 2026-12-03 05:16:34 |
+| `FR:fixed_tariff_secondary` | [16628990903](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49002896102/artifacts/16628990903) | 2026-12-12 17:19:00 |
+| `FR:fixed_tariff_watch` | [15687844408](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47041317903/artifacts/15687844408) | 2026-12-03 05:16:44 |
+| `FR:freshmile_inventory` | [16581332558](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48898836580/artifacts/16581332558) | 2026-12-11 23:34:31 |
+| `FR:freshmile_official` | [16591485083](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591485083) | 2026-12-12 02:01:10 |
+| `FR:greenspot` | [16445070224](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48622210313/artifacts/16445070224) | 2026-12-10 18:59:24 |
+| `FR:iecharge_official` | [16589609876](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16589609876) | 2026-12-12 02:01:59 |
+| `FR:ionity_direct_family` | [16633266667](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49012851012/artifacts/16633266667) | 2026-12-12 18:55:35 |
+| `FR:ionity_official` | [16591116732](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591116732) | 2026-12-12 01:59:44 |
+| `FR:irve_national` | [16627354373](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717/artifacts/16627354373) | 2026-12-12 16:56:54 |
+| `FR:izivia_fast` | — | — |
+| `FR:izivia_official` | [16591297153](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591297153) | 2026-12-12 02:04:41 |
+| `FR:labornebleue_direct` | [16595441496](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48925046608/artifacts/16595441496) | 2026-12-12 03:26:36 |
+| `FR:lidl_plus_official` | [16589609903](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16589609903) | 2026-12-12 02:02:08 |
+| `FR:loadmotion` | [16056732614](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47811309469/artifacts/16056732614) | 2026-12-07 11:54:44 |
+| `FR:metropolis_official` | [16591142018](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591142018) | 2026-12-12 02:01:37 |
+| `FR:mobisdec_official` | [16591971188](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591971188) | 2026-12-12 02:05:14 |
+| `FR:mobive` | [15688388374](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47041317903/artifacts/15688388374) | 2026-12-03 05:16:47 |
+| `FR:ouestcharge` | [16575154130](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48889367736/artifacts/16575154130) | 2026-12-11 22:29:47 |
+| `FR:ozecar` | [16449298069](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48633461470/artifacts/16449298069) | 2026-12-10 19:56:46 |
+| `FR:plenitude_official` | [16590658756](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48915665438/artifacts/16590658756) | 2026-12-12 01:53:22 |
+| `FR:pluginn_fastcharge_official` | [16591630168](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591630168) | 2026-12-12 02:02:42 |
+| `FR:powerdot_official` | [16592011272](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16592011272) | 2026-12-12 02:05:45 |
+| `FR:qovoltis_official` | [16590309204](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16590309204) | 2026-12-12 02:01:04 |
+| `FR:qwello_saone_et_loire` | [16592827986](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48920063530/artifacts/16592827986) | 2026-12-12 02:36:22 |
+| `FR:reveo_official` | [16592175037](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16592175037) | 2026-12-12 02:05:51 |
+| `FR:sdey` | [16590779312](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16590779312) | 2026-12-12 01:57:49 |
+| `FR:shell_recharge_official` | — | — |
+| `FR:siceco_cotedor` | [16590699732](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16590699732) | 2026-12-12 01:58:28 |
+| `FR:sied70` | [16591455674](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591455674) | 2026-12-12 01:58:27 |
+| `FR:sieeen_nievre` | [16591371072](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591371072) | 2026-12-12 01:58:56 |
+| `FR:sigeif` | [16575324148](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48889367736/artifacts/16575324148) | 2026-12-11 22:29:54 |
+| `FR:soregies_mobilites_official` | [16591525795](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591525795) | 2026-12-12 02:06:32 |
+| `FR:syded_doubs` | [16591276123](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591276123) | 2026-12-12 01:59:02 |
+| `FR:tde90_belfort` | [16591316179](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468/artifacts/16591316179) | 2026-12-12 01:59:28 |
+| `FR:totalenergies_official` | [16586697725](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48906802385/artifacts/16586697725) | 2026-12-12 00:35:34 |
+| `FR:treated_reliability` | — | — |
+| `FR:vianeo_official` | [16586164582](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48907875983/artifacts/16586164582) | 2026-12-12 00:44:18 |
+| `FR:waat_inventory` | [16333623828](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48403306366/artifacts/16333623828) | 2026-12-09 20:56:36 |
+| `FR:waat_monta_public` | — | — |
+| `FR:waat_monta_sharded` | [16334122211](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48403306366/artifacts/16334122211) | 2026-12-09 20:59:26 |
+| `FR:zephyre` | [16569520866](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48874064867/artifacts/16569520866) | 2026-12-11 20:58:00 |
+| `FR:zewatt` | [15680897745](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47024660821/artifacts/15680897745) | 2026-12-03 03:06:35 |
+| `FR:zunder_official` | [16587797544](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48909022393/artifacts/16587797544) | 2026-12-12 00:54:11 |
+| `GB:allego_uk_pcpr` | [16632205734](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49009849453/artifacts/16632205734) | 2026-12-12 18:26:05 |
+| `GB:blink_pcpr` | [16631308563](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817/artifacts/16631308563) | 2026-12-12 18:28:37 |
+| `GB:connected_kerb_app` | — | — |
+| `GB:connected_kerb_operator` | [16629056494](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49002896102/artifacts/16629056494) | 2026-12-12 17:21:51 |
+| `GB:eco_movement_pcpr` | [16633156901](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49012960761/artifacts/16633156901) | 2026-12-12 18:56:18 |
+| `GB:evyve_pcpr` | — | — |
+| `GB:gridserve_pcpr` | [16632017352](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817/artifacts/16632017352) | 2026-12-12 18:28:30 |
+| `GB:midhope_verified` | — | — |
+| `GB:source_ev_pcpr` | [16633238491](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49013093556/artifacts/16633238491) | 2026-12-12 18:57:46 |
+| `GB:ubitricity_pcpr` | [16629065987](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49002896102/artifacts/16629065987) | 2026-12-12 17:20:11 |
+| `GL:fx` | [16632897171](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49012851012/artifacts/16632897171) | 2026-12-12 18:55:10 |
+| `GL:suc_tracker` | — | — |
+| `GL:tesla_mac` | — | — |
+| `MA:evgo` | [16614474833](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48970917215/artifacts/16614474833) | 2026-12-12 11:53:02 |
+| `MA:fastvolt_inventory` | [16569985760](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48875395132/artifacts/16569985760) | 2026-12-11 21:05:06 |
+| `MA:kilowatt_inventory` | — | — |
+| `MA:kilowatt_reconcile` | — | — |
+| `MA:kilowatt_tariff_overlay` | — | — |
+| `NL:dotnl` | [16632132698](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817/artifacts/16632132698) | 2026-12-12 18:30:40 |
+| `UK:validated_open_feeds` | [16629128871](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49002896102/artifacts/16629128871) | 2026-12-12 17:34:52 |
+
+## Rejeu du chargement sur ordinateur et mobile
+
+Le [run 49013236317](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49013236317), [artefact 16632794161](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49013236317/artifacts/16632794161), vérifie les recherches des neuf pays sur l’application publiée. Les deux tailles d’écran ont relevé `dataRevision: null` sur `2026-12-12-r48989154135`, ce qui confirme en situation le retour aux données intégrées. Le [troisième passage du workflow de données](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/48989052413/attempts/3) relit les nouveaux artefacts déjà disponibles avec le moteur du site actif. Il s’agit d’un rafraîchissement de données et le job de publication du site reste désactivé.
+
+## Catalogue compatible republié
+
+Le troisième passage du workflow de données a réussi. Le job `deploy` est resté ignoré. Le commit `2789059492d130abe590de349f1687fa1d5ad669` contient 2 173 fichiers déclarés et son empreinte moteur correspond au site publié. Les reçus IRVE France, DOT-NL, Blink, Gridserve et REVE partielle ont avancé. EVGO et La Borne Bleue conservent leurs derniers reçus. Le [rejeu des index et des recherches actives](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49014089777) contrôle cette génération à la même adresse.
+
+| Source | Extraction intégrée UTC | Reçu |
+| --- | --- | --- |
+| IRVE France | 12 décembre 16:56:18 | [49000544717](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49000544717) |
+| DOT-NL | 12 décembre 18:28:56 | [49010092817](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817) |
+| Blink Royaume-Uni | 12 décembre 18:28:35 | [49010092817](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817) |
+| Gridserve Royaume-Uni | 12 décembre 18:28:29 | [49010092817](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817) |
+| REVE Espagne, 15 146 offres partielles | 12 décembre 18:58:59 | [49013204030](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49013204030) |
+| EVGO Maroc | 12 décembre 11:52:38 | [48970917215](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48970917215) |
+| La Borne Bleue France | 12 décembre 03:26:35 | [48925046608](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48925046608) |
+
+Le [rapport de rapprochement IRVE de cette génération](https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/2789059492d130abe590de349f1687fa1d5ad669/snapshot-inputs/FR/irve-source-review.json.gz) fournit les identifiants d’offres, d’EVSE et des stations antérieures et actuelles. Il signale 29 401 offres Electra à revoir, touchant 19 555 identifiants de station, et 26 243 offres Electroverse, touchant 11 608 identifiants de station. Les deux ensembles peuvent se recouper. Le rapport maintient le blocage de l’admission automatique des tarifs bruts et distingue la collecte fournisseur de la jointure nationale.

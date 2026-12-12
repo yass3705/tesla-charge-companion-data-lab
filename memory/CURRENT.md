@@ -1,3 +1,7 @@
+## 12 décembre 2026 — Vérification des sources servies
+
+[Audit des sources](G9_SOURCE_INCLUSION_20261212.md) sur les neuf pays et les 135 entrées Data Lab. L’exhaustivité reste ouverte. Le journal conserve les preuves du retour aux données intégrées quand le moteur attendu diffère du pack distant.
+
 ## 12 décembre 2026 — Renouvellement national et REVE partielle
 
 [TCC V9 sur GitHub Pages](https://yass3705.github.io/tesla-charge-companion-production/v9-production-shell/) est publié depuis le 12 décembre à 15:18:56 UTC. Le [relevé Cloud](G9_CLOUD_20261212.md) conserve les preuves du déploiement approuvé, les données indépendantes de la publication Pages, le traitement des sources et les contrôles G9 encore ouverts.

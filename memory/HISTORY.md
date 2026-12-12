@@ -3310,3 +3310,7 @@ Run 46316868819 SUCCESS, artifact 15332456019 377354 bytes SHA256 4f02f3672a706d
 ## 2026-12-12 — Publication GitHub Pages approuvée
 
 Déploiement 8497311794 réussi. Le watchdog a vérifié huit ressources de l’adresse définitive. La première génération de données indépendante est publiée. [Preuves et contrôles G9](G9_CLOUD_20261212.md).
+
+## 2026-12-12 — Vérification des sources servies sur GitHub Pages
+
+Comparaison des 63 entrées runtime avec le pack de données public et examen des 135 identifiants de collecte Data Lab. [Sources, preuves et écarts](G9_SOURCE_INCLUSION_20261212.md).
