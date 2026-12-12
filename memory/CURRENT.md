@@ -1,6 +1,6 @@
 ## 12 décembre 2026 — Vérification des sources servies
 
-[Audit des sources](G9_SOURCE_INCLUSION_20261212.md) sur les neuf pays et les 135 entrées Data Lab. Le build de publication `49022089995` a passé les contrôles et attend le job `deploy` de l’environnement GitHub Pages protégé. L’exhaustivité reste ouverte. Le journal distingue la génération réellement servie, les correctifs fusionnés et les sources à requalifier.
+[Audit des sources](G9_SOURCE_INCLUSION_20261212.md) sur les neuf pays et les 135 entrées Data Lab. Le build `49022089995` est publié sur l’adresse GitHub Pages depuis 20:37:32 UTC. Les recherches post-publication et les sources sont relevées dans le journal associé. L’exhaustivité reste ouverte. Le journal distingue la génération réellement servie, les correctifs fusionnés et les sources à requalifier.
 
 ## 12 décembre 2026 — Renouvellement national et REVE partielle
 
