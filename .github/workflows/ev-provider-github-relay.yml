@@ -34,7 +34,7 @@ jobs:
       - name: Preserve the operating interval after a successful parent
         if: github.event_name == 'workflow_run'
         run: sleep 900
-      - name: Fetch GitHub state and immutable boundary without executing branch code
+      - name: Fetch GitHub state, immutable boundary and guarded ref handoff
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

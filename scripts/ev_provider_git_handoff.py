@@ -28,7 +28,20 @@ def gh(path, *, query=(), body=None):
     result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **args)
     if result.returncode:
         # Never copy unsanitized provider or GitHub error bodies into logs.
-        raise RuntimeError("github_operation_unconfirmed")
+        stderr = result.stderr.decode(errors="replace").lower()
+        match = re.search(r"\bhttp (\d{3})\b", stderr)
+        code = match.group(1) if match else "unknown"
+        reason = "unclassified"
+        for fragment, label in (
+            ("refusing to allow", "ref_write_rejected"),
+            ("repository rule violations", "repository_rules"),
+            ("resource not accessible by integration", "integration_permission"),
+            ("reference update failed", "ref_update_failed"),
+        ):
+            if fragment in stderr:
+                reason = label
+                break
+        raise RuntimeError(f"github_operation_unconfirmed: http={code}, reason={reason}")
     return result.stdout
 
 def get(path, **kw):
