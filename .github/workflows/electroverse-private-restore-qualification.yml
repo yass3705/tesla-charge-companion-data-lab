@@ -1,0 +1,31 @@
+name: Test read-only access to the private Electroverse backup
+on:
+  push:
+    branches: [qualify/electroverse-private-restore-20261212]
+    paths: ['.github/workflows/electroverse-private-restore-qualification.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/electroverse-private-restore-20261212'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Restore and verify without using an Actions artifact or calling Electroverse
+        env:
+          GH_TOKEN: ${{ secrets.TCC_STORAGE_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if test -z "$GH_TOKEN"; then
+            echo 'Private storage read credential is not configured in Data Lab.' >&2
+            exit 1
+          fi
+          repo='yass3705/tesla-charge-companion-private-storage'
+          test "$(gh api "repos/$repo" --jq .visibility)" = private
+          cd "$(mktemp -d)"
+          gh release download electroverse-checkpoints-20261212-v1 --repo "$repo" --pattern electroverse-checkpoints.tar
+          tar -xf electroverse-checkpoints.tar
+          printf '%s  checks/15982589327.zip\n' bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121 | sha256sum -c
+          sha256sum -c SHA256SUMS
+          for p in checks/*.zip; do unzip -tq "$p"; done
