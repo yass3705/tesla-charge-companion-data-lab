@@ -53,11 +53,14 @@ def get(path, **kw):
     return json.loads(gh(path, **kw))
 
 def listed(path, key):
-    obj = get(path)
-    rows = obj.get(key)
-    if not isinstance(rows, list) or obj.get("total_count") != len(rows):
-        raise ValueError("github_partial_listing")
-    return rows
+    for attempt in range(4):
+        obj = get(path)
+        rows = obj.get(key)
+        if isinstance(rows, list) and obj.get("total_count") == len(rows):
+            return rows
+        if attempt < 3:
+            time.sleep(2 * (attempt + 1))
+    raise ValueError("github_partial_listing:" + path.split("?", 1)[0])
 
 def worker_is_busy(states):
     for rows in states:
