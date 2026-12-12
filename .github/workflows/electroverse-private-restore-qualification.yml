@@ -8,6 +8,7 @@ permissions: {}
 jobs:
   verify:
     if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref_name == 'qualify/electroverse-private-restore-20261212'
+    environment: electroverse-private-restore
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:
@@ -25,6 +26,7 @@ jobs:
           test "$(gh api "repos/$repo" --jq .visibility)" = private
           cd "$(mktemp -d)"
           gh release download electroverse-checkpoints-20261212-v1 --repo "$repo" --pattern electroverse-checkpoints.tar
+          printf '%s  electroverse-checkpoints.tar\n' f961b959bf71444a8f22dc8b5f2365e5c37f8b128fc2beca2917a2a48f6c0d94 | sha256sum -c
           tar -xf electroverse-checkpoints.tar
           printf '%s  checks/15982589327.zip\n' bb40c7cb2638f23467d2f01fd0390a309602a1aa8b3438f2305b7e79d298a121 | sha256sum -c
           sha256sum -c SHA256SUMS
