@@ -1,6 +1,6 @@
 ## 12 décembre 2026 — Renouvellement national et REVE partielle
 
-Les changements de la PR Production #149 et les preuves de sélection des extractions, de requalification des identités IRVE et d'admission REVE sont dans [le relevé Cloud](G9_CLOUD_20261212.md).
+[TCC V9 sur GitHub Pages](https://yass3705.github.io/tesla-charge-companion-production/v9-production-shell/) est publié depuis le 12 décembre à 15:18:56 UTC. Le [relevé Cloud](G9_CLOUD_20261212.md) conserve les preuves du déploiement approuvé, les données indépendantes de la publication Pages, le traitement des sources et les contrôles G9 encore ouverts.
 
 ## 11 décembre 2026 — Reprise Cloud de TCC V9
 

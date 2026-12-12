@@ -3306,3 +3306,7 @@ Run 46316868819 SUCCESS, artifact 15332456019 377354 bytes SHA256 4f02f3672a706d
 3 décembre — Le paquet privé de migration a été vérifié et restauré sur le Mac. Il inclut le dernier snapshot privé, deux retours arrière et les journaux de rapprochement. [SHA et reprise](MAC_PREVIEW_PROGRESS_20261203.md#paquet-privé-de-migration).
 
 3 décembre — Le paquet de migration est transféré en stockage GitHub privé, vérifié par téléchargement authentifié et restauré sur Linux. L’environnement Codex Cloud et le remplacement du consommateur Mac sont préparés. [Reprise et périmètre](MAC_PREVIEW_PROGRESS_20261203.md#reprise-sur-linux-et-codex-cloud).
+
+## 2026-12-12 — Publication GitHub Pages approuvée
+
+Déploiement 8497311794 réussi. Le watchdog a vérifié huit ressources de l’adresse définitive. La première génération de données indépendante est publiée. [Preuves et contrôles G9](G9_CLOUD_20261212.md).
