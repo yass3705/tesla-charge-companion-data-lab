@@ -1,0 +1,36 @@
+name: Electroverse no-write plan handoff qualification
+on:
+  push:
+    branches: [qualify/v9-ev-auto-dry-20261212]
+    paths: ['.github/workflows/ev-provider-no-write-qualification.yml','scripts/ev_provider_no_write_dry.sh']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sender:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      digest: ${{ steps.plan.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python -m pip install shapely==2.1.2
+      - run: bash scripts/ev_provider_no_write_dry.sh
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+  receiver:
+    needs: sender
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python -m pip install shapely==2.1.2
+      - run: bash scripts/ev_provider_no_write_dry.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_DIGEST: ${{ needs.sender.outputs.digest }}
