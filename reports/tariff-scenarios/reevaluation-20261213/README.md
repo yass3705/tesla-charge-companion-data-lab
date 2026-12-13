@@ -1,5 +1,7 @@
 # TCC · Réévaluation des tarifs du 13 décembre 2026
 
+[Prix témoins des neuf pays et registre des extractions](preuves.md)
+
 [Classeur de diagnostic](TCC-tarifs-20261213.xlsx) · [Relations en attente et grilles recalculées](relations-et-grilles.zip) · [Correction Production](https://github.com/yass3705/tesla-charge-companion-production/pull/162)
 
 Données publiques TCC du 13 décembre 2026, révision 8e83d384329e1b14a925be0aca948e926bdbd0ac.
