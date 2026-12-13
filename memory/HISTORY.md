@@ -1,3 +1,7 @@
+## 13 décembre 2026 — Tarifs incalculables
+
+[Liste par type, classeur et relations à contrôler](../reports/tariff-scenarios/reevaluation-20261213/README.md) et [preuves de recette](G9_SOURCE_INCLUSION_20261212.md#réévaluation-du-13-décembre-2026). Production #162 fusionnée. Sur 78 offres Electra eMSP historiques, 35 calculs sont rétablis en rejeu, 33 relations ont changé de station et 10 tarifs ne documentent pas l’énergie. Garder G9 ouverte. Vérifier la [publication du moteur](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49046952299) avant de le déclarer servi.
+
 ## 12 décembre 2026 — Renouvellement national et REVE partielle
 
 Les changements de la PR Production #149 et les preuves de sélection des extractions, de requalification des identités IRVE et d'admission REVE sont dans [le relevé Cloud](G9_CLOUD_20261212.md).

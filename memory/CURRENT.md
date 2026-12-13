@@ -1,3 +1,7 @@
+## 13 décembre 2026 — Tarifs incalculables
+
+[Liste par type, classeur et relations à contrôler](../reports/tariff-scenarios/reevaluation-20261213/README.md) et [preuves de recette](G9_SOURCE_INCLUSION_20261212.md#réévaluation-du-13-décembre-2026). Production #162 fusionnée. Sur 78 offres Electra eMSP historiques, 35 calculs sont rétablis en rejeu, 33 relations ont changé de station et 10 tarifs ne documentent pas l’énergie. Garder G9 ouverte. Vérifier la [publication du moteur](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49046952299) avant de le déclarer servi.
+
 ## 12 décembre 2026 — Bois-d’Arcy et Dole
 
 La [mémoire de recette](G9_SOURCE_INCLUSION_20261212.md) décrit la publication 49027586711 vérifiée, le renouvellement des données, puis les corrections de la PR 161 et leurs contrôles Chrome. Suivre la [publication 49035249503](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49035249503) et le rejeu de la branche Production `verify/bois-arcy`. La recette G9 reste ouverte.
