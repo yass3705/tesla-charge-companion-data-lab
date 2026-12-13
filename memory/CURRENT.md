@@ -1,3 +1,7 @@
+## 13 décembre 2026 — Congestion globale et aperçu par station
+
+La [PR 165](https://github.com/yass3705/tesla-charge-companion-production/pull/165), commit 6da1dda7d05155ba6bc65026abafb11a4a4f1f85, est [publiée sur GitHub Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106548187). Sans heure de fin, seul le choix près de l’objectif batterie modifie le classement. La tuile affiche un aperçu indépendant en conservant sa position. Le [contrôle de navigation des neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106871292) est passé. G9 reste à valider par l’utilisateur.
+
 ## 13 décembre 2026 — Paris à 50 km et congestion par station
 
 La [PR 164](https://github.com/yass3705/tesla-charge-companion-production/pull/164) est [publiée sur GitHub Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49103401221). Le [contrôle de navigation](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49103708220) a effectué les recherches dans les neuf pays aux deux largeurs. G9 reste à valider par l’utilisateur.
