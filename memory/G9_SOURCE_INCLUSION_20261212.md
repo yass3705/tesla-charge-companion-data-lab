@@ -419,3 +419,28 @@ La [PR 165](https://github.com/yass3705/tesla-charge-companion-production/pull/1
 Le [test navigateur sur Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106890373) a vérifié la station FRELCP13642682 à 1 km autour de ses coordonnées, le 12 décembre à 9 h 45, batterie de 20 à 100 %, sans requête de trajet public. Direct et Electra passent chacun de 51,41 € à 29,40 €. L’aperçu conserve la septième place. La désactivation globale reclasse la station troisième. L’aperçu inverse conserve la troisième place. La réactivation globale rétablit le classement initial. Ces positions observées ne sont pas des seuils de validation.
 
 Après le [renouvellement](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106887823), le premier test a détecté le pointeur précédent 8af558d1 en cache. Le [second passage sans modification](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49107285805/attempts/2) a vérifié la révision 04100a07bc7acfffc41c8c564e9ff8aca6df94a0 et les mêmes montants sur les écrans de 1 280 et 390 px.
+
+## 13 décembre 2026 — Accès grand public et noms de lieux
+
+La [PR 166](https://github.com/yass3705/tesla-charge-companion-production/pull/166), commit f7d36c855b34ebdfc69bb5bd18a94eebbc3f788c, a été [publiée sur GitHub Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49111117576). Les [recherches des neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49111465535) ont passé les contrôles de navigation. G9 reste à valider par l’utilisateur.
+
+Le [renouvellement](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49111484650) a sélectionné 727483c74ca1f6776f8552e553ba9e81292c97df. Le script Production scripts/audit_v9_places.cjs rejoue les inventaires nationaux sur les fichiers publiés. Le décompte porte sur les fiches après résolution des identités et avant regroupement en tuiles. Il ne prouve pas l’accès physique. Les nombres observés ne sont pas des seuils.
+
+| Pays | Fiches | Retraits et exclusions antérieures | Lieux à vérifier hors classement | Intitulés modifiés |
+|---|---:|---:|---:|---:|
+| France | 53 562 | 16 | 114 | 2 462 |
+| Pays-Bas | 88 177 | 0 | 26 | 23 |
+| Belgique | 18 437 | 0 | 4 | 0 |
+| Allemagne | 63 524 | 0 | 0 | 18 |
+| Espagne | 13 982 | 0 | 0 | 271 |
+| Italie | 29 187 | 0 | 0 | 0 |
+| Suisse | 13 037 | 3 | 13 | 0 |
+| Royaume-Uni | 23 400 | 29 | 6 | 15 |
+| Maroc | 182 | 0 | 0 | 0 |
+| Total | 303 488 | 48 | 163 | 2 789 |
+
+Sur le reste, 46 102 fiches indiquent un accès déclaré, 16 020 demandent de vérifier les conditions ou l’établissement et 241 155 restent sans indication exploitable. Les horaires, le tarif et la présence de places PMR ne suffisent pas à établir l’accès. Les codes IRVE sont issus du CSV vérifié de la même collecte et des identifiants de points retenus. Ni le CSV brut ni les observations libres ne sont publiés. Les restrictions de stationnement DOT-NL et OCPI sont exploitées quand elles existent.
+
+Les 89 fiches IRVE Safran Nacelles LH sont déclarées libres mais le [siège et site industriel](https://www.safran-group.com/fr/implantations/france/safran-nacelles-gonfreville-lorcher-2077788) ne confirme pas l’entrée du grand public sur ces parkings. Elles restent consultables hors classement et hors carte. Le nom de l’établissement repose sur les données physiques de la fiche. Les prix eMSP et la seule proximité géographique ne sont pas des preuves d’enseigne. Les quatre magasins ALDI ont été recoupés avec les fiches officielles de [Harfleur](https://www.aldi.fr/magasins-et-horaires-d-ouverture/harfleur/21-route-d%27oudalle/3435802.html), [Yvetot](https://www.aldi.fr/magasins-et-horaires-d-ouverture/yvetot/60-rue-joseph-coddeville/3436077.html), [Graville](https://www.aldi.fr/magasins-et-horaires-d-ouverture/le-havre/216-boulevard-de-graville/3435752.html) et [Caucriauville](https://www.aldi.fr/magasins-et-horaires-d-ouverture/le-havre/35-rue-adele-robert/3436094.html).
+
+Le [contrôle final sur la révision renouvelée](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49112021602) a vérifié à 1 280 et 390 px les 89 fiches Safran isolées, les quatre intitulés ALDI de la liste et du classement de la carte, les recherches à 50 km de Paris et les choix de congestion à Bonneuil.

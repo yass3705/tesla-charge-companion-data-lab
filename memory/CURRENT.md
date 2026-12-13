@@ -1,3 +1,7 @@
+## 13 décembre 2026 — Accès grand public et noms de lieux
+
+La [PR 166](https://github.com/yass3705/tesla-charge-companion-production/pull/166), commit f7d36c855b34ebdfc69bb5bd18a94eebbc3f788c, a été [publiée sur GitHub Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49111117576). Les [recherches des neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49111465535) ont passé les contrôles de navigation. G9 reste à valider par l’utilisateur.
+
 ## 13 décembre 2026 — Congestion globale et aperçu par station
 
 La [PR 165](https://github.com/yass3705/tesla-charge-companion-production/pull/165), commit 6da1dda7d05155ba6bc65026abafb11a4a4f1f85, est [publiée sur GitHub Pages](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106548187). Sans heure de fin, seul le choix près de l’objectif batterie modifie le classement. La tuile affiche un aperçu indépendant en conservant sa position. Le [contrôle de navigation des neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49106871292) est passé. G9 reste à valider par l’utilisateur.
