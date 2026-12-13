@@ -1,8 +1,8 @@
 # TCC · Problèmes tarifaires ouverts au 13 décembre 2026
 
-[Classeur filtrable](TCC-tarifs-20261213.xlsx) · [Relations IRVE en attente](relations-et-grilles.zip) · [Contrôles précédents](preuves.md) · [Production #163](https://github.com/yass3705/tesla-charge-companion-production/pull/163)
+[Classeur filtrable](TCC-tarifs-20261213.xlsx) · [Relations IRVE en attente](relations-et-grilles.zip) · [Contrôles de la publication](preuves.md) · [Production #163](https://github.com/yass3705/tesla-charge-companion-production/pull/163)
 
-Problèmes ouverts au 13 décembre 2026. Rejeu du moteur 1807e87 sur les entrées de la révision df0f3c1cd39ef5a317ac5d6228981f4822274784.
+Problèmes ouverts au 13 décembre 2026. Rejeu du moteur 1807e87 sur les entrées de la révision ec93b9f0b61fa3b5117801f4e399475f59eb11a0.
 
 Diagnostic contient uniquement les lignes présentant une alerte. Les colonnes vides indiquent une donnée absente, indéterminée ou un calcul refusé.
 
@@ -18,7 +18,7 @@ Les montants des scénarios réussis restent visibles pour faciliter le débogag
 
 La cause principale compte une fois par ligne tarifaire. Les codes détaillent les causes simultanées. Les liens web documentent des règles sans garantir un montant local.
 
-La version réellement en ligne doit être vérifiée séparément dans GitHub Pages.
+Publication GitHub Pages du 13 décembre 2026, run 49097287146. Le rejeu complet des lignes est distinct des contrôles dans Chrome.
 
 ## Alertes à instruire
 
@@ -31,11 +31,11 @@ La version réellement en ligne doit être vérifiée séparément dans GitHub P
 |Horloge IZIVIA|2|Confirmer le départ du compteur de dépassement pour les sessions longues.|
 |Chevauchement|16|Vérifier la priorité des règles concurrentes.|
 |Créneau absent|14|Vérifier le fuseau, le jour et les trous de grille.|
-|Composante absente|28|Contrôler les restrictions de puissance, de durée et le jour.|
-|Après-charge sur plusieurs créneaux|30|Découper le stationnement indépendamment de la charge, contrôler les arrondis.|
+|Composante absente|30|Contrôler les restrictions de puissance, de durée et le jour.|
+|Après-charge sur plusieurs créneaux|37|Découper le stationnement indépendamment de la charge, contrôler les arrondis.|
 |Changement de créneau|947|Vérifier le découpage des composantes et la facturation unique du forfait.|
 |Supplément seul inconnu|8435|Conserver la base et confirmer franchise et prix après charge.|
-|Total signalé|14676|Une cause principale par ligne|
+|Total signalé|14685|Une cause principale par ligne|
 
 ## Documentation des cas ouverts
 

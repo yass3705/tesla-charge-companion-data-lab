@@ -383,3 +383,19 @@ La [PR 163](https://github.com/yass3705/tesla-charge-companion-production/pull/1
 Les tarifs multiples Electra ne sont admis que si leurs en-têtes commerciaux et leurs calculs indépendants concordent. Les périodes complémentaires à prix identique ne sont arrondies qu’une fois. Sur les entrées df0f3c1c, le moteur 1807e87 a évalué 469 264 lignes avant classement. 1 026 alertes françaises et 2 522 espagnoles ont disparu dans les scénarios testés. Les 14 676 lignes encore signalées comprennent 8 435 cas où seul le supplément reste inconnu. Le [classeur](../reports/tariff-scenarios/reevaluation-20261213/README.md) ne contient plus les cas résolus. Les relations à vérifier sont séparées des prix. Les décomptes sont des observations de ce rejeu, jamais des seuils.
 
 Le propriétaire demande de retirer uniquement la revue humaine de github-pages. La requête de mise à jour de l’environnement a reçu HTTP 403. Conserver la politique de branche main et le refus de contournement administrateur. Ne pas modifier les accès. G9 reste ouverte. En cas de régression de la PR 163, revenir à a46b9cd avec ses données compatibles.
+
+## 13 décembre 2026 — Remplacement de la publication expirée
+
+Le propriétaire a supprimé la validation manuelle. L’environnement github-pages ne garde que la règle de branche main avec contournement administrateur désactivé. L’ancienne tentative 49050218345 a expiré. Le [nouveau déploiement](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49097287146) de 974666cff801669e4115b1b9a00788e018a2e217 a réussi sans approbation. Le manifeste 2026-12-13-r49097287146 a été vérifié sur [le site définitif](https://yass3705.github.io/tesla-charge-companion-production/v9-production-shell/).
+
+[Avant](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49097795497) et [après](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49098174046) le [renouvellement indépendant des données](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49097780566), Chrome a chargé les offres du site à 390 et 1 280 pixels. Les calculs suivants utilisent le moteur publié sur les offres exactes récupérées par la recherche, avec 20 kWh et des départs locaux le 14 décembre.
+
+| Prise | Contrôle | Totaux |
+|---|---|---|
+| Mantes-la-Jolie · FRBE3E783610101 · Electra eMSP | Départ 8 h, charge 3 h, puis 0 ou 10 h branché en supplément | 7,00 € et 10,00 € |
+| Casalbordino · ITDUFE0003991 · Duferco | Une heure à partir de 7 h 30 ou 7 h | 14,80 € et 10,40 € |
+| Fira Gran Via · ESESXE23XC11M2J03DB001541 · Endesa | Départs à 22 h 59 et 23 h | 7,018 € et 6,05 € |
+
+La révision ec93b9f0b61fa3b5117801f4e399475f59eb11a0 contient 18 093 offres REVE partielles du 13 décembre 09 h 50 UTC. Le classeur actualisé recense 14 685 alertes sur 471 111 lignes testées, dont 8 435 suppléments seuls à confirmer. Les neuf alertes supplémentaires sont espagnoles. Les scénarios du classeur ne couvrent pas toutes les conditions. La validation G9 reste ouverte.
+
+Le premier contrôle strict après renouvellement a reçu l’ancien pointeur df0f3c1c et refusé de valider le chargement. Le [second passage sans modification des assertions](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49098161258/attempts/2) a confirmé ec93b9f0 sur les deux écrans et la recherche dans les neuf pays. [Prix témoins et dates](../reports/tariff-scenarios/reevaluation-20261213/preuves.md).
