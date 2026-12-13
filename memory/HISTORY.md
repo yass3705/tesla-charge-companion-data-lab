@@ -1,3 +1,7 @@
+## 13 décembre 2026 — Tarifs par créneau et problèmes ouverts
+
+La PR 162 est publiée et le renouvellement df0f3c1c a été contrôlé en ligne sur les neuf pays. La [correction suivante](https://github.com/yass3705/tesla-charge-companion-production/commit/974666cff801669e4115b1b9a00788e018a2e217) est fusionnée après [contrôles globaux réussis](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49049776666). [Publication de la PR 163](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49050218345) à vérifier indépendamment. [Classeur des seuls problèmes restants](../reports/tariff-scenarios/reevaluation-20261213/README.md) et [méthode de calcul et sources](G9_SOURCE_INCLUSION_20261212.md#13-décembre-2026--règles-des-opérateurs-et-diagnostic-filtré). La suppression demandée de la revue GitHub Pages nécessite un accès administrateur, refus API 403. G9 ouverte.
+
 ## 13 décembre 2026 — Tarifs incalculables
 
 [Prix témoins sur Pages et dates des sources](../reports/tariff-scenarios/reevaluation-20261213/preuves.md). Le build de publication 49046952299 a réussi. Le déploiement attend la revue de l’environnement github-pages, l’approbation par intégration ayant reçu HTTP 403.

@@ -1,15 +1,15 @@
 # Prix témoins de la version déjà publiée
 
-[Contrôle de GitHub Pages sur les neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49046350585) · [Preuves navigateur](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49046350585/artifacts/16647925388)
+[Contrôle de GitHub Pages sur les neuf pays](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49049595585) · [Preuves navigateur](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/49049595585/artifacts/16648703727)
 
-Ces exemples proviennent du site avec le moteur de la PR 161 et les données 8e83d384 du 13 décembre 2026. Ils précèdent la publication du moteur de la PR 162. Le contrôle porte sur 45 kWh en Direct, en devise d’origine. Les dates indiquées sont celles des fichiers ou relevés disponibles en 2026.
+Ces exemples proviennent du site avec le moteur de la PR 162 et les données df0f3c1c du 13 décembre 2026. Ils précèdent la publication du moteur de la PR 163. Le contrôle porte sur 45 kWh en Direct, en devise d’origine. Les dates indiquées sont celles des fichiers ou relevés disponibles en 2026.
 
 |Pays|Source|Fournisseur|kW|Calcul|Total|Limite|
 |---|---|---|---:|---|---:|---|
 |FR|Bump du 01/09, IRVE du 12/12|Bump direct|7.4|QPark - Free - Base Tarif, gratuité explicite sur cette prise|0,00 EUR|Vérifier la validité actuelle de cette grille ancienne.|
 |NL|DOT-NL du 12/12|Velian|11|45 × 0,3872|17,42 EUR|Les autres offres peuvent dépendre du créneau.|
 |BE|NAP du 06/12|EVECHARGE|7.36|45 × 0,45 × 1,21|24,50 EUR|Distinguer le prix hors taxe.|
-|DE|Tesla, mise à jour pays du 10/10|Tesla|250|45 × 0,29|13,05 EUR|Dernière date de la fiche du 22/07.|
+|DE|Tesla, mise à jour pays du 10/10|Tesla|250|45 × 0,26|11,70 EUR|Dernière date de la fiche du 22/07.|
 |ES|REVE du 13/12|Telpark|22|45 × 0,390033|17,55 EUR|Extraction partielle de 16 246 offres disponibles.|
 |IT|Grilles Italie compilées le 30/08|Enel X Way|2.3|45 × 0,58 au tarif de nuit fixé au départ|26,10 EUR|Le tarif de jour est de 0,67 €/kWh.|
 |CH|Base du 12/12 et tarifs du 15/10|Saascharge|22|45 × 0,50 + 13,339921 de durée|35,84 CHF|Prix en CHF. La base a été renouvelée depuis la grille.|
@@ -23,7 +23,7 @@ Ces exemples proviennent du site avec le moteur de la PR 161 et les données 8e8
 |FR|FR:national:FRBMPP649747P|bump-direct-frbmpebmp0640|
 |NL|NL:national:NL:VLN:E662CA57-0685-4B8C-AFA6-72F9D8B4B8E6|netherlands-dotnl-national:NL:VLN:E662CA57-0685-4B8C-AFA6-72F9D8B4B8E6:dotnl-0-ac-11_0|
 |BE|BE:national:EVECHARGE-91331061|belgium-nap-national:EVECHARGE-91331061:1234886193*1:364236334|
-|DE|tesla-berlin-germany-gleisdreieck|tesla-direct:main|
+|DE|tesla-berlin-germany-alexanderplatz|tesla-direct:main|
 |ES|ES:national:b58ec81b-ef46-4ea4-9098-5dcd4f3f27dc|es:reve:direct:05393a31-68f1-4f7c-bf01-0505019837ad|
 |IT|IT:national:65e745d4c4b1cc5d63061c14|it:direct:IT*ENX*E18XP22T5LB4U000353*1|
 |CH|CH:national:CH*SCH:P22233398|ch:saascharge:CH-SCH-EQ43Z511607SCH:direct|
@@ -94,10 +94,10 @@ Une date absente indique que le registre ne documente pas de reçu récent pour 
 |FR|france-izivia-fast-connector-correction|disabled|—|—|
 |FR|france-izivia-fast-direct-exact|Dernière version vérifiée|2026-12-05T17:36:00.186184+00:00|—|
 |FR|france-electra-direct-exact|Sans reçu récent|—|—|
-|FR|france-spie-metropolis-direct-exact|Reçu accepté|2026-12-12T02:01:36.958865Z|[48916122468](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468)|
+|FR|france-spie-metropolis-direct-exact|Reçu accepté|2026-12-13T00:43:37.304499Z|[49046793212](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49046793212)|
 |NL|netherlands-dotnl-national|Reçu accepté|2026-12-12T18:28:56.799589+00:00|[49010092817](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49010092817)|
 |BE|belgium-nap-national|Reçu accepté|2026-12-06T15:43:23.317579+00:00|[47668182461](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47668182461)|
 |FR|france-e55c-exact|Sans reçu récent|—|—|
 |BE|energyvision-be-official|Reçu accepté|2026-12-12T21:06:54.806806+00:00|[49026259699](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49026259699)|
-|FR|france-driveco-exact-direct|Partiel|2026-12-12T01:57:52.705750Z|[48916122468](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48916122468)|
+|FR|france-driveco-exact-direct|Partiel|2026-12-13T00:39:35.272629Z|[49046793212](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/49046793212)|
 |FR|france-labornebleue-live|Reçu accepté|2026-12-12T03:26:35.145739Z|[48925046608](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48925046608)|

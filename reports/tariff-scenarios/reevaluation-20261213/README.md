@@ -1,32 +1,68 @@
-# TCC · Réévaluation des tarifs du 13 décembre 2026
+# TCC · Problèmes tarifaires ouverts au 13 décembre 2026
 
-[Prix témoins des neuf pays et registre des extractions](preuves.md)
+[Classeur filtrable](TCC-tarifs-20261213.xlsx) · [Relations IRVE en attente](relations-et-grilles.zip) · [Contrôles précédents](preuves.md) · [Production #163](https://github.com/yass3705/tesla-charge-companion-production/pull/163)
 
-[Classeur de diagnostic](TCC-tarifs-20261213.xlsx) · [Relations en attente et grilles recalculées](relations-et-grilles.zip) · [Correction Production](https://github.com/yass3705/tesla-charge-companion-production/pull/162)
+Problèmes ouverts au 13 décembre 2026. Rejeu du moteur 1807e87 sur les entrées de la révision df0f3c1cd39ef5a317ac5d6228981f4822274784.
 
-Données publiques TCC du 13 décembre 2026, révision 8e83d384329e1b14a925be0aca948e926bdbd0ac.
+Diagnostic contient uniquement les lignes présentant une alerte. Les colonnes vides indiquent une donnée absente, indéterminée ou un calcul refusé.
 
-Moteur Production 3818feb en rejeu local sur les données publiées. Le résultat ne certifie pas la mise en ligne du moteur.
+Historique ouvert contient uniquement les cas non résolus de la matrice du 11 octobre. Les 10 offres sans énergie figurent aussi dans Diagnostic.
 
-Les 78 identifiants historiques sont dédupliqués. Les 33 changements de station sont exclus des tarifs chargés.
+Les 33 changements de station IRVE sont retenus avant calcul. Ne pas additionner les deux onglets. Les montants des grilles en attente ne sont pas publiables.
 
-Bilan par ligne tarifaire chargée, avant jointure à la prise et classement. Une ligne peut couvrir plusieurs points.
+A et B simulent 20 kWh en 60 min, de 20 à 70 %, débranchement immédiat. Départs le 14/12 à 09 h UTC et le 13/12 à 21 h UTC.
 
-Les stations sans offre, les sources privées et les offres retenues avant chargement ne sont pas comptées comme des erreurs de calcul.
+C commence le 14/12 à 18 h 30 UTC avec 190 min supplémentaires après charge. Les tests à 20 kW sont synthétiques et indépendants de la puissance réelle.
 
-A, B et C sont des tests synthétiques de 20 kWh en 60 min, de 20 à 70 %, même si la puissance du point diffère.
+Les montants des scénarios réussis restent visibles pour faciliter le débogage. Devise source, hors abonnement. Les scénarios ne couvrent pas tous les créneaux.
 
-A commence le 14/12 à 09 h UTC, B le 13/12 à 21 h UTC. Débranchement immédiat dans les deux cas.
+La cause principale compte une fois par ligne tarifaire. Les codes détaillent les causes simultanées. Les liens web documentent des règles sans garantir un montant local.
 
-C commence le 14/12 à 18 h 30 UTC avec 190 min de stationnement supplémentaire. Montants en devise source, hors abonnement.
+La version réellement en ligne doit être vérifiée séparément dans GitHub Pages.
 
-Cellule vide si preuve insuffisante, session non calculée ou total incertain. Les colonnes de station restent vides sans lien unique.
+## Alertes à instruire
 
-Diagnostic conserve chaque code. Bilan ne retient que le premier motif selon l’ordre des lignes, même si plusieurs codes coexistent.
+|Cause principale|Lignes|Contrôle|
+|---|---:|---|
+|Validité dépassée|186|Demander la grille en vigueur.|
+|Devise incertaine|1|Vérifier la devise à Dartford avant conversion.|
+|Énergie sans prix confirmé|3489|Obtenir le prix énergie ou la preuve de gratuité. Un forfait nul ne suffit pas.|
+|Frais différés|1528|Vérifier le compteur de durée, les bornes des paliers et la phase facturée.|
+|Horloge IZIVIA|2|Confirmer le départ du compteur de dépassement pour les sessions longues.|
+|Chevauchement|16|Vérifier la priorité des règles concurrentes.|
+|Créneau absent|14|Vérifier le fuseau, le jour et les trous de grille.|
+|Composante absente|28|Contrôler les restrictions de puissance, de durée et le jour.|
+|Après-charge sur plusieurs créneaux|30|Découper le stationnement indépendamment de la charge, contrôler les arrondis.|
+|Changement de créneau|947|Vérifier le découpage des composantes et la facturation unique du forfait.|
+|Supplément seul inconnu|8435|Conserver la base et confirmer franchise et prix après charge.|
+|Total signalé|14676|Une cause principale par ligne|
 
-Les 21 tests distincts du 11 octobre utilisent 20 kWh et les durées indiquées. Les contrôles de nuit portent sur le plafond SIGEIF.
+## Documentation des cas ouverts
 
-Une absence d’alerte dans ces scénarios ne garantit ni la couverture du pays ni la validité de toutes les sessions.
+- [Electra](https://intercom.help/go-electra/fr/articles/13673440-les-frais-d-occupation) — Le seuil de 80 % et la fréquentation concernent les stations Electra. Ne pas généraliser aux réseaux partenaires.
+- [DRIVECO](https://driveco.com/cgvu) — Montant propre au point et affiché sur place, dans le portail ou dans l’application.
+- [Belib](https://belib.paris/assets/pdf/belib-charging-tariffs-fr-en.pdf) — Confirmer le tarif résident actuel et l’arrondi du quart d’heure lors du changement de plage.
+- [Révéo](https://reveocharge.com/tarifs) — La durée est celle de la connexion. Il manque la grille locale sans trou et les seuils par station.
+- [YES55](https://yes55.fr/faq) — Tarif propre à la station et au fournisseur. Arbitrer les chevauchements sur la borne.
+- [MobiSDEC](https://www.sdec-energie.fr/app/uploads/2026/08/ctaf_irve_cgu_2026_projet_cs_du_24_fev_2026.pdf) — Vérifier la grille locale, les exceptions de nuit et les heures manquantes.
+- [IZIVIA](https://izivia.com/installation-bornes-de-recharge/izivia-bornes-recharge-ultra-rapide-mcdonalds-france) — Pas de preuve du départ du compteur de dépassement ni du prix des autres sites IZIVIA via Electra.
+- [Freshmile](https://www.freshmile.com/aide-contact?sa=X) — La documentation générale ne tranche pas les paliers ou les changements de station.
+- [Enel On Your Way](https://www.enel.it/content/dam/asset/documenti/enel-x-way/tariffe-abbonamenti/enelx-piani-di-ricarica.pdf) — Pénalités limitées aux stations signalées dans l’application. Vérifier l’éligibilité de la prise, le délai et l’unité.
+- [Duferco](https://dufercoenergia.com/dufercomobility/servizi-ricarica) — Tarif le plus élevé pendant la charge appliqué. Le supplément après charge reste à confirmer par station.
+- [Ewiva](https://ewiva.com/comunicato_stampa/ewiva-nuove-tariffe-agosto-2026/) — Le tarif carte est documenté. La règle après recharge reste à confirmer.
+- [Repower](https://www.repower.com/it/e-mobility/network-di-ricarica/repower-charging-net) — Aucune durée de franchise applicable à toutes les prises établie.
+- [Free To X](https://freeto-x.it/colonnine-ricarica-auto/pagamento-con-carta-di-credito) — Montant et durée du stationnement après charge non établis pour cette prise.
+- [Allego](https://www.allego.eu/overstay-fee/) — Le site indique 0,2178 GBP/min après 45 min et uniquement hors charge. Le flux par prise indique 12,96 GBP/h soit 0,216 GBP/min et un palier nul à 345 min. Confirmer montant et plafond.
+- [Tesla](https://www.tesla.com/en_gb/support/charging/supercharging) — Dartford demande une preuve locale de la devise et du prix.
+- [Stella](https://stellapower.eu/faq-items/connectietarief-wat-is-het) — Vérifier l’arrondi des minutes et le passage de créneau sur ce point.
+- [PowerGo](https://www.powergo.es/tarifas-de-recarga-dinamicas) — Prix dynamique limité aux périodes publiées. Il manque le créneau de la simulation.
+- [Powy](https://powy.energy/es/cargar-el-vehiculo/costi-di-ricarica) — Confirmer les fenêtres et la priorité de la règle de stationnement.
+- [Santa Perpètua](https://www.staperpetua.cat/temes/vehicle-electric/preus-xarxa-publica-de-recarrega-de-vehicles-electrics) — La durée varie par station et par plage horaire. Vérifier l’identité exacte et la durée de stationnement.
+- [ELECTROMAPS](https://www.electromaps.com/es/terms-and-conditions) — Vérifier l’arrondi au kWh au passage de créneau.
+- [EDP](https://www.edpenergia.es/empresas/edp-charge) — Vérifier la date de validité et la règle applicable au changement de plage.
+
+Pour les autres opérateurs, les sources consultées ne permettent pas de trancher le cas de la prise concernée. Les vérifications de relations IRVE dans le ZIP sont séparées des erreurs de calcul.
+
 
 ## Cas historiques par type
 
@@ -75,52 +111,3 @@ Une absence d’alerte dans ces scénarios ne garantit ni la couverture du pays 
 |3 · Prix absent|Izivia|FROTHEOTHR5821|CCI - Oust Marest - Oust-Marest|FROTHPOTHR5821|
 |3 · Prix absent|Izivia|FROTHEOTHR5831|CCI - Oust Marest - Oust-Marest|FROTHPOTHR5831|
 |3 · Prix absent|Izivia|FROTHEOTHR5841|CCI - Oust Marest - Oust-Marest|FROTHPOTHR5841|
-|4 · Calcul rétabli|Easy Charge|FRECHECQQWX1|CUCQ - Place Jean Sapin|FRECHPCQQWX|
-|4 · Calcul rétabli|Easy Charge|FRECHECQQWX2|CUCQ - Place Jean Sapin|FRECHPCQQWX|
-|4 · Calcul rétabli|Freshmile|FRS80EBGGJ1|TE80 - Saint-Quentin-la-Motte - Parking Eglise|FRS80PSTQUENTEGLISE|
-|4 · Calcul rétabli|Freshmile|FRS80EBGGJ2|TE80 - Saint-Quentin-la-Motte - Parking Eglise|FRS80PSTQUENTEGLISE|
-|4 · Calcul rétabli|Freshmile|FRS80ECETB1|TE80 - Friville-Escarbotin - Mairie|FRS80PWBRCYE|
-|4 · Calcul rétabli|Freshmile|FRS80ECETB2|TE80 - Friville-Escarbotin - Mairie|FRS80PWBRCYE|
-|4 · Calcul rétabli|Freshmile|FRS80EFAEC1|TE80 - Mers-les-Bains - Canadiens|FRS80PSTFUZJ|
-|4 · Calcul rétabli|Freshmile|FRS80EFAEC2|TE80 - Mers-les-Bains - Canadiens|FRS80PSTFUZJ|
-|4 · Calcul rétabli|Freshmile|FRS80EFAKL1|TE80 - Friaucourt - Mairie|FRS80PBEEUFP|
-|4 · Calcul rétabli|Freshmile|FRS80EFAKL2|TE80 - Friaucourt - Mairie|FRS80PBEEUFP|
-|4 · Calcul rétabli|Freshmile|FRS80EFMEU1|TE80 - Saint-Quentin-la-Motte - Long Champ|FRS80PZSEFWZ|
-|4 · Calcul rétabli|Freshmile|FRS80EFMEU2|TE80 - Saint-Quentin-la-Motte - Long Champ|FRS80PZSEFWZ|
-|4 · Calcul rétabli|Freshmile|FRS80EHAFQ1|TE80 - Fort-Mahon - Paris|FRS80PFORTMAHONPARIS|
-|4 · Calcul rétabli|Freshmile|FRS80EHAFQ2|TE80 - Fort-Mahon - Paris|FRS80PFORTMAHONPARIS|
-|4 · Calcul rétabli|Freshmile|FRS80EHHCB1|TE80 - Cayeux-sur-Mer - Corderies|FRS80P58C7C56DB5CE3|
-|4 · Calcul rétabli|Freshmile|FRS80EHHCB2|TE80 - Cayeux-sur-Mer - Corderies|FRS80P58C7C56DB5CE3|
-|4 · Calcul rétabli|Freshmile|FRS80EHMHE1|TE80 - Fort-Mahon - Pierre et Vacances Village|FRS80PSJSVRY|
-|4 · Calcul rétabli|Freshmile|FRS80EHMHE2|TE80 - Fort-Mahon - Pierre et Vacances Village|FRS80PSJSVRY|
-|4 · Calcul rétabli|Freshmile|FRS80ESNDF1|TE80 - Friville-Escarbotin - Marettes|FRS80PFRIVILLEESCAR|
-|4 · Calcul rétabli|Pass pass|FRH01E621080011|BERCK - Esplanade Parmentier|FRH01P62108001|
-|4 · Calcul rétabli|Pass pass|FRH01E621080012|BERCK - Esplanade Parmentier|FRH01P62108001|
-|4 · Calcul rétabli|Pass pass|FRH01E621080013|BERCK - Esplanade Parmentier|FRH01P62108001|
-|4 · Calcul rétabli|Pass pass|FRH01E621080014|BERCK - Esplanade Parmentier|FRH01P62108001|
-|4 · Calcul rétabli|Pass pass|FRH01E621080021|BERCK - Place de l'Hôtel de Ville - Sainte Marie|FRH01P62108002|
-|4 · Calcul rétabli|Pass pass|FRH01E621080022|BERCK - Place de l'Hôtel de Ville - Sainte Marie|FRH01P62108002|
-|4 · Calcul rétabli|Pass pass|FRH01E621080031|BERCK - Place Cassin|FRH01P62108003|
-|4 · Calcul rétabli|Pass pass|FRH01E621080032|BERCK - Place Cassin|FRH01P62108003|
-|4 · Calcul rétabli|Pass pass|FRH01E621080041|BERCK-SUR-MER - Parking Rue des Vagues|FRH01P62108004|
-|4 · Calcul rétabli|Pass pass|FRH01E621080042|BERCK-SUR-MER - Parking Rue des Vagues|FRH01P62108004|
-|4 · Calcul rétabli|Pass pass|FRH01E621080051|BERCK-SUR-MER - Place du 18 juin - CINOS|FRH01P62108005|
-|4 · Calcul rétabli|Pass pass|FRH01E621080052|BERCK-SUR-MER - Place du 18 juin - CINOS|FRH01P62108005|
-|4 · Calcul rétabli|Pass pass|FRH01E622890011|ECUIRES - Chemin Blanc|FRH01P62289001|
-|4 · Calcul rétabli|Pass pass|FRH01E622890012|ECUIRES - Chemin Blanc|FRH01P62289001|
-|4 · Calcul rétabli|Pass pass|FRH01E6268800111|RANG DU FLIERS - Rue de l’église|FRH01P62688001|
-|4 · Calcul rétabli|Pass pass|FRH01E62688001222|RANG DU FLIERS - Rue de l’église|FRH01P62688001|
-
-## Lecture des résultats
-
-L’[ancienne matrice](../electra-78-afterminutes-evidence-matrix-2026-10-11.json) contenait 110 observations pour 78 offres. La source Electra eMSP du 19 octobre à 10 h 55 UTC est celle du registre relu le 13 décembre. Les 35 calculs rétablis ont des composantes TIME et PARKING_TIME concordantes et une énergie positive. Une même minute ne compte qu’une fois. Pour 20 kWh, le scénario A donne 9,20 € chez Freshmile, 7,20 € chez Pass Pass et 7,80 € chez Easy Charge. Les scénarios B et C contrôlent la nuit et la durée prolongée. Les 21 tests de référence SIGEIF et Plug Inn, dont les deux formules Charge Pass, retrouvent les montants attendus hors mensualité.
-
-Les 30 premières lignes attendent un contrôle d’identité IRVE, même lorsque les coordonnées coïncident. Les trois suivantes cumulent changement de station et paliers concurrents sans base énergie publiée. Pour les dix offres IZIVIA via Electra eMSP, un montant fixe nul ne prouve pas une recharge gratuite. Ces exclusions ne s’appliquent pas aux autres canaux de la même prise.
-
-## Diagnostic élargi
-
-Sur 469 262 lignes chargées, 18 224 présentent au moins une alerte sur les trois scénarios. Pour 6 787 d’entre elles, seul le supplément après recharge reste à confirmer. Les 11 437 autres comprennent des absences de données et des questions de validité, ainsi que des calculs impossibles uniquement sur certains créneaux. Le classeur contient les 18 224 lignes, leurs codes et les montants exploitables. Les 78 cas historiques recoupent ce diagnostic et ne s’ajoutent pas à ces volumes.
-
-Parmi les 2 554 lignes classées en frais différés, 1 026 ont plusieurs grilles dont les composantes affichées semblent identiques. Vérifier la portée et les conditions propres à chaque grille avant de les dédupliquer. Pour 831 lignes, la source n’indique aucune composante ENERGY. Pour 545, il faut vérifier les paliers ou les restrictions. Les 152 restantes distinguent le stationnement de l’énergie et nécessitent une confirmation de l’origine du délai.
-
-Le ZIP contient les 26 296 lignes Electra avec grille horaire reconstituée et les deux listes distinctes de jointures IRVE en attente, soit 29 401 lignes Electra et 26 243 Electroverse. Ces deux listes ne comptent ni l’inventaire complet des plateformes ni les seuls tarifs incalculables.
