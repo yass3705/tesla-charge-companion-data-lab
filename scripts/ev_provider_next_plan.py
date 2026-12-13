@@ -61,7 +61,9 @@ def next_plan(inventory, geography, config, proof, parent):
     pilot = inventory['allIds'][37700:37800]
     require(len(pilot) == 100 and '2937266' in pilot, 'missing_pilot')
     previous.update(['2937266', *pilot[:6], *pilot[-5:], *[s for s in pilot if s != '2937266'][10:29]])
-    interior = shapely.union_all([shapely.geometry.shape(f['geometry']) for f in geography['features']]).buffer(-0.015)
+    france = shapely.union_all([shapely.geometry.shape(f['geometry']) for f in geography['features']])
+    require(not france.is_empty and france.is_valid, 'france_geometry_invalid')
+    interior = france.buffer(-0.015)
     observations = collections.defaultdict(list)
     for tile, entry in sorted(inventory['tiles'].items()):
         membership = set(entry['ids'])
@@ -71,11 +73,21 @@ def next_plan(inventory, geography, config, proof, parent):
     usable = [(site, rows) for site, rows in observations.items() if all(
         isinstance(lat, (int, float)) and isinstance(lon, (int, float)) for _, lat, lon in rows)]
     flat = [(s, tile, lat, lon) for s, rows in usable for tile, lat, lon in rows]
-    flags = shapely.contains_xy(interior, [x[3] for x in flat], [x[2] for x in flat])
-    excluded = {item[0] for item, good in zip(flat, flags) if not good}
-    candidates = [(s, min(rows)[0]) for s, rows in usable if s not in excluded
-                  and len({(round(lat, 6), round(lon, 6)) for _, lat, lon in rows}) == 1]
-    require(len(candidates) >= 200, 'no_full_fresh_lot')
+    consistent = [(s, min(rows)[0]) for s, rows in usable
+                  if len({(round(lat, 6), round(lon, 6)) for _, lat, lon in rows}) == 1]
+
+    def strictly_inside(shape):
+        flags = shapely.contains_xy(shape, [x[3] for x in flat], [x[2] for x in flat])
+        excluded = {item[0] for item, good in zip(flat, flags) if not good}
+        return [(site, tile) for site, tile in consistent if site not in excluded]
+
+    # Exhaust the exact interior in its own lot before changing the scope.
+    # The next phase includes previously unplanned, consistent points only if
+    # every observation lies strictly inside the same pinned French geometry.
+    candidates = strictly_inside(interior)
+    if not candidates:
+        candidates = strictly_inside(france)
+    require(candidates, 'no_fresh_france_candidates')
     chunks = collections.defaultdict(list)
     for site, tile in sorted(candidates, key=lambda x: (x[1], int(x[0])))[:200]:
         chunks[tile].append(site)

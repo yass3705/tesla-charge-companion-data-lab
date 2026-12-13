@@ -11,9 +11,9 @@ import time
 import os
 from pathlib import Path
 try:
-    from .ev_provider_next_plan import FRANCE, SEED, from_zip, next_plan
+    from .ev_provider_next_plan import FRANCE, SEED, all_planned, from_zip, next_plan
 except ImportError:
-    from ev_provider_next_plan import FRANCE, SEED, from_zip, next_plan
+    from ev_provider_next_plan import FRANCE, SEED, all_planned, from_zip, next_plan
 
 REPO = "yass3705/tesla-charge-companion-data-lab"
 BRANCH = "qualify/v9-ev-provider-first-20261206"
@@ -232,11 +232,20 @@ def main():
         if (archive_proof.get("status") != "tiles_verified" or archive_proof.get("verifiedTiles") != 568
             or archive_proof.get("halt") is not None or archive_proof.get("publication") is not False):
             raise ValueError("inventory_not_admitted")
-        plan=next_plan(from_zip(seed, SEED, "inventory-v2.json"),json.loads(args.geo.read_bytes()),
-                       args.config,from_zip(parent,digest,"proof.json"),
-                       {"artifactId":a,"runId":run["id"],"headSha":head,"sha256":digest})
+        try:
+            plan=next_plan(from_zip(seed, SEED, "inventory-v2.json"),json.loads(args.geo.read_bytes()),
+                           args.config,from_zip(parent,digest,"proof.json"),
+                           {"artifactId":a,"runId":run["id"],"headSha":head,"sha256":digest})
+        except ValueError as error:
+            if str(error) != "no_fresh_france_candidates":
+                raise
+            print(json.dumps({"decision":"no_new_sites_in_pinned_france_inventory",
+                              "parentRun":run["id"], "globalComplete":False}), flush=True)
+            return
     if not args.enable:
-        print(json.dumps({"decision":"verified_no_dispatch","segment":plan["segmentId"],"sites":200,"maxCalls":40}))
+        sites=len(all_planned(plan))
+        print(json.dumps({"decision":"verified_no_dispatch","segment":plan["segmentId"],
+                          "sites":sites,"maxCalls":(sites+4)//5}))
         return
     update_plan(head,plan)
 
