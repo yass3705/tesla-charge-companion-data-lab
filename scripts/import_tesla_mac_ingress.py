@@ -21,20 +21,20 @@ COUNTRIES = {"BE", "CH", "DE", "ES", "FR", "GB", "IT", "LU", "MA", "NL", "PT"}
 
 
 def fetch_ready():
-    url = f"https://api.github.com/repos/{INGRESS}/contents/{READY_PATH}?ref=main"
+    url = f"https://raw.githubusercontent.com/{INGRESS}/main/{READY_PATH}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept":"application/vnd.github+json",
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json",
                                                              "User-Agent":"tcc-datalab-tesla-import"}), timeout=45) as response:
-            item = json.load(response)
+            return json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             return None
         raise
-    import base64
-    return json.loads(base64.b64decode(item["content"]))
 
 
 def fetch_catalogue(commit):
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Mac ingress commit is not immutable")
     url = f"https://raw.githubusercontent.com/{INGRESS}/{commit}/{INGRESS_PATH}"
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent":"tcc-datalab-tesla-import"}), timeout=90) as response:
         return response.read()

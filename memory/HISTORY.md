@@ -1,5 +1,10 @@
 ## 10 décembre 2026 — réarmement après un départ du contrôleur
 
+### 15 décembre 2026 : lecture directe du manifeste Tesla
+
+Le premier import GitHub a été interrompu par la limite REST anonyme avant toute écriture. L’importateur lit désormais le manifeste public GitHub comme fichier, puis vérifie la référence immuable et l’empreinte du catalogue. Sept tests et un import réel en copie locale réussis ; le site n’est pas redéployé par ce flux.
+
+
 ## 15 décembre 2026 : transfert Tesla Mac vers Data Lab
 
 Rétablissement du workflow indépendant d’import du catalogue Tesla validé, manuel ou planifié. Le lot France du 15 décembre a passé en copie locale les contrôles d’intégrité, de sûreté publique et de réimport sans changement (1 185 stations au total). L’importateur ne modifie que le catalogue et son manifeste ; pas d’acquisition fournisseur ni de déploiement du site. Vérifier le manifeste `data/tesla/mac/last-good.json` et l’exécution GitHub avant de considérer le transfert effectif.

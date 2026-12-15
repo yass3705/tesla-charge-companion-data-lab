@@ -1,5 +1,7 @@
 import hashlib
 import json
+import io
+import urllib.error
 import sys
 import tempfile
 import unittest
@@ -60,6 +62,30 @@ class ImportTest(unittest.TestCase):
         prior["updaterRunId"] = 1
         with self.assertRaisesRegex(ValueError, "date rollback"):
             validate(ready(self.second, 2, "2026-10-08"), self.second, prior, self.first)
+
+    def test_ready_read_uses_public_raw_json(self):
+        manifest = {"status": "ready", "updaterRunId": 27}
+        with patch.object(importer.urllib.request, "urlopen",
+                          return_value=io.BytesIO(json.dumps(manifest).encode())) as open_url:
+            self.assertEqual(importer.fetch_ready(), manifest)
+        self.assertEqual(open_url.call_args.args[0].full_url,
+                         f"https://raw.githubusercontent.com/{INGRESS}/main/{importer.READY_PATH}")
+
+    def test_ready_read_distinguishes_absence_from_http_denial(self):
+        for status in (404, 403):
+            error = urllib.error.HTTPError("https://example.invalid", status, "", {}, None)
+            with patch.object(importer.urllib.request, "urlopen", side_effect=error):
+                if status == 404:
+                    self.assertIsNone(importer.fetch_ready())
+                else:
+                    with self.assertRaises(urllib.error.HTTPError):
+                        importer.fetch_ready()
+
+    def test_catalogue_rejects_non_immutable_ref_before_download(self):
+        with patch.object(importer.urllib.request, "urlopen") as open_url:
+            with self.assertRaisesRegex(ValueError, "not immutable"):
+                importer.fetch_catalogue("main")
+        open_url.assert_not_called()
 
     def test_missing_ready_or_failed_download_preserves_last_good(self):
         with tempfile.TemporaryDirectory() as tmp:
