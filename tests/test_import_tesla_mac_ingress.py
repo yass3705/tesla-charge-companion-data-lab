@@ -11,7 +11,6 @@ from scripts.import_tesla_mac_ingress import validate, INGRESS, INGRESS_PATH
 
 ROOT = Path(__file__).resolve().parents[1]
 HISTORY = ROOT / "data/tesla/mac/history"
-CURRENT = ROOT / "data/tesla/mac/catalogue.json"
 
 
 def ready(raw, run, date):
@@ -28,15 +27,18 @@ class ImportTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.first = (HISTORY / "c37e7717d4a19036b49e6c129c2bd00485b900f6.json").read_bytes()
-        cls.second = CURRENT.read_bytes()
+        # The live catalogue changes on every import; derive a stable next lot.
+        rows = json.loads(cls.first)
+        rows.append(dict(rows[0], id="tesla-import-test-fixture"))
+        cls.second = json.dumps(rows, ensure_ascii=False).encode("utf-8")
 
-    def test_two_historic_catalogues_and_rollback_pin(self):
+    def test_historic_catalogue_and_synthetic_successor_preserve_rollback_pin(self):
         prior = {"stationCount": 1178, "countryDates": ready(self.first, 1, "2026-10-08")["countryDates"]}
         first = validate(ready(self.first, 1, "2026-10-08"), self.first, prior, self.first)
         second = validate(ready(self.second, 2, "2026-10-09"), self.second, first, self.first)
         self.assertEqual((first["stationCount"], second["stationCount"]), (1178, 1179))
         self.assertEqual(first["catalogueSha256"], "cac26eb46010c01b9cf09a82511cb9be436f1b23d3579f1ca0706ba4f6b26c7e")
-        self.assertEqual(second["catalogueSha256"], "363af2e80f05a01015889f2be1ece4055c74c3f75d1b804fca66f51d01ef57c5")
+        self.assertEqual(second["catalogueSha256"], hashlib.sha256(self.second).hexdigest())
         self.assertEqual(len(json.loads(self.first)), 1178)  # old pin remains usable
 
     def test_wrong_hash_and_incomplete_catalogue_preserve_prior(self):
