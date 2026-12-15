@@ -1,5 +1,10 @@
 ## 10 décembre 2026 — réarmement après un départ du contrôleur
 
+## 15 décembre 2026 : transfert Tesla Mac vers Data Lab
+
+Rétablissement du workflow indépendant d’import du catalogue Tesla validé, manuel ou planifié. Le lot France du 15 décembre a passé en copie locale les contrôles d’intégrité, de sûreté publique et de réimport sans changement (1 185 stations au total). L’importateur ne modifie que le catalogue et son manifeste ; pas d’acquisition fournisseur ni de déploiement du site. Vérifier le manifeste `data/tesla/mac/last-good.json` et l’exécution GitHub avant de considérer le transfert effectif.
+
+
 Le départ d'installation a ajouté cinq pages sur REVE. Aucun événement de fin n'a été observé pour ce lot déclenché par le bot. Le contrôleur suit donc aussi son propre enfant pendant une fenêtre bornée, sans relancer la collecte, jusqu'au reçu vérifié qui permet d'armer la minuterie. Si l'enfant n'est pas prouvé, aucun nouvel envoi. Le quota et le verrou existants restent inchangés.
 
 ## 10 décembre 2026 — réarmement REVE après un lot vérifié
