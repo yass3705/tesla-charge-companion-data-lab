@@ -1,13 +1,13 @@
 --- a/scripts/reve_es_stream_collect.py
 +++ b/scripts/reve_es_stream_collect.py
-@@ -363,7 +363,36 @@
+@@ -363,7 +363,53 @@
      if report["requestsAttempted"]:
          state["quotaUntil"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
      normalize_state(state, tariffs, statuses)
 -    validate_checkpoint(state, tariffs, statuses)
 +    try:
 +        validate_checkpoint(state, tariffs, statuses)
-+    except ValueError:
++    except ValueError as error:
 +        diagnostic_path = os.environ.get("REVE_DIAGNOSTIC_PATH")
 +        if diagnostic_path:
 +            diagnostic = {
@@ -34,7 +34,24 @@
 +            tmp = output.with_suffix(".tmp")
 +            tmp.write_text(json.dumps(diagnostic, sort_keys=True) + "\n", encoding="utf-8")
 +            tmp.replace(output)
-+        raise
++        # A reviewed single-page recovery can preserve verified rows separately
++        # from certification of full tariff/status coverage. No publication.
++        count_drift = str(error) in {
++            "REVE tariff complete count differs from supplier total",
++            "REVE status complete count differs from supplier total",
++        }
++        if not (
++            os.environ.get("REVE_RETAIN_UNRECONCILED_STATUS") == "1"
++            and count_drift and state.get("complete") is True
++            and report["requestsAttempted"] == report["requestsSucceeded"] == 1
++            and plan == [("status", 450)]
++            and not report.get("stoppedAfterError")
++        ):
++            raise
++        state["complete"] = False
++        state["reconciliationRequired"] = True
++        report["note"] = "Verified final status page retained; coverage reconciliation required"
++        validate_checkpoint(state, tariffs, statuses)
      report["stateAfter"] = state
      DATA.mkdir(parents=True, exist_ok=True)
      save_gzip(TARIFF_STORE, tariffs)
