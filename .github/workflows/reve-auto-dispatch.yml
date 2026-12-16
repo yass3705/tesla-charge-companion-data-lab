@@ -1,7 +1,7 @@
 name: REVE automatic controller
 on:
   push:
-    branches: [main, qualify/reve-auto-events-20261208, qualify/reve-wait-seed-20261210]
+    branches: [main, qualify/reve-auto-events-20261208, qualify/reve-wait-seed-20261210, fix/reve-isolate-sibling-failure-and-inherited-quota]
     paths:
       - '.github/workflows/reve-auto-dispatch.yml'
       - 'scripts/reve_wait_seed.py'
@@ -45,6 +45,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/reve_dispatch.py
+      - name: Replay archived REVE quota handoff without supplier calls
+        if: github.ref == 'refs/heads/fix/reve-isolate-sibling-failure-and-inherited-quota'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime
+          import sys
+          sys.path.insert(0, "scripts")
+          from reve_cadence_shadow import decide, payload, report_for, reve_job_succeeded
+          runs = [payload(f"actions/runs/{i}") for i in (49797574844, 49796320188)]
+          assert all(r["workflow_id"] == 425938005 and r["head_branch"] == "main" for r in runs)
+          now = datetime.fromisoformat("2026-12-16T13:29:00+00:00")
+          assert reve_job_succeeded(runs[0])
+          decision = decide(runs, now, report_for)
+          assert decision["decision"] == "eligible"
+          assert decision["requestsSucceeded"] == 0
+          assert decision["eligibleAt"] == "2026-12-16T13:27:58.943307+00:00"
+          print("Verified against two GitHub archives: 0 requests, original quota inherited, no dispatch.")
+          PY
   dispatch:
     if: >-
       github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.run_attempt == 1 &&

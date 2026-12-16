@@ -1,4 +1,5 @@
 """REVE scheduler eligibility; never contacts the supplier."""
+import gzip
 import hashlib
 import io
 import json
@@ -81,10 +82,66 @@ def validate_zip(content, size, digest, run):
         if name not in pointer["sha256"]:
             raise ValueError("checkpoint report absent")
         report = json.loads(z.read(f"generations/{gen}/{name}"))
+        stores = ("reve_connector_tariffs_raw.json.gz", "reve_operational_status_raw.json.gz")
+        report["_verifiedStoreDigests"] = {n: hashlib.sha256(gzip.decompress(z.read(f"generations/{gen}/{n}"))).hexdigest()
+                                            for n in stores if n in pointer["sha256"]}
     return rec, report
 
 
-def decide(runs, now, get_report):
+def reve_job_succeeded(run, get=payload):
+    """Recognize the sole reviewed sibling failure without trusting overall green/red."""
+    if run.get("conclusion") == "success":
+        return True
+    if (run.get("conclusion"), run.get("status"), run.get("event"), run.get("display_title"),
+            run.get("head_branch"), run.get("workflow_id"), run.get("run_attempt"),
+            (run.get("repository") or {}).get("id")) != (
+            "failure", "completed", "schedule", TITLE, "main", WORKFLOW, 1, 1339783323):
+        return False
+    listing = get(f"actions/runs/{run['id']}/attempts/1/jobs?per_page=100")
+    jobs = listing["jobs"]
+    if (listing["total_count"] != len(jobs) or len({j["id"] for j in jobs}) != len(jobs)
+            or any(j.get("status") != "completed" for j in jobs)
+            or sorted(j.get("name") for j in jobs if j.get("conclusion") == "failure")
+                != ["prepare-import-inputs"]):
+        return False
+    reve = [j for j in jobs if j.get("name") == "reve"]
+    if len(reve) != 1 or reve[0].get("conclusion") != "success":
+        return False
+    steps = reve[0].get("steps", [])
+    required = ("Install and test the pinned REVE diagnostic", "Advance only verified REVE pages",
+                "Preserve verified generation for resumption")
+    return all([(s.get("status"), s.get("conclusion")) for s in steps if s.get("name") == name]
+               == [("completed", "success")] for name in required)
+
+
+def inherited_wait(runs, receipt, report, get_report, job_ok):
+    """Prove that a zero-call receipt is only a continuation of its parent."""
+    if (report.get("mode") != "collect"
+            or report.get("note") != "Waiting for REVE Retry-After or hourly quota"
+            or report.get("requests") != [] or report.get("requestsAttempted") != 0
+            or report.get("requestsSucceeded") != 0 or report.get("stoppedAfterError")):
+        return False
+    if len(runs) < 2:
+        return False
+    previous = runs[1]
+    if previous.get("id") != receipt.get("parentRunId") or not job_ok(previous):
+        return False
+    old_receipt, old_report = get_report(previous)
+    if (receipt.get("parentGeneration") != old_receipt.get("generation")
+            or type(receipt.get("cycleId")) is not int or receipt["cycleId"] != old_receipt.get("cycleId")
+            or old_receipt.get("state") not in {"partial", "quota"}):
+        return False
+    current_store = report.get("_verifiedStoreDigests", {})
+    if len(current_store) != 2 or current_store != old_report.get("_verifiedStoreDigests"):
+        return False
+    state = report["stateAfter"]
+    older = old_report["stateAfter"]
+    return {k:v for k,v in state.items() if k != "updatedAt"} == {
+        k:v for k,v in older.items() if k != "updatedAt"
+    }
+
+
+def decide(runs, now, get_report, *, job_ok=reve_job_succeeded):
     if now >= datetime(2027, 9, 3, tzinfo=timezone.utc) - timedelta(minutes=20):
         return {"decision":"provider_key_window_ended"}
     if not runs:
@@ -102,7 +159,7 @@ def decide(runs, now, get_report):
     # The verified archive still has the old cursor when a pre-fix worker
     # rejected an empty page. Recognize this narrow, proved contraction.
     state = rel.get("stateAfter") or {}
-    if (r["conclusion"] == "success" and rec["state"] == "partial"
+    if (job_ok(r) and rec["state"] == "partial"
             and state.get("complete") is False
             and state.get("reconciliationRequired") is True):
         return {"decision":"coverage_reconciliation_required", "run":r["id"]}
@@ -130,7 +187,7 @@ def decide(runs, now, get_report):
         return {"decision": "eligible_transient_retry" if decision.kind == "retry" else "wait_transient_retry",
                 "run": r["id"], "eligibleAt": decision.retry_at.isoformat(),
                 "failedStream": decision.cursor[0], "failedPage": decision.cursor[1]}
-    if r["conclusion"] != "success":
+    if not job_ok(r):
         return {"decision":"blocked", "run":r["id"]}
     state = rel["stateAfter"]
     if rec["state"] in {"complete","already_complete"} and state["complete"] is True:
@@ -140,8 +197,12 @@ def decide(runs, now, get_report):
     quota = state["quotaUntil"]
     if not quota:
         raise ValueError("expected hourly quota not reported")
-    until = max(timestamp(r["created_at"])+timedelta(hours=1),
-                timestamp(quota), timestamp(state["cooldownUntil"]) if state.get("cooldownUntil") else timestamp(quota))
+    until = max(timestamp(quota), timestamp(state["cooldownUntil"]) if state.get("cooldownUntil") else timestamp(quota))
+    if rel.get("requestsAttempted") == 0:
+        if not inherited_wait(runs, rec, rel, get_report, job_ok):
+            return {"decision":"blocked", "run":r["id"]}
+    else:
+        until = max(until, timestamp(r["created_at"]) + timedelta(hours=1))
     return {"decision":"eligible" if now>=until else "wait", "eligibleAt":until.isoformat(), "run":r["id"],
             "tariffPages":len(state["tariffPagesCollected"]),"statusPages":len(state["statusPagesCollected"]),
             "requestsSucceeded":rel["requestsSucceeded"],"state":rec["state"]}

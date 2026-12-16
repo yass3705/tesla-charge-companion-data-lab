@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs
+from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs, reve_job_succeeded
 from reve_dispatch import advance, send
 
 REPO_ID = 1339783323
@@ -71,7 +71,7 @@ def queue_rearm(parent):
                    input=json.dumps(request), text=True, check=True,
                    stdout=subprocess.DEVNULL, timeout=20)
 
-def successor(parent, *, runs=visible_runs, report=report_for):
+def successor(parent, *, runs=visible_runs, report=report_for, job_ok=reve_job_succeeded):
     history = runs()
     if any(r["status"] in ACTIVE for r in history):
         return None
@@ -79,7 +79,7 @@ def successor(parent, *, runs=visible_runs, report=report_for):
         return None
     after = history[0]
     prior = next((r for r in history if r["id"] == parent), None)
-    if prior is None or after["status"] != "completed" or after["conclusion"] != "success":
+    if prior is None or after["status"] != "completed" or not job_ok(after):
         return None
     receipt, log = report(after)
     before, old_log = report(prior)
