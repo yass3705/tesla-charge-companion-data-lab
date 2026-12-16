@@ -247,19 +247,33 @@ jobs:
         with:
           ref: 9695cb6a10f5ade872716a04439d3f4e643e9c28
           persist-credentials: false
-      - name: Check out the reviewed REVE recovery guard
-        if: github.event_name == 'workflow_dispatch' && inputs.reve_recover_checked == true
+      - name: Check out the reviewed REVE controls
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ github.sha }}
           path: reve-recovery-control
           persist-credentials: false
+      - name: Install and test the pinned REVE diagnostic
+        if: inputs.reve_recover_checked != true
+        run: |
+          git apply --check reve-recovery-control/scripts/reve_validation_diagnostic.patch
+          git apply reve-recovery-control/scripts/reve_validation_diagnostic.patch
+          python3 reve-recovery-control/scripts/test_reve_validation_diagnostic.py
       - name: Advance only verified REVE pages
         if: inputs.reve_recover_checked != true
         env:
           GH_TOKEN: ${{ github.token }}
           REVE_API_KEY: ${{ secrets.MAPA_REVE_API_KEY }}
+          REVE_DIAGNOSTIC_PATH: ${{ runner.temp }}/reve_validation_diagnostic.json
         run: python3 scripts/scheduled_v9_reve.py "$RUNNER_TEMP/spain-reve"
+      - name: Retain sanitized REVE validation diagnostics
+        if: failure() && inputs.reve_recover_checked != true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-REVE-validation-diagnostic
+          path: ${{ runner.temp }}/reve_validation_diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Test the exact REVE recovery guard offline
         if: github.event_name == 'workflow_dispatch' && inputs.reve_recover_checked == true
         run: python3 reve-recovery-control/scripts/test_reve_checked_recovery.py
