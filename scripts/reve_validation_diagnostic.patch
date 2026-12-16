@@ -23,7 +23,7 @@
              entry["error"] = "empty page before known end"
              report["stoppedAfterError"] = True
              break
-@@ -363,7 +379,58 @@
+@@ -363,7 +379,59 @@
      if report["requestsAttempted"]:
          state["quotaUntil"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
      normalize_state(state, tariffs, statuses)
@@ -70,7 +70,8 @@
 +        if not (
 +            count_drift and state.get("complete") is True
 +            and not report.get("stoppedAfterError")
-+            and (any(item.get("pageRetired") for item in report["requests"])
++            and (os.environ.get("REVE_CONTINUOUS") == "1"
++                 or any(item.get("pageRetired") for item in report["requests"])
 +                 or (os.environ.get("REVE_RETAIN_UNRECONCILED_STATUS") == "1"
 +                     and report["requestsAttempted"] == report["requestsSucceeded"] == 1
 +                     and plan == [("status", 450)]))
@@ -85,14 +86,46 @@
      save_gzip(TARIFF_STORE, tariffs)
 --- a/scripts/scheduled_v9_reve.py
 +++ b/scripts/scheduled_v9_reve.py
-@@ -102,6 +102,10 @@
+@@ -100,10 +100,29 @@
+     if before is None:
+         raise ValueError("Initial REVE checkpoint unavailable")
      state_before = read(before / FILES[0])
-     if prior_receipt and prior_receipt["state"] == "supplier_error":
-         state_folder, status = before, "supplier_error"
-+    elif state_before.get("reconciliationRequired") is True:
-+        # Keep the verified generation available; no supplier calls on a sealed,
-+        # unreconciled pagination result.
+-    if prior_receipt and prior_receipt["state"] == "supplier_error":
++    parent_generation = before.name
++    cycle_id = prior_receipt.get("cycleId") if prior_receipt else None
++    outcome = None
++    if os.getenv("REVE_CONTINUOUS") == "1":
++        from datetime import datetime, timezone
++        from reve_cycle_lifecycle import decision, seed
++        outcome = decision(prior_receipt, prior, state_before, datetime.now(timezone.utc))
++        if outcome == "restart":
++            seed(checkpoint, save_checkpoint, FILES)
++            before = validate_checkpoint(checkpoint)
++            state_before = read(before / FILES[0])
++            cycle_id = current["id"]
++            print("REVE: starting isolated national cycle with empty page cursors", flush=True)
++        if outcome in {"unverified", "legacy"}:
++            raise ValueError("No verified admission for REVE continuous cycle")
++    if outcome in {"expired", "wait"}:
 +        state_folder, status = before, "partial"
-     elif state_before["complete"]:
-         # Never claim that a completed snapshot was renewed at a later check.
++        print(f"REVE: no supplier requests; lifecycle {outcome}", flush=True)
++    elif outcome != "restart" and prior_receipt and prior_receipt["state"] == "supplier_error":
+         state_folder, status = before, "supplier_error"
+-    elif state_before["complete"]:
+-        # Never claim that a completed snapshot was renewed at a later check.
++    elif outcome != "restart" and state_before.get("reconciliationRequired") is True:
++        state_folder, status = before, "partial"
++    elif outcome != "restart" and state_before["complete"]:
          state_folder, status = before, "already_complete"
+     else:
+         spec = next(s for s in read_sources() if s["id"] == ID)
+@@ -128,7 +147,8 @@
+     save_checkpoint(state_folder, target)
+     (target / "receipt.json").write_text(json.dumps({
+         "source": ID, "runId": current["id"], "head": current["head_sha"], "state": status,
+-        "parentRunId": prior["id"] if prior else None, "parentGeneration": before.name,
++        "parentRunId": prior["id"] if prior else None, "parentGeneration": parent_generation,
++        **({"cycleId": cycle_id} if cycle_id is not None else {}),
+         "generation": state_folder.name, "published": False,
+     }, indent=2) + "\n")
+     if status == "supplier_error":

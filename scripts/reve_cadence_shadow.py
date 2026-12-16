@@ -85,6 +85,8 @@ def validate_zip(content, size, digest, run):
 
 
 def decide(runs, now, get_report):
+    if now >= datetime(2027, 9, 3, tzinfo=timezone.utc) - timedelta(minutes=20):
+        return {"decision":"provider_key_window_ended"}
     if not runs:
         raise ValueError("no prior REVE checkpoint")
     if any(r["status"] in ACTIVE for r in runs):
@@ -93,6 +95,10 @@ def decide(runs, now, get_report):
     if r["status"] != "completed":
         raise ValueError("latest run status unknown")
     rec, rel = get_report(r)
+    from reve_cycle_lifecycle import decision as cycle_decision
+    phase = cycle_decision(rec, r, rel.get("stateAfter") or {}, now)
+    if phase == "restart":
+        return {"decision":"eligible", "run":r["id"]}
     # The verified archive still has the old cursor when a pre-fix worker
     # rejected an empty page. Recognize this narrow, proved contraction.
     state = rel.get("stateAfter") or {}
