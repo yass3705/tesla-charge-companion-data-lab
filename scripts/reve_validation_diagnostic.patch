@@ -1,0 +1,40 @@
+--- a/scripts/reve_es_stream_collect.py
++++ b/scripts/reve_es_stream_collect.py
+@@ -363,7 +363,36 @@
+     if report["requestsAttempted"]:
+         state["quotaUntil"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+     normalize_state(state, tariffs, statuses)
+-    validate_checkpoint(state, tariffs, statuses)
++    try:
++        validate_checkpoint(state, tariffs, statuses)
++    except ValueError:
++        diagnostic_path = os.environ.get("REVE_DIAGNOSTIC_PATH")
++        if diagnostic_path:
++            diagnostic = {
++                "schemaVersion": 1,
++                "stage": "final_checkpoint_validation",
++                "requestsAttempted": report["requestsAttempted"],
++                "requestsSucceeded": report["requestsSucceeded"],
++                "requests": [{k: entry[k] for k in ("stream", "page", "status")}
++                             for entry in report["requests"]],
++                "streams": {},
++            }
++            for kind in ("tariff", "status"):
++                pages = state.get(f"{kind}PagesCollected") or []
++                announced = state.get(f"{kind}TotalCount")
++                stored = state[f"{kind}RowsStored"]
++                diagnostic["streams"][kind] = {
++                    "pagesCollected": len(pages),
++                    "pagesAnnounced": state.get(f"{kind}TotalPages"),
++                    "uniqueRows": stored,
++                    "rowsAnnounced": announced,
++                    "rowDifference": announced - stored if type(announced) is int else None,
++                }
++            output = Path(diagnostic_path)
++            tmp = output.with_suffix(".tmp")
++            tmp.write_text(json.dumps(diagnostic, sort_keys=True) + "\n", encoding="utf-8")
++            tmp.replace(output)
++        raise
+     report["stateAfter"] = state
+     DATA.mkdir(parents=True, exist_ok=True)
+     save_gzip(TARIFF_STORE, tariffs)
