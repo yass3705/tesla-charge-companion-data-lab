@@ -1,0 +1,3 @@
+# REVE — reprise continue
+
+Le relais et la collecte existants reprennent depuis le reçu exact 49755462629, après la fenêtre fournisseur. Le nouveau parcours national commence à la page 1 pour chaque flux dans des fichiers isolés. Les générations précédentes restent intactes. Le quota existant et Retry-After sont conservés. Une fin non réconciliée est conservée comme partielle, sans publication, et ne constitue pas un repère date_from. Un cycle authentifié prend le relais au terme du précédent, jusqu'à la limite prudente calculée depuis la date d'expiration confirmée du 3 septembre 2027 sans heure confirmée. Un refus fournisseur non reconnu demande un diagnostic plutôt qu'une boucle d'appels. Ce changement ne publie pas TCC Espagne.

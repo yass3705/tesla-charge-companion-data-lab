@@ -258,12 +258,15 @@ jobs:
           git apply --check reve-recovery-control/scripts/reve_validation_diagnostic.patch
           git apply reve-recovery-control/scripts/reve_validation_diagnostic.patch
           python3 reve-recovery-control/scripts/test_reve_validation_diagnostic.py
+          python3 reve-recovery-control/scripts/test_reve_cycle_lifecycle.py
+          cp reve-recovery-control/scripts/reve_cycle_lifecycle.py scripts/
       - name: Advance only verified REVE pages
         if: inputs.reve_recover_checked != true
         env:
           GH_TOKEN: ${{ github.token }}
           REVE_API_KEY: ${{ secrets.MAPA_REVE_API_KEY }}
           REVE_DIAGNOSTIC_PATH: ${{ runner.temp }}/reve_validation_diagnostic.json
+          REVE_CONTINUOUS: "1"
         run: python3 scripts/scheduled_v9_reve.py "$RUNNER_TEMP/spain-reve"
       - name: Test the exact REVE recovery guard offline
         if: github.event_name == 'workflow_dispatch' && inputs.reve_recover_checked == true
