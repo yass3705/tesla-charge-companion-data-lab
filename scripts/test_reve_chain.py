@@ -67,6 +67,26 @@ class ChainTests(unittest.TestCase):
         with patch.dict(new, {"status": "in_progress"}):
             self.assertIsNone(successor(99, runs=read, report=verify))
 
+    def test_cycle_boundary(self):
+        from reve_cycle_lifecycle import START_PARENT, START_GENERATION
+        after = {"id": 123, "status": "completed", "conclusion": "success"}
+        previous = {"id": START_PARENT, "status": "completed", "conclusion": "failure"}
+        r = {"cycleId": 123, "state": "partial", "parentRunId": START_PARENT, "parentGeneration": START_GENERATION}
+        old = {"generation": START_GENERATION, "state":"supplier_error"}
+        log = {"requestsSucceeded": 2, "requestsAttempted": 2,
+               "requests":[{"page":1,"stream":"tariffs","status":200},{"page":1,"stream":"status","status":200}],
+               "stateAfter":{"complete":False,"tariffPagesCollected":[1],"statusPagesCollected":[1]}}
+        older = {"stateAfter":{"complete":False,"tariffPagesCollected":[1,2],"statusPagesCollected":[1,2]}}
+        def invoke():
+            return successor(previous["id"], runs=lambda:[after,previous],
+                             report=lambda row:(r,log) if row is after else (old,older))
+        self.assertEqual(invoke(), 123)
+        log["requests"][1]["page"] = 2
+        self.assertIsNone(invoke())
+        log["requests"][1]["page"] = 1
+        previous["id"] = r["parentRunId"] = 11
+        self.assertIsNone(invoke())
+
     def test_rearm_waits_then_dispatches_once(self):
         calls, pauses = [], []
         candidates = iter((None, None, 100))

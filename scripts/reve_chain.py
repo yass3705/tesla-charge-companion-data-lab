@@ -90,6 +90,25 @@ def successor(parent, *, runs=visible_runs, report=report_for):
     newer = log["stateAfter"]
     older = old_log["stateAfter"]
     keys = ("tariffPagesCollected", "statusPagesCollected")
+    # A fresh cycle is a verified forward transition although its pagination
+    # restarts. Apply the exception only to an authenticated archive with a
+    # new run-scoped cycle ID and an exact old checkpoint parent.
+    from reve_cycle_lifecycle import START_PARENT, START_GENERATION
+    bootstrap = (parent, before["generation"]) == (START_PARENT, START_GENERATION)
+    terminal = before.get("cycleId") is not None and (
+        older.get("complete") is True or older.get("reconciliationRequired") is True)
+    if (receipt.get("cycleId") == after["id"] and receipt.get("cycleId") != before.get("cycleId")
+            and (bootstrap or terminal) and newer.get("complete") is False
+            and all(isinstance(newer.get(key), list) and newer[key]
+                    and newer[key] == list(range(1, len(newer[key])+1)) for key in keys)
+            and log.get("requestsAttempted") == log["requestsSucceeded"]
+            == sum(len(newer[key]) for key in keys) <= 5
+            and isinstance(log.get("requests"), list)
+            and all(isinstance(item, dict) and item.get("status") == 200 and type(item.get("page")) is int
+                    and item.get("stream") in {"tariffs", "status"} for item in log["requests"])
+            and sorted((item["stream"], item["page"]) for item in log["requests"])
+            == sorted((stream, page) for stream, key in zip(("tariffs", "status"), keys) for page in newer[key])):
+        return after["id"]
     before_pages = [set(older[key]) for key in keys]
     after_pages = [set(newer[key]) for key in keys]
     return (after["id"] if newer["complete"] is False
