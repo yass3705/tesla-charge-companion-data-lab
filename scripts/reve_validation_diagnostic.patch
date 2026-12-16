@@ -1,10 +1,37 @@
 --- a/scripts/reve_es_stream_collect.py
 +++ b/scripts/reve_es_stream_collect.py
-@@ -363,7 +363,53 @@
+@@ -327,6 +327,22 @@
+             report["stoppedAfterError"] = True
+             break
+         if not result["payload"] and (not isinstance(state.get("tariffTotalPages" if stream == "tariffs" else "statusTotalPages"), int) or page <= state.get("tariffTotalPages" if stream == "tariffs" else "statusTotalPages")):
++            # An explicit, internally consistent contraction of the terminal
++            # page is not a transport failure or evidence of complete coverage.
++            announced_pages = header_int(result["headers"], "total-pages")
++            announced_rows = header_int(result["headers"], "total-count")
++            if (
++                total_pages == page and type(announced_pages) is int
++                and announced_pages == page - 1 and announced_pages > 0
++                and type(announced_rows) is int
++                and (announced_rows + 99) // 100 == announced_pages
++                and state.get(prefix + "PagesCollected") == list(range(1, page))
++            ):
++                state[prefix + "TotalPages"] = announced_pages
++                state[prefix + "TotalCount"] = announced_rows
++                entry.update(pageRetired=True, rowsReceived=0, newRows=0, updatedRows=0)
++                report["requestsSucceeded"] += 1
++                continue
+             entry["error"] = "empty page before known end"
+             report["stoppedAfterError"] = True
+             break
+@@ -363,7 +379,58 @@
      if report["requestsAttempted"]:
          state["quotaUntil"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
      normalize_state(state, tariffs, statuses)
 -    validate_checkpoint(state, tariffs, statuses)
++    if any(item.get("pageRetired") for item in report["requests"]):
++        state["complete"] = False
++        state["reconciliationRequired"] = True
++        report["note"] = "Terminal page retired by REVE; coverage reconciliation required"
 +    try:
 +        validate_checkpoint(state, tariffs, statuses)
 +    except ValueError as error:
@@ -41,17 +68,31 @@
 +            "REVE status complete count differs from supplier total",
 +        }
 +        if not (
-+            os.environ.get("REVE_RETAIN_UNRECONCILED_STATUS") == "1"
-+            and count_drift and state.get("complete") is True
-+            and report["requestsAttempted"] == report["requestsSucceeded"] == 1
-+            and plan == [("status", 450)]
++            count_drift and state.get("complete") is True
 +            and not report.get("stoppedAfterError")
++            and (any(item.get("pageRetired") for item in report["requests"])
++                 or (os.environ.get("REVE_RETAIN_UNRECONCILED_STATUS") == "1"
++                     and report["requestsAttempted"] == report["requestsSucceeded"] == 1
++                     and plan == [("status", 450)]))
 +        ):
 +            raise
 +        state["complete"] = False
 +        state["reconciliationRequired"] = True
-+        report["note"] = "Verified final status page retained; coverage reconciliation required"
++        report["note"] = "Verified pagination retained; coverage reconciliation required"
 +        validate_checkpoint(state, tariffs, statuses)
      report["stateAfter"] = state
      DATA.mkdir(parents=True, exist_ok=True)
      save_gzip(TARIFF_STORE, tariffs)
+--- a/scripts/scheduled_v9_reve.py
++++ b/scripts/scheduled_v9_reve.py
+@@ -102,6 +102,10 @@
+     state_before = read(before / FILES[0])
+     if prior_receipt and prior_receipt["state"] == "supplier_error":
+         state_folder, status = before, "supplier_error"
++    elif state_before.get("reconciliationRequired") is True:
++        # Keep the verified generation available; no supplier calls on a sealed,
++        # unreconciled pagination result.
++        state_folder, status = before, "partial"
+     elif state_before["complete"]:
+         # Never claim that a completed snapshot was renewed at a later check.
+         state_folder, status = before, "already_complete"

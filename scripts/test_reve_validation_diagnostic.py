@@ -25,7 +25,7 @@ class TestValidationDiagnostic(unittest.TestCase):
                 state = collector.default_state()
                 state.update(nextTariffPage=2, tariffTotalPages=1, tariffTotalCount=2 if mode == "mismatch" else 1,
                              tariffRowsStored=1, tariffPagesCollected=[1], statusTotalPages=1, statusTotalCount=1)
-                if mode == "retain":
+                if mode in {"retain","retired","still_missing"}:
                     state.update(tariffTotalCount=2, nextStatusPage=450, statusTotalPages=450,
                                  statusTotalCount=3, statusRowsStored=1, statusPagesCollected=list(range(1,450)))
                     collector.save_gzip(collector.STATUS_STORE, {"id:known": {"id": "known"}})
@@ -38,12 +38,16 @@ class TestValidationDiagnostic(unittest.TestCase):
                                      "authorization": "test-private-header"}, "transportExitCode": 0}
                 if mode == "retain":
                     reply["headers"].update({"total-pages": "450", "total-count": "3"})
+                if mode in {"retired", "still_missing"}:
+                    reply.update(payload=[])
+                    reply["headers"].update({"total-pages": "449" if mode == "retired" else "450",
+                                              "total-count": "44891"})
                 with patch.dict(os.environ, {"REVE_RETAIN_UNRECONCILED_STATUS": "1" if mode == "retain" else "0"}), patch.object(collector, "api_get", return_value=reply) as get, patch("builtins.print"):
                     if mode == "mismatch":
                         with self.assertRaisesRegex(ValueError, "tariff complete count differs"):
                             collector.collect()
                     else:
-                        self.assertEqual(collector.collect(), int(mode == "quota"))
+                        self.assertEqual(collector.collect(), int(mode in {"quota", "still_missing"}))
                     self.assertEqual(get.call_count, 1)
                     if mode == "retain":
                         self.assertEqual(get.call_args.args[-2:], ("/evses/operational_status", 450))
@@ -56,6 +60,19 @@ class TestValidationDiagnostic(unittest.TestCase):
                     result = json.loads(raw)
                     self.assertEqual(result["streams"]["tariff"]["rowDifference"], 1)
                     self.assertEqual(result["requests"], [{"page": 1, "status": 200, "stream": "status"}])
+                elif mode in {"retired", "still_missing"}:
+                    saved = json.loads(collector.STATE.read_bytes())
+                    rep = json.loads(collector.LAST_RUN.read_bytes())
+                    self.assertFalse(saved["complete"])
+                    self.assertEqual(saved["statusPagesCollected"], list(range(1,450)))
+                    self.assertEqual(saved["statusTotalPages"], 449 if mode == "retired" else 450)
+                    if mode == "retired":
+                        self.assertTrue(saved["reconciliationRequired"])
+                        self.assertEqual(collector.build_plan(saved), [])
+                        self.assertTrue(rep["requests"][0]["pageRetired"])
+                    else:
+                        self.assertTrue(rep["stoppedAfterError"])
+                        self.assertFalse(saved.get("reconciliationRequired", False))
                 elif mode == "retain":
                     saved = json.loads(collector.STATE.read_bytes())
                     self.assertFalse(saved["complete"])
@@ -79,6 +96,12 @@ class TestValidationDiagnostic(unittest.TestCase):
 
     def test_recovery_keeps_page_without_certifying_or_relaunching_it(self):
         self.run_case("retain")
+
+    def test_confirmed_terminal_contraction(self):
+        self.run_case("retired")
+
+    def test_unconfirmed_empty_page_still_fails(self):
+        self.run_case("still_missing")
 
     def test_complete_valid_result_still_succeeds(self):
         self.run_case("success")
