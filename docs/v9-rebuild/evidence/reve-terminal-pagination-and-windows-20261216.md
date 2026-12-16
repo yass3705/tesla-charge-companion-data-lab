@@ -1,0 +1,7 @@
+# REVE · pagination mouvante et mise à jour par date — 16 décembre 2026
+
+Le run 49755462629 a restauré la génération du run 49677624425 puis demandé uniquement le statut page 450. REVE a répondu HTTP 200, tableau vide, total-pages=449, total-count=44891. Le checkpoint précédent avait les 449 premières pages et 43532 statuts distincts. La différence de 1359 est un écart de comptes et non une liste de statuts manquants. Les tarifs restent à 45802 identifiants pour 46086 annoncés ; aucune publication.
+
+Le collecteur conserve automatiquement un retrait de la dernière page comme motif de réconciliation si la pagination précédente est contiguë et que les deux totaux retournés explicitement sont cohérents. Il ne valide pas la couverture ni ne réinterroge une page retirée. Le contrôleur classe également le reçu antérieur vérifié dans cet état ; les autres pages vides et les autres erreurs gardent leur comportement.
+
+Les dates des runs datent les observations. Le planificateur incrémental prépare hors réseau une requête date_from avec chevauchement, en exigeant un repère de couverture attesté séparément pour les tarifs et les statuts. Voir l'API officielle REVE : https://www.mapareve.es/docs/api/external/v1. La référence d'identifiants éligibles n'est pas encore disponible, donc aucune collecte différentielle ni avancée du repère sur la génération partielle. L'API ne documente pas de borne supérieure ni de snapshot stable : les résultats différentiels ne certifient pas les suppressions, l'exhaustivité ni un nouveau cycle national.

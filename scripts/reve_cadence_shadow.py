@@ -93,6 +93,28 @@ def decide(runs, now, get_report):
     if r["status"] != "completed":
         raise ValueError("latest run status unknown")
     rec, rel = get_report(r)
+    # The verified archive still has the old cursor when a pre-fix worker
+    # rejected an empty page. Recognize this narrow, proved contraction.
+    state = rel.get("stateAfter") or {}
+    if (r["conclusion"] == "success" and rec["state"] == "partial"
+            and state.get("complete") is False
+            and state.get("reconciliationRequired") is True):
+        return {"decision":"coverage_reconciliation_required", "run":r["id"]}
+    if rec["state"] == "supplier_error" and r["conclusion"] == "failure":
+        requests = rel.get("requests") or []
+        if rel.get("requestsAttempted") == 1 and len(requests) == 1:
+            request = requests[0]
+            headers = request.get("headers") or {}
+            page = request.get("page")
+            if (request.get("stream") == "status" and request.get("status") == 200
+                    and request.get("error") == "empty page before known end"
+                    and type(page) is int and page > 1
+                    and state.get("nextStatusPage") == state.get("statusTotalPages") == page
+                    and state.get("statusPagesCollected") == list(range(1, page))
+                    and str(headers.get("total-pages")) == str(page - 1)
+                    and str(headers.get("total-count","")).isdigit()
+                    and (int(headers["total-count"]) + 99) // 100 == page - 1):
+                return {"decision":"coverage_reconciliation_required", "run":r["id"]}
     if rec["state"] == "supplier_error":
         if r["conclusion"] != "failure" or rec.get("retryPolicy") != "one_transient_v1":
             return {"decision":"blocked", "run":r["id"]}

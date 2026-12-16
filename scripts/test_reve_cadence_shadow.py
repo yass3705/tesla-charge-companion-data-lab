@@ -28,6 +28,19 @@ class TestGuard(unittest.TestCase):
     def test_completion_not_false_renewal(self):
         r=copy.deepcopy(REPORT); r['stateAfter']['complete']=True
         self.assertEqual(self.decision(receipt={'state':'complete'},report=r),'complete_requires_new_cycle')
+    def test_reconciles_verified_contraction_without_relaunch(self):
+        r=copy.deepcopy(REPORT)
+        r['stateAfter'].update(nextStatusPage=450,statusTotalPages=450,statusPagesCollected=list(range(1,450)))
+        r.update(requestsAttempted=1,requests=[{"page":450,"stream":"status","status":200,
+            "error":"empty page before known end","headers":{"total-pages":"449","total-count":"44891"}}])
+        self.assertEqual(self.decision(run=dict(RUN,conclusion="failure"),receipt={"state":"supplier_error"},report=r),
+                         "coverage_reconciliation_required")
+        r['requests'][0]['headers']['total-pages']='450'
+        self.assertEqual(self.decision(run=dict(RUN,conclusion="failure"),receipt={"state":"supplier_error"},report=r),
+                         "blocked")
+    def test_partial_hold_is_not_a_relaunch(self):
+        r=copy.deepcopy(REPORT); r['stateAfter']['reconciliationRequired']=True
+        self.assertEqual(self.decision(report=r),'coverage_reconciliation_required')
     def test_missing_quota(self):
         r=copy.deepcopy(REPORT); r['stateAfter']['quotaUntil']=None
         with self.assertRaises(ValueError): self.decision(report=r)
