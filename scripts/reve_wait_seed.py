@@ -83,9 +83,10 @@ def admit_this_timer(parent):
     rows = visible_runs()
     return bool(rows and rows[0]["id"] == parent and first_timer(rows[0], run_id))
 
-def arm_after(parent, *, find=successor, observe=state_now, arm=seed_wait, pause=time.sleep, attempts=8):
+def arm_after(parent, *, find=successor, observe=state_now, arm=seed_wait, pause=time.sleep, attempts=17):
     # The collector started with GITHUB_TOKEN may not emit a downstream workflow_run.
     # Watch its authenticated checkpoint within this controller's shared lock.
+    # The first verified archive took longer than the old ~56s observation window.
     for i in range(attempts):
         child = find(parent)
         if child is not None:
