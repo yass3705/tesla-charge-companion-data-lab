@@ -49,7 +49,7 @@ on:
         type: boolean
         default: false
       reve_recover_checked:
-        description: One-time reviewed REVE status page 449 recovery (requires reve_stream)
+        description: One-time reviewed REVE status page 450 recovery (requires reve_stream)
         required: false
         type: boolean
         default: false
@@ -254,7 +254,6 @@ jobs:
           path: reve-recovery-control
           persist-credentials: false
       - name: Install and test the pinned REVE diagnostic
-        if: inputs.reve_recover_checked != true
         run: |
           git apply --check reve-recovery-control/scripts/reve_validation_diagnostic.patch
           git apply reve-recovery-control/scripts/reve_validation_diagnostic.patch
@@ -267,7 +266,7 @@ jobs:
           REVE_DIAGNOSTIC_PATH: ${{ runner.temp }}/reve_validation_diagnostic.json
         run: python3 scripts/scheduled_v9_reve.py "$RUNNER_TEMP/spain-reve"
       - name: Retain sanitized REVE validation diagnostics
-        if: failure() && inputs.reve_recover_checked != true
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: tcc-v9-REVE-validation-diagnostic
@@ -282,6 +281,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVE_API_KEY: ${{ secrets.MAPA_REVE_API_KEY }}
+          REVE_DIAGNOSTIC_PATH: ${{ runner.temp }}/reve_validation_diagnostic.json
+          REVE_RETAIN_UNRECONCILED_STATUS: "1"
         run: python3 reve-recovery-control/scripts/reve_checked_recovery.py "$RUNNER_TEMP/spain-reve"
       - name: Preserve verified generation for resumption
         if: always()

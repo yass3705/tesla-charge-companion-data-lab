@@ -5,12 +5,12 @@ import os
 from pathlib import Path
 import sys
 
-GOOD = 49447025633
-FAILED = [49470334958, 49455514742]
-ARTIFACT = 16837280148
-ARCHIVE = '26b8c5f1550c643336d974a3a8887c15616564893b99f6d59b3727078f9d7e3e'
-GENERATION = '697e68b7510f3f069ad939c32017ba187077351ee20299250f2d8fb972192bbd'
-OLD_HEAD = '4cbd636282f30c5bb7247503d4b33c0125825b7b'
+GOOD = 49677624425
+FAILED = [49692192962, 49688007948]
+ARTIFACT = 16944801680
+ARCHIVE = '8badd57f7d24134f6219763e31ce450e17e3474a3d1cb97ab63558d4a4a38bff'
+GENERATION = '8a6628a3f7e695c0ef895b1540bb8d01f9096ed2b5722c9ab31393fe9b9a4939'
+OLD_HEAD = 'c3090f09354ad6b11d41da40a39647fd50b02e0c'
 
 def verify_history(current, worker, now):
     if (current.get('event'), current.get('run_attempt')) != ('workflow_dispatch', 1):
@@ -63,8 +63,8 @@ def verify_cursor(folder, worker, now):
     state = worker.read(folder / worker.FILES[0])
     if (state.get('complete') is not False or
         state.get('tariffPagesCollected') != list(range(1,462)) or
-        state.get('statusPagesCollected') != list(range(1,449)) or
-        tuple(state.get(k) for k in ('tariffTotalPages','statusTotalPages','nextTariffPage','nextStatusPage')) != (461,449,462,449)):
+        state.get('statusPagesCollected') != list(range(1,450)) or
+        tuple(state.get(k) for k in ('tariffTotalPages','statusTotalPages','nextTariffPage','nextStatusPage')) != (461,450,462,450)):
         raise ValueError('Recovery checkpoint is not the expected final status page')
     for field in ('quotaUntil','cooldownUntil'):
         ts = state.get(field)
@@ -86,7 +86,7 @@ def main():
         if rec.get('generation') != GENERATION or rec.get('state') != 'partial' or rec.get('published') is not False:
             raise ValueError('Recovery receipt does not match the reviewed partial checkpoint')
         verify_cursor(worker.validate_checkpoint(dest), worker, now)
-        print('REVE: exact checkpoint verified; only status page 449 remains', flush=True)
+        print('REVE: exact checkpoint verified; only status page 450 remains', flush=True)
         return rec
     worker.restore = restore
     worker.collect(Path(sys.argv[1]))

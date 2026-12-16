@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 import reve_checked_recovery as r
 
-NOW = datetime(2026, 12, 16, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 16, 10, tzinfo=timezone.utc)
 WINDOW = (NOW-timedelta(hours=2)).isoformat()
 T = 'V9 REVE bounded stream'
 def make_row(id,num,conclusion):
@@ -53,9 +53,9 @@ class RecoveryTests(unittest.TestCase):
         self.artifacts[r.GOOD][0]['digest']='sha256:'+'x'*64
         with self.assertRaisesRegex(ValueError,'artifact'):
             r.verify_history(self.current,self.worker,NOW)
-    def test_only_exact_page_449_and_no_cooldown(self):
-        state=dict(complete=False,tariffPagesCollected=list(range(1,462)),statusPagesCollected=list(range(1,449)),
-            tariffTotalPages=461,statusTotalPages=449,nextTariffPage=462,nextStatusPage=449)
+    def test_only_exact_page_450_and_no_cooldown(self):
+        state=dict(complete=False,tariffPagesCollected=list(range(1,462)),statusPagesCollected=list(range(1,450)),
+            tariffTotalPages=461,statusTotalPages=450,nextTariffPage=462,nextStatusPage=450)
         w=SimpleNamespace(FILES=['state'],read=lambda p:state)
         folder=__import__('pathlib').Path(r.GENERATION)
         r.verify_cursor(folder,w,NOW)
