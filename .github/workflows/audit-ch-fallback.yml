@@ -1,0 +1,45 @@
+name: Swiss offline inventory replay
+on:
+  push:
+    branches: [audit/ch-fallback-20261218]
+    paths: [.github/workflows/audit-ch-fallback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git prod
+          git -C prod checkout -q 87877f11b5678de8eb94f51ed17b783c53ef13d8
+          git -C prod archive d58ae1f5eebfb8e95f6d308f70b70e8639315d1f runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -x
+          for id in 17207827776 17095146676; do
+            gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$id >$id.json
+            gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip >$id.zip
+          done
+          PYTHONPATH=prod/scripts python - <<'PY'
+          import refresh_swiss_national as ch
+          from pathlib import Path
+          import json
+          for aid in ['17207827776','17095146676']:
+              try:
+                  files,receipt=ch.prepare(Path(aid+'.zip').read_bytes(),json.load(open(aid+'.json')))
+              except ch.SwissNationalEmpty:
+                  print('EMPTY',aid)
+                  continue
+              for key,content in files.items():
+                  p=Path(key)
+                  p.parent.mkdir(exist_ok=True)
+                  p.write_bytes(content)
+              Path('source-receipt.json').write_text(json.dumps(receipt))
+              root=Path('runtime/data/v9')
+              result,prices=ch.compile_inventory(Path('.'),root/'switzerland-static',root/'switzerland-offers.json',Path('.'))
+              result.pop('runtimeTiles')
+              print('VERIFIED',result,prices)
+              break
+          else: raise ValueError('No fallback')
+          PY
