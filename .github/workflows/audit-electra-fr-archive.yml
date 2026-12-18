@@ -20,7 +20,9 @@ jobs:
           path: historical
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: data/national/france-irve-static-v9/all.json.gz
+          sparse-checkout: |
+            data/national/france-irve-static-v9/all.json.gz
+            data/national/france-irve-static-v9/manifest.json
       - name: Verify immutable archive and count public station references
         env:
           GH_TOKEN: ${{ github.token }}
@@ -31,8 +33,9 @@ jobs:
           git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git production
           git -C production checkout -q 72e9e4a1ba9e0ec52528864a295dd6a4bd486a32
           mkdir -p data report modules
-          git -C production archive 97fefac2234a3e908f0094d3c26166390aa05104 data-manifest.json snapshot-inputs/FR/platforms snapshot-inputs/FR/irve-source-review.json.gz runtime/data/v9/france-static/all.json.gz runtime/data/v9/source-registry.json | tar -x -C data
-          python production/scripts/audit_fr_emsp_inputs.py data
+          git -C production archive d58ae1f5eebfb8e95f6d308f70b70e8639315d1f data-manifest.json snapshot-inputs/FR/platforms snapshot-inputs/FR/irve-source-review.json.gz runtime/data/v9/france-static/all.json.gz runtime/data/v9/france-static/manifest.json runtime/data/v9/source-registry.json | tar -x -C data
+          echo 'e0ff5e10b5f86321ff1995cfe04e889bf32a8ab636a7c60464c7531c732bf3b0  data/data-manifest.json' | sha256sum -c
+          git -C production show 844c1ad6e56824c9b4c452d3cb1ecf3c3067e4da:scripts/qualify_v9_france_refresh.py > production/scripts/qualify_v9_france_refresh.py
           cp production/runtime-owned/assets/v9/offer-engine.js production/runtime-overrides/assets/v9/{pricing-engine,session-engine}.js modules/
           git -C production show ed95c2bbaf1cc24e0b86902df9b9167751a0725b:runtime-overrides/assets/v9/session-engine.js > modules/before.js
           node production/tests/fr-emsp-zero.cjs
@@ -40,7 +43,7 @@ jobs:
           mkdir report/baseline
           node --max-old-space-size=5000 production/scripts/registry.cjs data modules report/baseline
           cp historical/data/national/france-irve-static-v9/all.json.gz oct.gz
-          python scripts/verify_leclerc_transition.py
+          PYTHONPATH=production/scripts python scripts/compile_leclerc_review.py
           python scripts/qualify_fr_electra_archive.py
           node --max-old-space-size=5000 production/scripts/registry.cjs data modules report
           node production/scripts/replay-fr-emsp.cjs data report
@@ -63,6 +66,10 @@ jobs:
               assert len(prices)==30 and set(prices)=={1.25}
               print('LECLERC',channel,len(rows),len(prices),set(prices))
           PY
+      - name: Compare using the live shell and the compiled review in an isolated browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.1
+          node scripts/compare_leclerc.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: qualification-france-emsp

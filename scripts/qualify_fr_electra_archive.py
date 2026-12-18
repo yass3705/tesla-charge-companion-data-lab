@@ -137,7 +137,7 @@ summary=dict(references=len(new),classes=dict(counts),octobre_absent_decembre=le
              carrefour=pairs)
 print('SUMMARY',counts,pairs[0],summary['octobre_absent_decembre'])
 assert len(pairs)==8 and all(p['offres']==[0,0] and p['ref_physique_compatible'] and p['rue_commune'] and p['motif']=='tariff_attribution_missing_evse_evidence' for p in pairs)
-summary.update(archive=16813384995,sha_pages='97fefac2234a3e908f0094d3c26166390aa05104',offres_decembre=len(december),offres_octobre=len(october),retenues=len(selected),intersection_irve=len(new.keys() & irve.keys()),references_octobre=len(old))
+summary.update(archive=16813384995,sha_pages='d58ae1f5eebfb8e95f6d308f70b70e8639315d1f',offres_decembre=len(december),offres_octobre=len(october),retenues=len(selected),intersection_irve=len(new.keys() & irve.keys()),references_octobre=len(old))
 print('DETAIL',[(p['pdc'][0],p['configurations'],p['statut']) for p in pairs])
 (report/'qualification.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
 replace={key(o['evseIds'][0]) for o in selected}
