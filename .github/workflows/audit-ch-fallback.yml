@@ -65,6 +65,23 @@ jobs:
                   if a[2:6]!=b[2:6] or a[7]!=b[7] or a[11]!=b[11]:return 'site_evidence_changed'
                   if i!=j:return 'format'
                   return 'station_id_only' if a[0]!=b[0] else 'same'
+              def corroborate(o):
+                  ids=o.get('evseIds',[])
+                  if len(ids)!=1:return 'other_scope'
+                  eid=ids[0]
+                  key=ch.swiss.norm_eid(eid)
+                  if not new[key]:return 'no_target'
+                  left=[(r,c) for r,c,i in old[key] if i==eid]
+                  right=[(r,c) for r,c,i in new[key] if i==eid]
+                  if len(left)!=1 or len(right)!=1:return 'literal_missing_or_repeated'
+                  (a,c),(b,d)=left[0],right[0]
+                  if not (c[2:4]==d[2:4] and a[2:6]==b[2:6] and a[7]==b[7] and a[11]==b[11]
+                      and a[0].split(':')[0]==b[0].split(':')[0]):return 'contradiction'
+                  if (o.get('connectorKinds')!=[d[2]] or not o.get('minPowerKw',1e6)<=d[3]<=o.get('maxPowerKw',-1)):return 'scope_unconfirmed'
+                  if a[0]==b[0]:return 'literal_same_station'
+                  if a[1]!=b[1] or {i for g in a[8] for i in g[6]}!={i for g in b[8] for i in g[6]}:return 'siblings_or_name'
+                  return 'literal_renumbered'
+              extra=collections.Counter()
               totals={}
               for channel in ['directOffers','subscriptionOffers']:
                   offers=json.load(open(root/'switzerland-offers.json'))[channel]
@@ -75,10 +92,12 @@ jobs:
                       if kept[token]:
                           kept[token]-=1
                           continue
+                      extra[(channel,corroborate(o))]+=1
                       states=sorted({classify(ch.swiss.norm_eid(k)) for k in o.get('evseIds',[])})
                       counts['+'.join(states) or 'no_scope']+=1
                   totals[channel]=dict(counts)
               print('LOSSES',totals)
+              print('LITERAL',dict(extra))
               assert sum(sum(t.values()) for t in totals.values())==3589
               break
           else: raise ValueError('No fallback')
