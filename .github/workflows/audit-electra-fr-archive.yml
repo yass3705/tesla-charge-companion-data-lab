@@ -14,6 +14,13 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: scripts
+      - uses: actions/checkout@v4
+        with:
+          ref: 045283b7c074255485138cb9960a678acfffa85b
+          path: historical
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: data/national/france-irve-static-v9/all.json.gz
       - name: Verify immutable archive and count public station references
         env:
           GH_TOKEN: ${{ github.token }}
@@ -32,6 +39,8 @@ jobs:
           python scripts/replay_registry.py
           mkdir report/baseline
           node --max-old-space-size=5000 production/scripts/registry.cjs data modules report/baseline
+          cp historical/data/national/france-irve-static-v9/all.json.gz oct.gz
+          python scripts/verify_leclerc_transition.py
           python scripts/qualify_fr_electra_archive.py
           node --max-old-space-size=5000 production/scripts/registry.cjs data modules report
           node production/scripts/replay-fr-emsp.cjs data report
@@ -47,7 +56,9 @@ jobs:
           for channel in ['electra','electroverse']:
               rows=[r for r in audit['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
               assert len(rows)==26 and all(r['status']=='priced' for r in rows)
-              assert rows==[r for r in baseline['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
+              prior=[r for r in baseline['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
+              assert len(prior)==26 and not any(r['results'] for r in prior)
+              assert audit['stats'][channel]['priced']==baseline['stats'][channel]['priced']+26
               prices=[t['total'] for r in rows for t in r['results']]
               assert len(prices)==30 and set(prices)=={1.25}
               print('LECLERC',channel,len(rows),len(prices),set(prices))
