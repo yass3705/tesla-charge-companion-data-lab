@@ -20,33 +20,40 @@ jobs:
           import collections, gzip, json, re, zipfile
           archive=zipfile.ZipFile('source.zip')
           assert archive.testzip() is None
-          print('files',len(archive.namelist()))
-          for name in archive.namelist():
-              data=archive.read(name)
-              if data.startswith(b'\x1f\x8b'):
-                  data=gzip.decompress(data)
-              if len(data)<100000:
-                  continue
-              print('size',len(data))
-              try:
-                  rows=json.loads(data)
-              except ValueError:
-                  continue
-              if isinstance(rows,dict):
-                  print('arrays',[(k,len(v)) for k,v in rows.items() if isinstance(v,list)][:10])
-                  rows=rows.get('locations',[])
-              if not isinstance(rows,list) or not rows:
-                  continue
-              print('rows',len(rows))
-              counts=collections.Counter()
-              for row in rows:
-                  if not isinstance(row,dict):
+          import hashlib, urllib.request
+          url='https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/97fefac2234a3e908f0094d3c26166390aa05104/runtime/data/v9/france-static/all.json.gz'
+          body=urllib.request.urlopen(url,timeout=90).read()
+          assert hashlib.sha256(body).hexdigest()=='123afe4d273354b82cb8e84a9bc81d3dc8215ed93722c81b530f7815604296ac'
+          irve=json.loads(gzip.decompress(body))
+          def key(code):
+              return re.sub(r'[.*\s-]','',str(code or '').upper())
+          points={key(p) for row in irve for cfg in row[8] for p in cfg[6]}
+          cases={row[0]:{key(p) for cfg in row[8] for p in cfg[6]} for row in irve if row[0] in {
+              'FRALLPEVCARSFCAMP','FREVCP000155','FRSGAP1M2108','FRLE2P2065861108419868068','FRLE2P4956359327496492646'}}
+          for channel in ['sites','residuals','offers']:
+              ids=collections.Counter()
+              count=0
+              for name in archive.namelist():
+                  data=archive.read(name)
+                  if data.startswith(b'\x1f\x8b'):
+                      data=gzip.decompress(data)
+                  try:
+                      obj=json.loads(data)
+                  except ValueError:
                       continue
-                  for evse in row.get('evses') or []:
-                      code=re.sub('[^A-Z0-9]','',str(evse.get('evseId','')).upper())
-                      counts['evses']+=1
-                      for prefix in ('FRLE2EZZWN2','FRLE2ERGQV2','FRALLEGO900','FREVCE900','FRSGAE1M2108'):
-                          if code.startswith(prefix):
-                              counts[prefix]+=1
-              print('counts',dict(counts))
+                  if not isinstance(obj,dict):
+                      continue
+                  if channel=='offers':
+                      rows=obj.get('emspOffers',[])
+                      count+=len(rows)
+                      ids.update(key(code) for row in rows for code in row.get('evseIds',[]))
+                  else:
+                      rows=obj.get('locations',[])
+                      if not rows or ('chargeTariffs' in rows[0])!=(channel=='sites'):
+                          continue
+                      count+=len(rows)
+                      ids.update(key(e.get('evseId')) for row in rows for e in row.get('evses',[]))
+              ids.pop('',None)
+              print('summary',channel,count,len(ids),len(points.intersection(ids)),sum(v>1 for v in ids.values()))
+              print('evidence',channel,{site:len(group.intersection(ids)) for site,group in cases.items()})
           PY
