@@ -22,7 +22,7 @@ jobs:
           echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
           git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git production
           git -C production checkout -q 72e9e4a1ba9e0ec52528864a295dd6a4bd486a32
-          mkdir data report modules
+          mkdir -p data report modules
           git -C production archive 97fefac2234a3e908f0094d3c26166390aa05104 data-manifest.json snapshot-inputs/FR/platforms runtime/data/v9/france-static/all.json.gz runtime/data/v9/source-registry.json | tar -x -C data
           python production/scripts/audit_fr_emsp_inputs.py data
           cp production/runtime-owned/assets/v9/offer-engine.js production/runtime-overrides/assets/v9/{pricing-engine,session-engine}.js modules/
