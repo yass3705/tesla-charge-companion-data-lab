@@ -17,7 +17,7 @@ jobs:
           git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git prod
           git -C prod checkout -q 87877f11b5678de8eb94f51ed17b783c53ef13d8
           git -C prod archive d58ae1f5eebfb8e95f6d308f70b70e8639315d1f runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -x
-          for id in 17207827776 17095146676; do
+          for id in 17207827776 17095146676 17005385939; do
             gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$id >$id.json
             gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip >$id.zip
           done
@@ -52,9 +52,13 @@ jobs:
               old=indexed(root/'switzerland-static')
               new=indexed(Path('switzerland-static'))
               raw={ch.swiss.norm_eid(e) for _,_,e,_ in ch.swiss.collect_national(json.loads(files[ch.NATIONAL]))}
+              prior_files,prior_receipt=ch.prepare(Path('17005385939.zip').read_bytes(),json.load(open('17005385939.json')))
+              prior_keys={ch.swiss.norm_eid(e) for _,_,e,_ in ch.swiss.collect_national(json.loads(prior_files[ch.NATIONAL]))}
+              print('PRIOR',prior_receipt['sourceRetrievedAt'])
               def classify(key):
-                  if not new[key]:return 'filtered' if key in raw else 'absent_snapshot'
-                  if len(new[key])!=1 or len(old[key])!=1:return 'collision'
+                  if not new[key]:return 'filtered' if key in raw else ('newly_absent' if key in prior_keys else 'absent_both')
+                  if len({(r[0],c[2],c[3]) for r,c,i in new[key]})!=1:return 'collision_new'
+                  if len(new[key])!=1 or len(old[key])!=1:return 'multiple_old_or_duplicate'
                   (a,c,i),(b,d,j)=old[key][0],new[key][0]
                   if c[2:4]!=d[2:4]:return 'kind_power'
                   if a[0].split(':')[0]!=b[0].split(':')[0]:return 'operator'
@@ -64,10 +68,13 @@ jobs:
               totals={}
               for channel in ['directOffers','subscriptionOffers']:
                   offers=json.load(open(root/'switzerland-offers.json'))[channel]
-                  kept={o['id'] for o in json.load(open('switzerland-offers.json'))[channel]}
+                  kept=collections.Counter(json.dumps(o,sort_keys=True) for o in json.load(open('switzerland-offers.json'))[channel])
                   counts=collections.Counter()
                   for o in offers:
-                      if o['id'] in kept:continue
+                      token=json.dumps(o,sort_keys=True)
+                      if kept[token]:
+                          kept[token]-=1
+                          continue
                       states=sorted({classify(ch.swiss.norm_eid(k)) for k in o.get('evseIds',[])})
                       counts['+'.join(states) or 'no_scope']+=1
                   totals[channel]=dict(counts)
