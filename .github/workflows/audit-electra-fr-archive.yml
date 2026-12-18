@@ -66,7 +66,7 @@ jobs:
               assert len(prices)==30 and set(prices)=={1.25}
               print('LECLERC',channel,len(rows),len(prices),set(prices))
           PY
-      - name: Compare using the live shell and the compiled review in an isolated browser
+      - name: Compare using a local candidate manifest and the live shell and the compiled review in an isolated browser
         run: |
           npm install --no-save --no-package-lock playwright@1.55.1
           node scripts/compare_leclerc.mjs

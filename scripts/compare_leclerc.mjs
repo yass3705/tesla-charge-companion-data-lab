@@ -5,6 +5,12 @@ import zlib from 'node:zlib';
 const file='data/snapshot-inputs/FR/irve-source-review.json.gz';
 const review=JSON.parse(zlib.gunzipSync(fs.readFileSync(file)));
 const ids=Object.fromEntries(Object.entries(review.platforms).map(([k,v])=>[k,v.verifiedRenumberings.map(o=>o.offerId)]));
+import {createHash} from 'node:crypto';
+const digest=b=>createHash('sha256').update(b).digest('hex');
+const manifest=JSON.parse(fs.readFileSync('data/data-manifest.json'));
+manifest.files[file.slice(5)]=digest(fs.readFileSync(file));
+const body=JSON.stringify(manifest);
+const pointer=JSON.stringify({schemaVersion:1,revision:'d58ae1f5eebfb8e95f6d308f70b70e8639315d1f',manifestSha256:digest(body)});
 const browser=await chromium.launch({channel:'chrome',args:['--no-sandbox']});
 const report=[];
 try {
@@ -13,6 +19,8 @@ try {
   let hits=0;
   await page.route('**/*',route=>{
     const u=new URL(route.request().url());
+    if(u.hostname==='raw.githubusercontent.com'&&/\/(current|data-manifest)\.json$/.test(u.pathname))
+      return route.fulfill({body:u.pathname.endsWith('/current.json')?pointer:body,contentType:'application/json',headers:{'access-control-allow-origin':'*'}});
     if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/snapshot-inputs/FR/irve-source-review.json.gz')){
       hits++;
       return route.fulfill({path:file,contentType:'application/gzip',headers:{'access-control-allow-origin':'*'}});
@@ -46,6 +54,13 @@ try {
   report.push({width,hits,...proof});
   assert.ok(hits&&proof.cards&&proof.ranking==='costPerKm');
   for(const c of Object.values(proof.channels))assert.equal(c.loaded,26);
+  const plans=page.locator('#v9SubscriptionChoices input[type=checkbox]');
+  if(await plans.count()){
+    await page.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));
+    await plans.first().check();
+    await page.waitForFunction(()=>window.TCCV9ProductionShell.selectedSubscriptions(window).length>0);
+    console.log('SUBSCRIPTION',width,await page.evaluate(()=>window.TCCV9ProductionShell.selectedSubscriptions(window)));
+  }
   await page.close();
  }
  fs.writeFileSync('report/browser.json',JSON.stringify(report,null,2));
