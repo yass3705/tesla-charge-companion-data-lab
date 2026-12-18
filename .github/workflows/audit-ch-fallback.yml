@@ -40,6 +40,39 @@ jobs:
               result,prices=ch.compile_inventory(Path('.'),root/'switzerland-static',root/'switzerland-offers.json',Path('.'))
               result.pop('runtimeTiles')
               print('VERIFIED',result,prices)
+              import collections,gzip
+              def indexed(folder):
+                  index=collections.defaultdict(list)
+                  for tile in json.load(open(folder/'manifest.json'))['tiles']:
+                      for row in json.load(gzip.open(folder/tile['file'])):
+                          for cfg in row[8]:
+                              for eid in cfg[6]:
+                                  index[ch.swiss.norm_eid(eid)].append((row,cfg,eid))
+                  return index
+              old=indexed(root/'switzerland-static')
+              new=indexed(Path('switzerland-static'))
+              raw={ch.swiss.norm_eid(e) for _,_,e,_ in ch.swiss.collect_national(json.loads(files[ch.NATIONAL]))}
+              def classify(key):
+                  if not new[key]:return 'filtered' if key in raw else 'absent_snapshot'
+                  if len(new[key])!=1 or len(old[key])!=1:return 'collision'
+                  (a,c,i),(b,d,j)=old[key][0],new[key][0]
+                  if c[2:4]!=d[2:4]:return 'kind_power'
+                  if a[0].split(':')[0]!=b[0].split(':')[0]:return 'operator'
+                  if a[2:6]!=b[2:6] or a[7]!=b[7] or a[11]!=b[11]:return 'site_evidence_changed'
+                  if i!=j:return 'format'
+                  return 'station_id_only' if a[0]!=b[0] else 'same'
+              totals={}
+              for channel in ['directOffers','subscriptionOffers']:
+                  offers=json.load(open(root/'switzerland-offers.json'))[channel]
+                  kept={o['id'] for o in json.load(open('switzerland-offers.json'))[channel]}
+                  counts=collections.Counter()
+                  for o in offers:
+                      if o['id'] in kept:continue
+                      states=sorted({classify(ch.swiss.norm_eid(k)) for k in o.get('evseIds',[])})
+                      counts['+'.join(states) or 'no_scope']+=1
+                  totals[channel]=dict(counts)
+              print('LOSSES',totals)
+              assert sum(sum(t.values()) for t in totals.values())==3589
               break
           else: raise ValueError('No fallback')
           PY
