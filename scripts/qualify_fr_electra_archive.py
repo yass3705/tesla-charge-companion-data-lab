@@ -121,6 +121,7 @@ for code in new:
 for suffix in ['9004281','9004282','9004341','9004342','9007021','9007022','9007331','9007332']:
     a,b='FRALLEGO'+suffix,'FREVCE'+suffix
     x,y=[next(iter(irve[c].values())) for c in (a,b)]
+    assert len(source[a])==1 and not source[b] and len(irve[a])==len(irve[b])==1
     site,evse=source[a][0]
     gps=site['coordinates']
     def types(row,code):
@@ -129,11 +130,15 @@ for suffix in ['9004281','9004282','9004341','9004342','9007021','9007022','9007
         pays=site['country'],rue_commune=all('LEBORGNE' in key(v) for v in [x[2],y[2],site['address']]),
         distances_m=[round(distance(r[3:5],(gps['latitude'],gps['longitude'])),1) for r in (x,y)],
         configurations=[types(x,a),types(y,b)],ref_physique_compatible=key(evse['physicalReference'])==a,
-        tarifs_site=len(site['chargeTariffs']),motif=residuals.get(site['id']),
+        statut=evse.get('status'),types_site=site['connectorTypes'],puissance_max_site_W=site['maxPower'],
+        evse_fournisseur=[len(source[a]),len(source[b])],tarifs_site=len(site['chargeTariffs']),motif=residuals.get(site['id']),
         offres=[len(new.get(c,[])) for c in (a,b)],alias_valide=False))
 summary=dict(references=len(new),classes=dict(counts),octobre_absent_decembre=len(set(old)-set(new)),
              carrefour=pairs)
-print('SUMMARY',counts,pairs[0])
+print('SUMMARY',counts,pairs[0],summary['octobre_absent_decembre'])
+assert len(pairs)==8 and all(p['offres']==[0,0] and p['ref_physique_compatible'] and p['rue_commune'] and p['motif']=='tariff_attribution_missing_evse_evidence' for p in pairs)
+summary.update(archive=16813384995,sha_pages='97fefac2234a3e908f0094d3c26166390aa05104',offres_decembre=len(december),offres_octobre=len(october),retenues=len(selected),intersection_irve=len(new.keys() & irve.keys()),references_octobre=len(old))
+print('DETAIL',[(p['pdc'][0],p['configurations'],p['statut']) for p in pairs])
 (report/'qualification.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
 replace={key(o['evseIds'][0]) for o in selected}
 candidate=[o for o in october if not any(key(c) in replace for c in o['evseIds'])]

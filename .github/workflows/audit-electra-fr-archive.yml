@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          sparse-checkout: scripts
       - name: Verify immutable archive and count public station references
         env:
           GH_TOKEN: ${{ github.token }}
@@ -23,21 +24,33 @@ jobs:
           git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git production
           git -C production checkout -q 72e9e4a1ba9e0ec52528864a295dd6a4bd486a32
           mkdir -p data report modules
-          git -C production archive 97fefac2234a3e908f0094d3c26166390aa05104 data-manifest.json snapshot-inputs/FR/platforms runtime/data/v9/france-static/all.json.gz runtime/data/v9/source-registry.json | tar -x -C data
+          git -C production archive 97fefac2234a3e908f0094d3c26166390aa05104 data-manifest.json snapshot-inputs/FR/platforms snapshot-inputs/FR/irve-source-review.json.gz runtime/data/v9/france-static/all.json.gz runtime/data/v9/source-registry.json | tar -x -C data
           python production/scripts/audit_fr_emsp_inputs.py data
           cp production/runtime-owned/assets/v9/offer-engine.js production/runtime-overrides/assets/v9/{pricing-engine,session-engine}.js modules/
           git -C production show ed95c2bbaf1cc24e0b86902df9b9167751a0725b:runtime-overrides/assets/v9/session-engine.js > modules/before.js
           node production/tests/fr-emsp-zero.cjs
+          python scripts/replay_registry.py
+          mkdir report/baseline
+          node --max-old-space-size=5000 production/scripts/registry.cjs data modules report/baseline
           python scripts/qualify_fr_electra_archive.py
-          node --max-old-space-size=5000 production/scripts/audit-fr-emsp.cjs data modules report
+          node --max-old-space-size=5000 production/scripts/registry.cjs data modules report
           node production/scripts/replay-fr-emsp.cjs data report
           python - <<'PY'
           import json
           audit=json.load(open('report/audit.json'))
+          baseline=json.load(open('report/baseline/audit.json'))
+          for doc,folder in [(baseline,'report/baseline'),(audit,'report')]:
+              for row in doc['witnesses']:
+                  row.pop('sources',None)
+              json.dump(doc,open(folder+'/audit.json','w'),ensure_ascii=False,indent=2)
+          print('DELTA',[(k,audit['stats'][k]['priced']-baseline['stats'][k]['priced']) for k in audit['stats']])
           for channel in ['electra','electroverse']:
               rows=[r for r in audit['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
               assert len(rows)==26 and all(r['status']=='priced' for r in rows)
-              print('LECLERC',channel,len(rows))
+              assert rows==[r for r in baseline['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
+              prices=[t['total'] for r in rows for t in r['results']]
+              assert len(prices)==30 and set(prices)=={1.25}
+              print('LECLERC',channel,len(rows),len(prices),set(prices))
           PY
       - uses: actions/upload-artifact@v4
         with:
