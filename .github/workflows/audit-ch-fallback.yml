@@ -82,6 +82,11 @@ jobs:
                   if a[1]!=b[1] or {i for g in a[8] for i in g[6]}!={i for g in b[8] for i in g[6]}:return 'siblings_or_name'
                   return 'literal_renumbered'
               extra=collections.Counter()
+              review_keys=[]
+              filter_reasons=collections.Counter()
+              historical=collections.Counter(ch.swiss.norm_eid(e) for _,_,e,_ in ch.swiss.collect_national(json.loads(prior_files[ch.NATIONAL])))
+              current=collections.Counter(ch.swiss.norm_eid(e) for _,_,e,_ in ch.swiss.collect_national(json.loads(files[ch.NATIONAL])))
+              eligible={ch.swiss.norm_eid(e) for _,_,e,_ in ch.eligible_inventory(json.loads(files[ch.NATIONAL]))[1]}
               totals={}
               for channel in ['directOffers','subscriptionOffers']:
                   offers=json.load(open(root/'switzerland-offers.json'))[channel]
@@ -95,7 +100,15 @@ jobs:
                       extra[(channel,corroborate(o))]+=1
                       states=sorted({classify(ch.swiss.norm_eid(k)) for k in o.get('evseIds',[])})
                       counts['+'.join(states) or 'no_scope']+=1
+                      key=ch.swiss.norm_eid(o['evseIds'][0])
+                      if states==['filtered']:
+                          filter_reasons['dedicated_catalogue' if key in eligible else 'country_or_gps']+=1
+                      if corroborate(o)=='literal_renumbered':
+                          a,c,i=old[key][0]
+                          b,d,j=new[key][0]
+                          review_keys.append(dict(offerHash=ch.sha(json.dumps(o,sort_keys=True).encode()),oldStation=a[0],newStation=b[0],evse=i,priorOccurrences=historical[key],currentOccurrences=current[key],stationScope=bool(o.get('stationIds')),power=d[3],provider=o['provider']))
                   totals[channel]=dict(counts)
+              print('CANDIDATES',review_keys,filter_reasons)
               print('LOSSES',totals)
               print('LITERAL',dict(extra))
               assert sum(sum(t.values()) for t in totals.values())==3589
