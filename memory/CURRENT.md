@@ -1,3 +1,7 @@
+## 18 décembre 2026 — Qualification sans publication
+
+Voir [la recette technique](../docs/v9-rebuild/recette-20261218/README.md) pour les PR Production 196 à 198, les 26 PDC Leclerc, les exclusions Carrefour, le repli suisse, le périmètre PUN et le contrôle Pages sur neuf pays. Révision publique d58ae1f5. Les correctifs restent hors production, G9 ouverte.
+
 ## 10 décembre 2026 — réarmement après un départ du contrôleur
 
 Le départ d'installation a ajouté cinq pages sur REVE. Aucun événement de fin n'a été observé pour ce lot déclenché par le bot. Le contrôleur suit donc aussi son propre enfant pendant une fenêtre bornée, sans relancer la collecte, jusqu'au reçu vérifié qui permet d'armer la minuterie. Si l'enfant n'est pas prouvé, aucun nouvel envoi. Le quota et le verrou existants restent inchangés.
