@@ -1,0 +1,52 @@
+name: Read existing French Electra archive
+on:
+  push:
+    branches: [audit/electra-fr-archive-49399274598]
+    paths: [.github/workflows/audit-electra-fr-archive.yml]
+permissions:
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify immutable archive and count public station references
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16813384995/zip" > source.zip
+          echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
+          python - <<'PY'
+          import collections, gzip, json, re, zipfile
+          archive=zipfile.ZipFile('source.zip')
+          assert archive.testzip() is None
+          print('files',len(archive.namelist()))
+          for name in archive.namelist():
+              data=archive.read(name)
+              if data.startswith(b'\x1f\x8b'):
+                  data=gzip.decompress(data)
+              if len(data)<100000:
+                  continue
+              print('size',len(data))
+              try:
+                  rows=json.loads(data)
+              except ValueError:
+                  continue
+              if isinstance(rows,dict):
+                  print('arrays',[(k,len(v)) for k,v in rows.items() if isinstance(v,list)][:10])
+                  rows=rows.get('locations',[])
+              if not isinstance(rows,list) or not rows:
+                  continue
+              print('rows',len(rows))
+              counts=collections.Counter()
+              for row in rows:
+                  if not isinstance(row,dict):
+                      continue
+                  for evse in row.get('evses') or []:
+                      code=re.sub('[^A-Z0-9]','',str(evse.get('evseId','')).upper())
+                      counts['evses']+=1
+                      for prefix in ('FRLE2EZZWN2','FRLE2ERGQV2','FRALLEGO900','FREVCE900','FRSGAE1M2108'):
+                          if code.startswith(prefix):
+                              counts[prefix]+=1
+              print('counts',dict(counts))
+          PY
