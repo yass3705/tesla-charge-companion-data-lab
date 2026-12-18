@@ -5,10 +5,14 @@ on:
     paths: [.github/workflows/audit-electra-fr-archive.yml]
 permissions:
   actions: read
+  contents: read
 jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify immutable archive and count public station references
         env:
           GH_TOKEN: ${{ github.token }}
@@ -16,44 +20,27 @@ jobs:
           set -eu
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16813384995/zip" > source.zip
           echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
+          git clone -q --filter=blob:none --no-checkout https://github.com/yass3705/tesla-charge-companion-production.git production
+          git -C production checkout -q 72e9e4a1ba9e0ec52528864a295dd6a4bd486a32
+          mkdir data report modules
+          git -C production archive 97fefac2234a3e908f0094d3c26166390aa05104 data-manifest.json snapshot-inputs/FR/platforms runtime/data/v9/france-static/all.json.gz runtime/data/v9/source-registry.json | tar -x -C data
+          python production/scripts/audit_fr_emsp_inputs.py data
+          cp production/runtime-owned/assets/v9/offer-engine.js production/runtime-overrides/assets/v9/{pricing-engine,session-engine}.js modules/
+          git -C production show ed95c2bbaf1cc24e0b86902df9b9167751a0725b:runtime-overrides/assets/v9/session-engine.js > modules/before.js
+          node production/tests/fr-emsp-zero.cjs
+          python scripts/qualify_fr_electra_archive.py
+          node --max-old-space-size=5000 production/scripts/audit-fr-emsp.cjs data modules report
+          node production/scripts/replay-fr-emsp.cjs data report
           python - <<'PY'
-          import collections, gzip, json, re, zipfile
-          archive=zipfile.ZipFile('source.zip')
-          assert archive.testzip() is None
-          import hashlib, urllib.request
-          url='https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/97fefac2234a3e908f0094d3c26166390aa05104/runtime/data/v9/france-static/all.json.gz'
-          body=urllib.request.urlopen(url,timeout=90).read()
-          assert hashlib.sha256(body).hexdigest()=='123afe4d273354b82cb8e84a9bc81d3dc8215ed93722c81b530f7815604296ac'
-          irve=json.loads(gzip.decompress(body))
-          def key(code):
-              return re.sub(r'[.*\s-]','',str(code or '').upper())
-          points={key(p) for row in irve for cfg in row[8] for p in cfg[6]}
-          cases={row[0]:{key(p) for cfg in row[8] for p in cfg[6]} for row in irve if row[0] in {
-              'FRALLPEVCARSFCAMP','FREVCP000155','FRSGAP1M2108','FRLE2P2065861108419868068','FRLE2P4956359327496492646'}}
-          for channel in ['sites','residuals','offers']:
-              ids=collections.Counter()
-              count=0
-              for name in archive.namelist():
-                  data=archive.read(name)
-                  if data.startswith(b'\x1f\x8b'):
-                      data=gzip.decompress(data)
-                  try:
-                      obj=json.loads(data)
-                  except ValueError:
-                      continue
-                  if not isinstance(obj,dict):
-                      continue
-                  if channel=='offers':
-                      rows=obj.get('emspOffers',[])
-                      count+=len(rows)
-                      ids.update(key(code) for row in rows for code in row.get('evseIds',[]))
-                  else:
-                      rows=obj.get('locations',[])
-                      if not rows or ('chargeTariffs' in rows[0])!=(channel=='sites'):
-                          continue
-                      count+=len(rows)
-                      ids.update(key(e.get('evseId')) for row in rows for e in row.get('evses',[]))
-              ids.pop('',None)
-              print('summary',channel,count,len(ids),len(points.intersection(ids)),sum(v>1 for v in ids.values()))
-              print('evidence',channel,{site:len(group.intersection(ids)) for site,group in cases.items()})
+          import json
+          audit=json.load(open('report/audit.json'))
+          for channel in ['electra','electroverse']:
+              rows=[r for r in audit['witnesses'] if r['channel']==channel and r['id'].startswith('FRLE2')]
+              assert len(rows)==26 and all(r['status']=='priced' for r in rows)
+              print('LECLERC',channel,len(rows))
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualification-france-emsp
+          path: report/
+          retention-days: 30
