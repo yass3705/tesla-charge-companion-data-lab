@@ -1,6 +1,6 @@
 """Offline, additive replacement of strictly identical scope. No live writer."""
 from pathlib import Path
-import gzip,hashlib,json,collections,datetime,copy
+import re,gzip,hashlib,json,collections,datetime,copy
 live=Path('live')
 prefix='snapshot-inputs/FR/platforms/electroverse/'
 def sha(b):return hashlib.sha256(b).hexdigest()
@@ -32,10 +32,12 @@ source=collections.defaultdict(list)
 for r in offers(Path('compiled')):source[r['id']].append(r)
 base=list(offers(live/prefix))
 freq=collections.Counter(o['id'] for o in base)
+def norm(s):return re.sub(r'[ *-]','',s.upper()) if isinstance(s,str) and re.fullmatch(r'[A-Za-z0-9 *-]+',s) else ''
 owners=collections.defaultdict(set)
+samples=[]
 for row in get(live/'runtime/data/v9/france-static/all.json.gz'):
     for g in row[8]:
-        for k in g[6]:owners[k].add(row[0])
+        for k in g[6]:owners[norm(k)].add((row[0],k))
 mapping={str(r['electroverseLocationPk']):r['irveStationId'] for r in get(Path('state/pending/state/data/electroverse/irve_location_mapping.json'))['mappings']}
 before=[o['id'] for o in base]
 memo=set()
@@ -53,7 +55,8 @@ for group in groups['groups']:
             a=hits[0];m=a['metadata']
             if (scope(a)!=scope(b) or a['currency']!='EUR' or a['countries']!=['FR'] or a['provider']!='Electroverse'
                 or a['verifiedScope']!='exact_evse' or not m.get('connectorPks') or None in m['connectorPks']
-                or len(a['evseIds'])!=1 or owners[a['evseIds'][0]]!={mapping[loc]}
+                or len(a['evseIds'])!=1 or not norm(a['evseIds'][0]).startswith('FR')
+                or len(owners[norm(a['evseIds'][0])])!=1 or {norm(site) for site,_ in owners[norm(a['evseIds'][0])]}!={norm(mapping[loc])}
                 or not b['metadata'].get('verified') or b['metadata'].get('incompletePricingReason')):
                 counts['identity_review']+=1;continue
             if not m.get('fetchedAt') or not b['metadata'].get('fetchedAt') or stamp(m['fetchedAt'])<=stamp(b['metadata']['fetchedAt']):
@@ -61,6 +64,7 @@ for group in groups['groups']:
             if a['pricing']==b['pricing']:counts['same']+=1;continue
             if not terms(a) or terms(a)!=terms(b):counts['terms_review']+=1;continue
             base[i]={**b,'pricing':a['pricing'],'metadata':{**b['metadata'],'tariffHash':m['tariffHash'],'fetchedAt':m['fetchedAt'],'sourceRun':groups['run'],'sourceArtifact':groups['artifact'],'groupOffset':group['offset']}}
+            samples.append([b,base[i]])
             counts['candidate']+=1
         return counts
     counts=apply()
@@ -68,3 +72,5 @@ for group in groups['groups']:
     assert [o['id'] for o in base]==before
     print('GROUP DELTA',group['offset'],dict(counts),'replay 0','preserved',len(before))
 print('PUBLIC BASE',pointer['revision'],'REVE',catalogue.get('reveOverlay'),'untouched, offline only')
+
+Path('quotes.json').write_text(json.dumps(samples))

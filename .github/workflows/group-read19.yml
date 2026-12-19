@@ -36,4 +36,23 @@ jobs:
           git -C prod checkout -q --detach FETCH_HEAD
           (cd state/pending/state && node ../../../prod/scripts/build_electroverse_r9_evse_overlay.mjs ../../../compiled >/dev/null)
           python scripts/group_candidate19.py
+          node scripts/group_quotes.cjs
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
+      - name: Check sanitized failure classifications
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib,io,zipfile,json,subprocess,re
+          for aid in [17314651993,17314507723,17314379358,17314822718,17312187528]:
+              path='repos/yass3705/tesla-charge-companion-data-lab/actions/artifacts/'+str(aid)
+              meta=json.loads(subprocess.check_output(['gh','api',path]))
+              data=subprocess.check_output(['gh','api',path+'/zip'])
+              assert meta['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
+              z=zipfile.ZipFile(io.BytesIO(data))
+              for k in z.namelist():
+                  if not k.endswith('.json'):continue
+                  obj=json.loads(z.read(k))
+                  print('INCIDENT',aid,k.split('/')[-1],list(obj)[:16],re.findall(r'(?i)collector_exit_nonzero|volume_regression|count_mismatch|http_[0-9]{3}|timeout|coverage_drop|schema_error',str(obj))[:8])
+          PY
