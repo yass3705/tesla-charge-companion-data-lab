@@ -111,3 +111,26 @@ cases={site:{channel:dict(collections.Counter(classify(c,channel) for c in ids i
 print('BENCHMARKS',json.dumps(cases,sort_keys=True))
 assert cases['Leclerc']=={'electra':{'admitted':26},'electroverse':{'admitted':26}}
 Path('proof19.json').write_text(json.dumps(dict(revision='628940825e0b6cb74874730be97aab3fd05ecea5',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
+
+# Diagnostic only: replay the historical compiler's singleton-grid branch;
+# its technical reading is not a provider contract or a freshness assertion.
+bump_ids=sorted(bench['Bump'])
+bs=archive[bump_ids[0]][0]
+assert bs is archive[bump_ids[1]][0] and all(len(archive[c])==1 for c in bump_ids)
+assert bs['country']=='FR' and bs['cpo']['name']==bs['operator']['name']=='Bump'
+assert grid(bs)
+tariff,=bs['chargeTariffs']
+price=tariff['elements'][0]['priceComponents'][0]['price']
+assert price==.32 and all(len(irve[c])==1 and 'FRBMPP790620P' in irve[c] for c in bump_ids)
+assert all(any(pdc(e.get('evseId'))==c for e in bs['evses']) for c in bump_ids)
+assert all(not any(e.get(k) for k in ('tariffId','tariffIds','connectors')) for e in bs['evses'])
+assert set(bs['connectorTypes'])=={'schuko','type2'}
+bump_scope={'location':bs['id'],'historicalReceipt':16813384995,'matchingPdcIds':bump_ids,
+            'rawEvseCount':len(bs['evses']),'locationConnectorTypes':bs['connectorTypes'],'tariffId':tariff['chargeTariffId'],
+            'historicalSingleGridEurKwh':price,'perEvseProviderLinks':False,'currentApplicabilityProved':False,
+            'disposition':'historical_join_model_passes_site_grid_not_current_evse_proof'}
+p=Path('proof19.json')
+doc=json.loads(p.read_bytes())
+doc['bumpScope']=bump_scope
+p.write_text(json.dumps(doc,sort_keys=True))
+print('BUMP_SCOPE',json.dumps(bump_scope,sort_keys=True))
