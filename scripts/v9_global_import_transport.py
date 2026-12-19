@@ -37,9 +37,20 @@ def routes(body):
         uploads=[s.get("with",{}).get("name","") for s in j.get("steps",[]) if s.get("uses","").startswith("actions/upload-artifact@")]
         uploads=[n for n in uploads if n.startswith(PREFIX)]
         if not uploads:continue
-        checkouts=[s.get("with",{}).get("ref","") for s in j["steps"] if s.get("uses","").startswith("actions/checkout@")]
+        checkouts=[s.get("with",{}) for s in j["steps"] if s.get("uses","").startswith("actions/checkout@")]
+        # REVE now patches its pinned producer with code from a second checkout.
+        # This importer only attests single-source producers. Keep that route
+        # closed without blocking unrelated, independently verifiable archives.
+        if (job=="reve" and uploads==[PREFIX+"ES_reve_stream"]
+                and len(checkouts)==2
+                and re.fullmatch(r"[a-f0-9]{40}",checkouts[0].get("ref",""))
+                and checkouts[0]=={"ref":checkouts[0]["ref"],"persist-credentials":"false"}
+                and checkouts[1]=={"ref":"${{ github.sha }}","path":"reve-recovery-control",
+                                  "persist-credentials":"false"}):
+            unknown.append({"job":job,"artifact":uploads[0],"reason":"unverified_reve_dual_checkout"})
+            continue
         need(len(checkouts)==1,"one_producer_checkout")
-        pin=checkouts[0]
+        pin=checkouts[0].get("ref","")
         matrix=j.get("strategy",{}).get("matrix",{}).get("include",[])
         if isinstance(matrix,str):
             matrix=[v for block in re.findall(r"'\s*(\[\{.*?\}\])\s*'",matrix) for v in json.loads(block)]
