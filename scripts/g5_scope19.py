@@ -76,6 +76,8 @@ def audit(live,previous):
     report=read(root/'irve-source-review.json.gz')
     result={}
     for name,platform in report['platforms'].items():
+        multiplicity=collections.Counter(x['offerId'] for x in platform['review'])
+        seen=collections.Counter()
         held={x['offerId']:x for x in platform['review']}
         counts=collections.Counter();rows=[];owners=collections.Counter()
         folder=root/'platforms'/name
@@ -86,12 +88,13 @@ def audit(live,previous):
                 owners.update(norm(i) for i in o['evseIds'])
                 if o['id'] not in held:continue
                 r=held[o['id']]
-                why=reason(o,r,old,new,cache,maps,aliases)
+                seen[o['id']]+=1
+                why='duplicate_offer' if multiplicity[o['id']]!=1 else reason(o,r,old,new,cache,maps,aliases)
                 counts[why]+=1
                 if why=='exact':rows.append([r['evseIds'][0],o['id'],r['previousStationIds'][0],r['currentStationIds'][0]])
         good=[x for x in rows if owners[x[0]]==1]
         print(name,counts,len(good),collections.Counter(new[x[0]][0][0][5] for x in good).most_common(6))
-        assert len(held)==sum(counts.values())
+        assert multiplicity==seen
         result[name]=dict(counts=counts,moves=sorted(good))
         for code in ['FRBMPEBMP10486','FRBMPEBMP10487']:
             print('BUMP',name,code,'tile',owners[code],'ev-cache',len(cache.get(code,[])))
