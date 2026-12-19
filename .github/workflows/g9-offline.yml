@@ -21,3 +21,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python -m scripts.g9_readonly
+  es:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify production code and public revision
+        run: |
+          set -eu
+          url=https://github.com/yass3705/tesla-charge-companion-production.git
+          git ls-remote "$url" refs/heads/v9-public-data >tip
+          test "$(cut -f1 tip)" = 81c47255000ec7006da233e3153a8f64f2859377
+          git init -q prod
+          git -C prod fetch -q --depth=1 "$url" 9ebcbfbdf196a945a5690fbb6a747a79c9d50d36
+          git -C prod checkout -q --detach FETCH_HEAD
+          git init -q live
+          git -C live fetch -q --depth=2 "$url" "$(cut -f1 tip)"
+          git -C live checkout -q --detach FETCH_HEAD
+          cd prod
+          python -m unittest discover -s tests -p test_reve_public_delta.py
+      - name: Offline candidate with read-only GitHub receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=prod/scripts python - <<'PY'
+          from stage_reve_public_delta import prepare,select_run,Path
+          run=select_run()
+          print('Latest selected',run)
+          for i in sorted({run,50471705808}):
+              r=prepare(Path('live'),Path('scratch-'+str(i)),i,follow_wait=True)
+              print('REPLAY',i,r)
+              assert r['state'] in ['material_delta','unchanged'] and r['offersBefore']==r['offersAfter']
+          PY
+          git ls-remote https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cmp - tip
