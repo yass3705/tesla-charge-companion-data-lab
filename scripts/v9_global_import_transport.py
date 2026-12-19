@@ -32,46 +32,63 @@ def fetch_workflow(head):
     return git("show",head+":"+PATH)
 def routes(body):
     w=yaml.load(body,Loader=yaml.BaseLoader)
-    result={};unknown=[]
+    # A broken workflow envelope gives no trustworthy scope to isolate.
+    need(isinstance(w,dict) and isinstance(w.get("jobs"),dict),"workflow_jobs")
+    result={};unknown=[];quarantined=set()
     for job,j in w["jobs"].items():
         uploads=[s.get("with",{}).get("name","") for s in j.get("steps",[]) if s.get("uses","").startswith("actions/upload-artifact@")]
         uploads=[n for n in uploads if n.startswith(PREFIX)]
         if not uploads:continue
         checkouts=[s.get("with",{}) for s in j["steps"] if s.get("uses","").startswith("actions/checkout@")]
-        # REVE now patches its pinned producer with code from a second checkout.
-        # This importer only attests single-source producers. Keep that route
-        # closed without blocking unrelated, independently verifiable archives.
+        # Keep the existing explicit REVE classification without admitting its archive.
         if (job=="reve" and uploads==[PREFIX+"ES_reve_stream"]
                 and len(checkouts)==2
                 and re.fullmatch(r"[a-f0-9]{40}",checkouts[0].get("ref",""))
                 and checkouts[0]=={"ref":checkouts[0]["ref"],"persist-credentials":"false"}
-                and checkouts[1]=={"ref":"${{ github.sha }}","path":"reve-recovery-control",
+                and checkouts[1]=={"ref":"$"+"{{ github.sha }}","path":"reve-recovery-control",
                                   "persist-credentials":"false"}):
             unknown.append({"job":job,"artifact":uploads[0],"reason":"unverified_reve_dual_checkout"})
+            quarantined.add("ES:reve_stream")
             continue
-        need(len(checkouts)==1,"one_producer_checkout")
-        pin=checkouts[0].get("ref","")
-        matrix=j.get("strategy",{}).get("matrix",{}).get("include",[])
-        if isinstance(matrix,str):
-            matrix=[v for block in re.findall(r"'\s*(\[\{.*?\}\])\s*'",matrix) for v in json.loads(block)]
+        scoped=[]
         for n in uploads:
             if n==PREFIX+"$"+"{{ matrix.slug }}":
-                need(bool(matrix),"matrix_upload_scope")
-                candidates=[(v["source"],v) for v in matrix if v.get("slug")==v.get("source","").replace(":","_")]
-            elif n[len(PREFIX):] in SLUGS:candidates=[(SLUGS[n[len(PREFIX):]],{})]
-            else:unknown.append({"job":job,"artifact":n});continue
-            for sid,v in candidates:
-                if sid not in S:unknown.append({"job":job,"source":sid});continue
+                matrix=j.get("strategy",{}).get("matrix",{}).get("include",[])
+                if isinstance(matrix,str):
+                    matrix=[v for block in re.findall(r"'\s*(\[\{.*?\}\])\s*'",matrix) for v in json.loads(block)]
+                # If artifact ownership cannot be enumerated, do not attest other
+                # artifacts: an unknown producer might have used their name.
+                need(isinstance(matrix,list) and matrix and all(isinstance(v,dict) and
+                     isinstance(v.get("source"),str) and v.get("slug")==v["source"].replace(":","_")
+                     for v in matrix),"matrix_upload_scope")
+                scoped.extend((v["source"],v) for v in matrix)
+            elif n[len(PREFIX):] in SLUGS:scoped.append((SLUGS[n[len(PREFIX):]],{}))
+            elif "$"+"{{" in n:
+                raise ValueError("unscoped_collection_upload")
+            else:unknown.append({"job":job,"artifact":n})
+        local={}
+        for sid,v in scoped:
+            if sid not in S:unknown.append({"job":job,"source":sid});continue
+            try:
+                need(len(checkouts)==1,"one_producer_checkout")
+                pin=checkouts[0].get("ref","")
                 if re.fullmatch(r"[a-f0-9]{40}",pin):ref=pin
-                elif pin=="$"+"{{ matrix.ref }}":ref=v["ref"]
+                elif pin=="$"+"{{ matrix.ref }}":ref=v.get("ref","")
                 else:
                     m=re.fullmatch(r"\$\{\{ matrix\.ref \|\| '([a-f0-9]{40})' \}\}",pin)
                     need(m is not None,"matrix_checkout")
                     ref=v.get("ref",m.group(1))
-                need(re.fullmatch(r"[a-f0-9]{40}",ref) is not None,"producer_checkout")
-                k=(sid,job);need(k not in result,"duplicate_producer")
-                result[k]={"source":sid,"job":job,"ref":ref,"matrix":bool(v),"artifact":PREFIX+sid.replace(":","_")}
-    return result,unknown
+                need(isinstance(ref,str) and re.fullmatch(r"[a-f0-9]{40}",ref) is not None,"producer_checkout")
+                k=(sid,job);need(k not in local,"duplicate_producer")
+                local[k]={"source":sid,"job":job,"ref":ref,"matrix":bool(v),"artifact":PREFIX+sid.replace(":","_")}
+            except ValueError as exc:
+                quarantined.add(sid)
+                unknown.append({"job":job,"source":sid,"artifact":PREFIX+sid.replace(":","_"),
+                                "reason":"invalid_producer_route","detail":str(exc)})
+        result.update(local)
+    # Source-level quarantine also suppresses any competing route for its
+    # artifact slug, because GitHub's archive metadata does not name its job.
+    return {k:v for k,v in result.items() if k[0] not in quarantined},unknown
 def eligible_run(run):
     common=run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1 and run["path"]==PATH
     same_run=(run["status"]=="in_progress" and os.environ.get("GITHUB_EVENT_NAME")=="schedule" and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_RUN_ATTEMPT")=="1" and str(run["id"])==os.environ.get("GITHUB_RUN_ID") and run["head_sha"]==os.environ.get("GITHUB_SHA"))
