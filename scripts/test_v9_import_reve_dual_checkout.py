@@ -86,7 +86,7 @@ class RouteQualification(unittest.TestCase):
     def test_wrong_workflow_provenance_still_blocks(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as root:
-            with patch.object(t,"gh",return_value={"id":123,"workflow_id":0}):
+            with patch.object(t,"gh",return_value={"id":123,"workflow_id":0,"status":"completed"}):
                 with self.assertRaisesRegex(ValueError,"scheduled_run_only"):
                     t.prepare(123,HEAD,Path(root)/"bad-provenance")
 
