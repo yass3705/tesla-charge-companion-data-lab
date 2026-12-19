@@ -1,0 +1,70 @@
+"""Offline, additive replacement of strictly identical scope. No live writer."""
+from pathlib import Path
+import gzip,hashlib,json,collections,datetime,copy
+live=Path('live')
+prefix='snapshot-inputs/FR/platforms/electroverse/'
+def sha(b):return hashlib.sha256(b).hexdigest()
+def get(path):
+    b=path.read_bytes()
+    if path.is_relative_to(live):assert sha(b)==catalogue['files'][str(path.relative_to(live))]
+    return json.loads(gzip.decompress(b) if path.suffix=='.gz' else b)
+pointer=json.loads((live/'current.json').read_bytes())
+blob=(live/'data-manifest.json').read_bytes()
+assert sha(blob)==pointer['manifestSha256']
+catalogue=json.loads(blob)
+def offers(folder):
+    for t in get(folder/'manifest.json')['tiles']:
+        p=folder/t['file']
+        assert sha(p.read_bytes())==t['sha256']
+        yield from get(p)['emspOffers']
+def stamp(v):return datetime.datetime.fromisoformat(v.replace('Z','+00:00'))
+def terms(o):
+    p=copy.deepcopy(o['pricing'])
+    for r in p.get('rules',[]):
+        kwh=r.pop('pricePerKwh',None)
+        if type(kwh) not in (int,float) or not 0<kwh<float('inf'):return None
+    return p if p.get('rules') else None
+def scope(o):
+    m=o['metadata']
+    return [o['evseIds'],o['provider'],o['countries'],o['currency'],o['verifiedScope'],m.get('physicalReference'),m.get('electroverseLocationPk'),m.get('electroverseEvsePk'),m.get('connectorPks')]
+groups=get(Path('groups.json'))
+source=collections.defaultdict(list)
+for r in offers(Path('compiled')):source[r['id']].append(r)
+base=list(offers(live/prefix))
+freq=collections.Counter(o['id'] for o in base)
+owners=collections.defaultdict(set)
+for row in get(live/'runtime/data/v9/france-static/all.json.gz'):
+    for g in row[8]:
+        for k in g[6]:owners[k].add(row[0])
+mapping={str(r['electroverseLocationPk']):r['irveStationId'] for r in get(Path('state/pending/state/data/electroverse/irve_location_mapping.json'))['mappings']}
+before=[o['id'] for o in base]
+memo=set()
+for group in groups['groups']:
+    ids=set(group['ids'])
+    assert not memo&ids
+    memo.update(ids)
+    def apply():
+        counts=collections.Counter()
+        for i,b in enumerate(base):
+            loc=b['metadata'].get('electroverseLocationPk')
+            if loc not in ids:continue
+            hits=source[b['id']]
+            if len(hits)!=1 or freq[b['id']]!=1:counts['absent_or_conflict']+=1;continue
+            a=hits[0];m=a['metadata']
+            if (scope(a)!=scope(b) or a['currency']!='EUR' or a['countries']!=['FR'] or a['provider']!='Electroverse'
+                or a['verifiedScope']!='exact_evse' or not m.get('connectorPks') or None in m['connectorPks']
+                or len(a['evseIds'])!=1 or owners[a['evseIds'][0]]!={mapping[loc]}
+                or not b['metadata'].get('verified') or b['metadata'].get('incompletePricingReason')):
+                counts['identity_review']+=1;continue
+            if not m.get('fetchedAt') or not b['metadata'].get('fetchedAt') or stamp(m['fetchedAt'])<=stamp(b['metadata']['fetchedAt']):
+                counts['not_newer']+=1;continue
+            if a['pricing']==b['pricing']:counts['same']+=1;continue
+            if not terms(a) or terms(a)!=terms(b):counts['terms_review']+=1;continue
+            base[i]={**b,'pricing':a['pricing'],'metadata':{**b['metadata'],'tariffHash':m['tariffHash'],'fetchedAt':m['fetchedAt'],'sourceRun':groups['run'],'sourceArtifact':groups['artifact'],'groupOffset':group['offset']}}
+            counts['candidate']+=1
+        return counts
+    counts=apply()
+    assert not apply()['candidate']
+    assert [o['id'] for o in base]==before
+    print('GROUP DELTA',group['offset'],dict(counts),'replay 0','preserved',len(before))
+print('PUBLIC BASE',pointer['revision'],'REVE',catalogue.get('reveOverlay'),'untouched, offline only')

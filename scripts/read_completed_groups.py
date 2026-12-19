@@ -1,5 +1,5 @@
 """Consume only sealed cycle state. Does not call the provider or publish."""
-import json,io,zipfile,hashlib
+import subprocess,json,io,zipfile,hashlib
 from pathlib import Path
 from scripts.v9_global_closure import gh,REPO_ID
 from scripts import v9_electroverse_cycle_history as history
@@ -44,7 +44,13 @@ def inspect():
         sample=next(iter(delta.values()))
         print('STRUCTURE',sorted(sample),sorted(sample['tariff']))
     if ledger['mode']!='full':return
+    ids=json.loads(subprocess.check_output(['node','-e',"process.stdin.on('data',x=>s+=x).on('end',()=>console.log(JSON.stringify(JSON.parse(s).sort((a,b)=>a.localeCompare(b)))));let s=''"],input=json.dumps(ids).encode()))
+    groups=[]
     for offset in done:
         keys=ids[offset:offset+ev.CHUNK_SIZE]
+        assert not set(keys).intersection((ledger.get('pending') or {}).get('pks',[]))
+        groups.append({'offset':offset,'ids':keys})
         print('COMPLETE',offset,len(keys),sum(k in delta for k in keys),sum(str(new.get(k,''))>str(old.get(k,'')) for k in keys))
+    if groups:
+        Path('groups.json').write_text(json.dumps(dict(parent=parent,groups=groups,run=run['id'],artifact=a['id'])))
 if __name__=='__main__':inspect()

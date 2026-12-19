@@ -23,3 +23,17 @@ jobs:
         run: python -m scripts.check_evgo_price19
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Test completed groups against immutable production data
+        if: success() && hashFiles('groups.json') != ''
+        run: |
+          url=https://github.com/yass3705/tesla-charge-companion-production.git
+          git ls-remote "$url" refs/heads/v9-public-data >tip
+          git init -q live
+          git -C live fetch -q --depth=2 "$url" "$(cut -f1 tip)"
+          git -C live checkout -q --detach FETCH_HEAD
+          git init -q prod
+          git -C prod fetch -q --depth=1 "$url" 3e4862de363d5482131925b783a23d0def64b338
+          git -C prod checkout -q --detach FETCH_HEAD
+          (cd state/pending/state && node ../../../prod/scripts/build_electroverse_r9_evse_overlay.mjs ../../../compiled >/dev/null)
+          python scripts/group_candidate19.py
+          git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
