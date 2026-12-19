@@ -1,0 +1,113 @@
+from audit_electra_france_residuals import audit,pdc
+from pathlib import Path
+import json,gzip,zipfile,hashlib,collections,math
+z=zipfile.ZipFile('source.zip')
+assert z.testzip() is None
+def raw(name):
+    f,=[p for p in z.namelist() if p.endswith('/'+name+'.json.gz')]
+    return json.loads(gzip.decompress(z.read(f)))['locations']
+def sha(b):return hashlib.sha256(b).hexdigest()
+body=Path('live/data-manifest.json').read_bytes()
+assert sha(body)=='82c2b07ef15ee3422ec898a97d9ccee743a8554d8a2556327506b0a699e3c8ed'
+def read(name):
+    b=Path('live',name).read_bytes()
+    assert sha(b)==json.loads(body)['files'][name]
+    return json.loads(gzip.decompress(b) if name.endswith('.gz') else b)
+national=read('runtime/data/v9/france-static/all.json.gz')
+sites=raw('source-locations')
+report=audit(national,sites,raw('residuals'))
+print('RESIDUAL',report['countsByLocationAndPdc'])
+loc={s['id']:s for s in sites}
+rows={r[0]:r for r in national}
+review=read('snapshot-inputs/FR/irve-source-review.json.gz')
+platforms={}
+for k in ['electra','electroverse']:
+    held={r['offerId'] for r in review['platforms'][k]['review']}
+    prefix='snapshot-inputs/FR/platforms/'+k+'/'
+    manifest=read(prefix+'manifest.json')
+    idx=collections.defaultdict(set)
+    for tile in manifest['tiles']:
+        for o in read(prefix+tile['file'])['emspOffers']:
+            for code in o['evseIds']:idx[pdc(code)].add('held' if o['id'] in held else 'admitted')
+    platforms[k]=idx
+    print('CHANNEL',k,manifest.get('generatedAt'),len(idx))
+counts=collections.Counter()
+signals=collections.Counter()
+out=[]
+for c in report['candidates']:
+    s=loc[c['electraLocationId']]
+    r=rows[c['station']]
+    code=c['pdc']
+    e,=[e for e in s['evses'] if pdc(e['evseId'])==code]
+    cfg=[g for g in r[8] if code in map(pdc,g[6])]
+    gps=s['coordinates']
+    d=111320*math.hypot(gps['latitude']-r[3],(gps['longitude']-r[4])*math.cos(math.radians(r[3])))
+    op=any(pdc(r[5]) and pdc(r[5])==pdc((s.get(k) or {}).get('name')) for k in ('operator','cpo'))
+    power=len(cfg)==1 and s.get('maxPower')==cfg[0][3]*1000
+    types=len(cfg)==1 and s.get('connectorTypes')==({'AC':['type2'],'DC':['combo-ccs-eu']}.get(cfg[0][2])) and ('Type 2' if cfg[0][2]=='AC' else 'CCS') in cfg[0][1]
+    checks={'operator':op,'gps10':d<=10,'unique_config':len(cfg)==1,'power_site':power,'type_site':types,'status_available':e.get('status')=='AVAILABLE','physical':pdc(e.get('physicalReference'))==code,'explicit_link':bool(e.get('tariffId') or e.get('tariffIds') or e.get('connectors'))}
+    signals.update(k for k,v in checks.items() if v)
+    reason=next((k for k,v in checks.items() if not v),'review')
+    state=sorted(platforms['electra'][code])
+    counts[('served' if 'admitted' in state else 'held' if state else reason)]+=1
+    if code in ['FRBMPEBMP10486','FRBMPEBMP10487']:
+        print('BUMP',code,checks,round(d,1),s.get('address'),s.get('operator'),s.get('cpo'),list(e),list(s),list(s['chargeTariffs'][0]),state,sorted(platforms['electroverse'][code]),s['chargeTariffs'][0]['elements'][0]['priceComponents'][0]['price']==.32)
+    out.append(dict(id=code,checks=checks,distance=round(d,1),electra=state,electroverse=sorted(platforms['electroverse'][code])))
+print('CLASS',counts,signals)
+Path('proof19.json').write_text(json.dumps(dict(counts=counts,signals=signals,rows=out)))
+
+from audit_electra_france_residuals import grid
+irve=collections.defaultdict(set)
+archive=collections.defaultdict(list)
+for r in national:
+    for g in r[8] or []:
+        if len(g)>6 and isinstance(g[6],list):
+            for value in g[6]:
+                if pdc(value):irve[pdc(value)].add(r[0])
+for s in sites:
+    if s.get('country')=='FR':
+        for e in s.get('evses',[]):
+            if pdc(e.get('evseId')):archive[pdc(e['evseId'])].append(s)
+ev_archive=collections.defaultdict(list)
+ez=zipfile.ZipFile('ev.zip')
+for name in ez.namelist():
+    if '/tariff_cache/shard-' not in name or not name.endswith('.json'):continue
+    for loc_id,entry in json.loads(ez.read(name))['stations'].items():
+        for evse in (entry.get('tariff') or {}).get('evses') or []:
+            key=pdc(evse.get('physicalReference'))
+            if key:
+                ev_archive[key].append((loc_id,evse.get('pk'),entry.get('fetchedAt'),bool(evse.get('connectors'))))
+def classify(code,k):
+    states=platforms[k].get(code,set())
+    if len(irve[code])!=1 or len(states)>1:return 'collision_or_mixed'
+    if states:return next(iter(states))
+    if k=='electroverse':
+        records=ev_archive.get(code,[])
+        if not records:return 'no_exact_id_in_partial_archive'
+        if len(records)!=1:return 'multiple_exact_raw_occurrences'
+        return 'historical_raw_has_connectors_needs_current_proof' if records[0][3] else 'historical_raw_without_connectors'
+    matches=archive.get(code,[])
+    if not matches:return 'no_exact_archive_id'
+    if len(matches)>1:return 'multiple_archive_rows'
+    s=matches[0]
+    if not s.get('chargeTariffs'):return 'no_grid_in_record'
+    return 'simple_site_only' if grid(s) else 'other_grid_unqualified'
+census={}
+for k in platforms:
+    census[k]=collections.Counter(classify(c,k) for c in irve)
+    print('CENSUS',k,len(irve),census[k])
+for ref in ('9004281','9004282','9004341','9004342','9007021','9007022','9007331','9007332'):
+    print('CARREFOUR',ref,[(c,len(irve.get(c,[])),[len(s.get('chargeTariffs') or []) for s in archive.get(c,[])]) for c in set(irve)|set(archive) if c.endswith(ref) and c.startswith(('FRALLEGO','FREVCE'))])
+for code in ['FRBMPEBMP10486','FRBMPEBMP10487']:
+    s,=archive[code]
+    print('TYPE',code,s.get('connectorTypes'),s.get('maxPower'),[g[1:4] for g in rows[next(iter(irve[code]))][8]])
+Path('proof19.json').write_text(json.dumps(dict(counts=counts,signals=signals,rows=out,census=census)))
+
+bench={'Carrefour': {'FRALLEGO'+i for i in ('9004281','9004282','9004341','9004342','9007021','9007022','9007331','9007332')} | {'FREVCE'+i for i in ('9004281','9004282','9004341','9004342','9007021','9007022','9007331','9007332')},
+       'Bump': {'FRBMPEBMP10486','FRBMPEBMP10487'},
+       'Leclerc': {pdc(v) for station in ('FRLE2P2065861108419868068','FRLE2P4956359327496492646') for g in rows[station][8] for v in g[6]}}
+assert len(bench['Leclerc'])==26
+cases={site:{channel:dict(collections.Counter(classify(c,channel) for c in ids if c in irve)) for channel in platforms} for site,ids in bench.items()}
+print('BENCHMARKS',json.dumps(cases,sort_keys=True))
+assert cases['Leclerc']=={'electra':{'admitted':26},'electroverse':{'admitted':26}}
+Path('proof19.json').write_text(json.dumps(dict(revision='628940825e0b6cb74874730be97aab3fd05ecea5',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
