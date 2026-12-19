@@ -40,20 +40,55 @@ class RouteQualification(unittest.TestCase):
         self.assertEqual([x for x in unknown if x != REVE_ALIAS], single_unknown)
         self.assertTrue(set(UK_PROOF) <= {s for s,j in actual})
 
-    def test_other_multi_checkout_still_fails_closed(self):
-        doc = yaml.load(self.workflow, Loader=yaml.BaseLoader)
-        revealing = next(s for s in doc["jobs"]["reve"]["steps"]
-                         if s.get("with", {}).get("path") == "reve-recovery-control")
-        revealing["with"]["path"] = "untested-path"
-        with self.assertRaisesRegex(ValueError, "one_producer_checkout"):
-            t.routes(yaml.safe_dump(doc))
+    def assert_quarantined(self, doc, job, source, detail):
+        actual, unknown=t.routes(yaml.safe_dump(doc))
+        self.assertNotIn((source,job), actual)
+        self.assertFalse(any(s==source for s,j in actual))
+        self.assertIn({"job":job,"source":source,
+                       "artifact":t.PREFIX+source.replace(":","_"),
+                       "reason":"invalid_producer_route","detail":detail}, unknown)
+        self.assertTrue(set(UK_PROOF) <= {s for s,j in actual})
+
+    def test_other_multi_checkout_still_fails_closed_for_that_source(self):
+        doc=yaml.load(self.workflow,Loader=yaml.BaseLoader)
+        revealing=next(s for s in doc["jobs"]["reve"]["steps"]
+                       if s.get("with",{}).get("path")=="reve-recovery-control")
+        revealing["with"]["path"]="untested-path"
+        self.assert_quarantined(doc,"reve","ES:reve_stream","one_producer_checkout")
 
     def test_does_not_grant_exception_to_another_producer(self):
-        doc = yaml.load(self.workflow, Loader=yaml.BaseLoader)
-        moved = doc["jobs"].pop("reve")
-        doc["jobs"]["other-job"] = moved
-        with self.assertRaisesRegex(ValueError, "one_producer_checkout"):
+        doc=yaml.load(self.workflow,Loader=yaml.BaseLoader)
+        doc["jobs"]["other-job"]=doc["jobs"].pop("reve")
+        self.assert_quarantined(doc,"other-job","ES:reve_stream","one_producer_checkout")
+
+    def test_malformed_pin_is_source_local(self):
+        doc=yaml.load(self.workflow,Loader=yaml.BaseLoader)
+        doc["jobs"]["bad-pin"]={"steps":[
+             {"uses":"actions/checkout@fixture","with":{"ref":"main"}},
+             {"uses":"actions/upload-artifact@fixture","with":{"name":t.PREFIX+"MA_evgo"}}]}
+        self.assert_quarantined(doc,"bad-pin","MA:evgo","matrix_checkout")
+
+    def test_duplicate_producer_is_source_local_and_cannot_rebind(self):
+        doc=yaml.load(self.workflow,Loader=yaml.BaseLoader)
+        step={"uses":"actions/upload-artifact@fixture","with":{"name":t.PREFIX+"MA_evgo"}}
+        doc["jobs"]["bad-duplicate"]={"steps":[
+             {"uses":"actions/checkout@fixture","with":{"ref":"b"*40}},step,step]}
+        self.assert_quarantined(doc,"bad-duplicate","MA:evgo","duplicate_producer")
+        self.assertNotIn(("MA:evgo","global-qualified-renewal"),t.routes(yaml.safe_dump(doc))[0])
+
+    def test_unscoped_archive_ownership_blocks_globally(self):
+        doc=yaml.load(self.workflow,Loader=yaml.BaseLoader)
+        doc["jobs"]["unknown-scope"]={"steps":[
+             {"uses":"actions/upload-artifact@fixture","with":{"name":t.PREFIX+"$"+"{{ mystery() }}"}}]}
+        with self.assertRaisesRegex(ValueError,"unscoped_collection_upload"):
             t.routes(yaml.safe_dump(doc))
+
+    def test_wrong_workflow_provenance_still_blocks(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(t,"gh",return_value={"id":123,"workflow_id":0}):
+                with self.assertRaisesRegex(ValueError,"scheduled_run_only"):
+                    t.prepare(123,HEAD,Path(root)/"bad-provenance")
 
 
 def replay():
