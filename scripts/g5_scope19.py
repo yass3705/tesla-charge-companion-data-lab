@@ -112,6 +112,15 @@ def audit(live,previous):
                     links.update(e.keys())
                 for t in s['chargeTariffs']:links.update('grid.'+key for key in t)
             print('ELECTRA_FIELDS',links)
+            app,=[p for p in z.namelist() if p.endswith('/verified-app-evse-tariff-map.json')]
+            links=json.loads(z.read(app))['verifiedLinks']
+            mapped={(s['locationId'],norm(e['evseId'])) for s in links for e in s['mappings']}
+            print('APP_LINKS',len(mapped),len(mapped-aliases),len(aliases-mapped))
+            for loc,code in sorted(mapped):
+                if code.startswith(('FRBMPEBMP1048','FRALLEGO900','FREVCE900')):print('APP_WITNESS',code)
+            quarantine,=[p for p in z.namelist() if p.endswith('/quarantined-offers.json.gz')]
+            q=json.loads(gzip.decompress(z.read(quarantine)))
+            print('QUARANTINE',list(q)[:10] if isinstance(q,dict) else len(q),str(q)[:170])
             print('CATALOGUES',sorted(set(Path(p).name for p in z.namelist() if '/t_' not in p))[:25])
     return result
 if __name__=='__main__':
