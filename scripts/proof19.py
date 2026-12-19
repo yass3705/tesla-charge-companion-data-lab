@@ -55,3 +55,37 @@ for c in report['candidates']:
     out.append(dict(id=code,checks=checks,distance=round(d,1),electra=state,electroverse=sorted(platforms['electroverse'][code])))
 print('CLASS',counts,signals)
 Path('proof19.json').write_text(json.dumps(dict(counts=counts,signals=signals,rows=out)))
+
+from audit_electra_france_residuals import grid
+irve=collections.defaultdict(set)
+archive=collections.defaultdict(list)
+for r in national:
+    for g in r[8] or []:
+        if len(g)>6 and isinstance(g[6],list):
+            for value in g[6]:
+                if pdc(value):irve[pdc(value)].add(r[0])
+for s in sites:
+    if s.get('country')=='FR':
+        for e in s.get('evses',[]):
+            if pdc(e.get('evseId')):archive[pdc(e['evseId'])].append(s)
+def classify(code,k):
+    states=platforms[k].get(code,set())
+    if len(irve[code])!=1 or len(states)>1:return 'collision_or_mixed'
+    if states:return next(iter(states))
+    if k=='electroverse':return 'no_decoded_recent_export'
+    matches=archive.get(code,[])
+    if not matches:return 'no_exact_archive_id'
+    if len(matches)>1:return 'multiple_archive_rows'
+    s=matches[0]
+    if not s.get('chargeTariffs'):return 'no_grid_in_record'
+    return 'simple_site_only' if grid(s) else 'other_grid_unqualified'
+census={}
+for k in platforms:
+    census[k]=collections.Counter(classify(c,k) for c in irve)
+    print('CENSUS',k,len(irve),census[k])
+for ref in ('9004281','9004282','9004341','9004342','9007021','9007022','9007331','9007332'):
+    print('CARREFOUR',ref,[(c,len(irve.get(c,[])),[len(s.get('chargeTariffs') or []) for s in archive.get(c,[])]) for c in set(irve)|set(archive) if c.endswith(ref) and c.startswith(('FRALLEGO','FREVCE'))])
+for code in ['FRBMPEBMP10486','FRBMPEBMP10487']:
+    s,=archive[code]
+    print('TYPE',code,s.get('connectorTypes'),s.get('maxPower'),[g[1:4] for g in rows[next(iter(irve[code]))][8]])
+Path('proof19.json').write_text(json.dumps(dict(counts=counts,signals=signals,rows=out,census=census)))
