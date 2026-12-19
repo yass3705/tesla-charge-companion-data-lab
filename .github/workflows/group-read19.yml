@@ -1,5 +1,9 @@
 name: Electroverse completed groups offline
 on:
+  workflow_run:
+    workflows: ['V9 scheduled collections']
+    branches: [main]
+    types: [completed]
   push:
     branches: [audit/electroverse-delta19]
 permissions:
@@ -10,6 +14,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay:
+    if: github.event_name == 'push' || (github.event.workflow_run.display_title == 'V9 Electroverse renewal' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.head_repository.full_name == github.repository)
+    env:
+      PARENT: ${{ github.event.workflow_run.id }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,7 +26,7 @@ jobs:
       - run: python -m scripts.read_completed_groups
         env:
           GH_TOKEN: ${{ github.token }}
-      - if: always()
+      - if: always() && github.event_name == 'push'
         run: python -m scripts.check_evgo_price19
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,8 +45,16 @@ jobs:
           python scripts/group_candidate19.py
           node scripts/group_quotes.cjs
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
+      - uses: actions/upload-artifact@v4
+        if: success() && hashFiles('group-receipts/*.json') != ''
+        with:
+          name: group-receipts
+          path: group-receipts/
+  diagnostics:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
       - name: Check sanitized failure classifications
-        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -54,5 +69,6 @@ jobs:
               for k in z.namelist():
                   if not k.endswith('.json'):continue
                   obj=json.loads(z.read(k))
+                  if 'exceptionType' in obj:print('DIAG',aid,obj['exceptionType'],obj['httpStatuses'],str(obj['frames'])[-380:],list(obj.get('contractDiagnostics') or {}))
                   print('INCIDENT',aid,k.split('/')[-1],list(obj)[:16],re.findall(r'(?i)collector_exit_nonzero|volume_regression|count_mismatch|http_[0-9]{3}|timeout|coverage_drop|schema_error',str(obj))[:8])
           PY

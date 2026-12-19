@@ -70,6 +70,13 @@ for group in groups['groups']:
     counts=apply()
     assert not apply()['candidate']
     assert [o['id'] for o in base]==before
+    folder=Path('group-receipts')
+    folder.mkdir(exist_ok=True)
+    receipt={'source':'FR:electroverse_full','parent':groups['parent'],'run':groups['run'],'artifact':groups['artifact'],
+             'base':pointer,'offset':group['offset'],'size':len(ids),'decisions':counts,'offers':len(base),
+             'digest':sha(json.dumps([b for a,b in samples if b['metadata']['groupOffset']==group['offset']],sort_keys=True).encode()),
+             'publication':False}
+    (folder/(str(group['offset'])+'.json')).write_text(json.dumps(receipt,sort_keys=True))
     print('GROUP DELTA',group['offset'],dict(counts),'replay 0','preserved',len(before))
 print('PUBLIC BASE',pointer['revision'],'REVE',catalogue.get('reveOverlay'),'untouched, offline only')
 

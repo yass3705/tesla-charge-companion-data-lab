@@ -1,5 +1,5 @@
 """Consume only sealed cycle state. Does not call the provider or publish."""
-import subprocess,json,io,zipfile,hashlib
+import os,subprocess,json,io,zipfile,hashlib
 from pathlib import Path
 from scripts.v9_global_closure import gh,REPO_ID
 from scripts import v9_electroverse_cycle_history as history
@@ -16,6 +16,7 @@ def latest(name):
 
 def inspect():
     run,a=latest(history.ARTIFACT)
+    if os.getenv("PARENT"):assert int(os.environ["PARENT"])==run["id"]
     assert history.identity(run,425938005,REPO_ID)
     job,=[j for j in history.all_items(gh,f"actions/runs/{run['id']}/jobs?per_page=100","jobs") if j['name']==history.JOB]
     assert job['head_sha']==run['head_sha'] and job['conclusion']=='success'
