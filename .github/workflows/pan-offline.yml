@@ -43,7 +43,7 @@ jobs:
           git ls-remote "$url" refs/heads/v9-public-data >tip
           test "$(cut -f1 tip)" = 81c47255000ec7006da233e3153a8f64f2859377
           git init -q prod
-          git -C prod fetch -q --depth=1 "$url" aeda42ba68107c51171dcdd90262c68ca71f090f
+          git -C prod fetch -q --depth=1 "$url" d48eb3e4037d762d85144a3526c3874768312234
           git -C prod checkout -q --detach FETCH_HEAD
           git init -q live
           git -C live fetch -q --depth=2 "$url" "$(cut -f1 tip)"
@@ -51,4 +51,35 @@ jobs:
           mkdir modules
           cp prod/runtime-owned/assets/v9/offer-engine.js prod/runtime-overrides/assets/v9/{pricing-engine,session-engine}.js modules/
           node prod/scripts/pan-replay.cjs
+          node prod/tests/pan-daily.cjs
+          cd prod
+          python -m unittest discover -s tests -p test_v9_evgo_refresh.py
+          node --test tests/v9-electra-plus-direct.test.mjs tests/direct-subscription-summary.test.mjs
+          cd ..
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
+  receipts:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [50471804764,50471764816,50471659167]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python -m pip install -q PyYAML defusedxml==0.7.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SAMPLE: ${{ matrix.run }}
+        run: |
+          python - <<'PY'
+          import os
+          from scripts.test_v9_import_reve_dual_checkout import HEAD,t,Path
+          rid=int(os.environ['SAMPLE'])
+          q=t.prepare(rid,HEAD,Path('checked'))
+          assert not q['publication'] and not q['runtimeAdmission'] and not q['supplierCalls']
+          for sid,r in q['rows'].items():
+              receipt=r.get('receipt') or {}
+              print('RESULT',rid,sid,r.get('status'),r.get('reason'),{k:receipt.get(k) for k in ['artifactId','technicalValidation','sourceRetrievedAt','artifactZipSha256','artifactSetSha256']})
+          assert q['rows']
+          PY
