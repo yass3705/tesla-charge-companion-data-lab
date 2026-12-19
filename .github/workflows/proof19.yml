@@ -1,0 +1,27 @@
+name: FR archived evidence only
+on:
+  push:
+    branches: [audit/evse-residual-fr-19]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16813384995/zip >source.zip
+          echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
+          git clone -q --no-checkout --depth=2 -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git live
+          git -C live checkout -q c08dc4666e82df99f9617259cffb79525e13e153
+          python scripts/proof19.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-fr
+          path: proof19.json
