@@ -43,7 +43,7 @@ jobs:
           git ls-remote "$url" refs/heads/v9-public-data >tip
           test "$(cut -f1 tip)" = 81c47255000ec7006da233e3153a8f64f2859377
           git init -q prod
-          git -C prod fetch -q --depth=1 "$url" 4e31e78f63f3440af15c5aa5fb2a5300b57d8d9f
+          git -C prod fetch -q --depth=1 "$url" aeda42ba68107c51171dcdd90262c68ca71f090f
           git -C prod checkout -q --detach FETCH_HEAD
           git init -q live
           git -C live fetch -q --depth=2 "$url" "$(cut -f1 tip)"
