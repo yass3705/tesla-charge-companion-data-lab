@@ -864,3 +864,4 @@ Vérifier les runs et les références exactes après chaque fusion, en conserva
 2026-12-19 — Diagnostic FR isolé (scripts/proof19.py), archive 16813384995, données c08dc46. 1 209 candidats, aucune attribution. Voir run 50460380516.
 Rapport docs/v9-rebuild/controle-fr-19.md, run 50460683541. Suite conditionnée par une preuve fournisseur de portée et un export lisible. PR Production 202 hors publication.
 G5 France 19 décembre — audit/fr-exact-join-19, scripts/g5_scope19.py. Comparer les preuves historiques au connecteur. Aucune collecte ou publication.
+Fécamp — audit/fecamp-dec19, scripts/fecamp_archive19.py, contrôle séparé de la grille historique 16813384995, sans appel externe au fournisseur.
