@@ -1,0 +1,27 @@
+name: Isolated EVGO archive diff
+on:
+  push:
+    branches: [audit/evgo-delta-19]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17293660615/zip >source.zip
+          echo 'ee700f8ede53542beefc8de51ce6d7d296e363cc917e9c454fd47ffa22ed74fa  source.zip' | sha256sum -c
+          git clone -q --no-checkout --depth=2 -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git live
+          git -C live checkout -q c08dc4666e82df99f9617259cffb79525e13e153
+          python scripts/evgo19.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evgo-diff
+          path: evgo19.json
