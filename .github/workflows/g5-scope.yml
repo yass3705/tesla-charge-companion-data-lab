@@ -1,0 +1,33 @@
+name: G5 connector scope archive only
+on:
+  push:
+    branches: [audit/fr-exact-join-19]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            data/electroverse
+            data/platforms/electra
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16813384995/zip >source.zip
+          echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
+          git clone -q --no-checkout --depth=2 -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git live
+          git -C live checkout -q c08dc4666e82df99f9617259cffb79525e13e153
+          git fetch -q --depth=1 https://github.com/$GITHUB_REPOSITORY.git 045283b7c074255485138cb9960a678acfffa85b
+          git show FETCH_HEAD:data/national/france-irve-static-v9/all.json.gz >old.gz
+          python scripts/g5_scope19.py live old.gz g5.json
+          echo "87531ab2c69da7783538b96f17037c33cdbc973b66972370701cb84118af3e03  g5.json" | sha256sum -c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: g5-fr
+          path: g5.json
