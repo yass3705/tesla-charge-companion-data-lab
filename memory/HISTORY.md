@@ -471,3 +471,4 @@ Entrées append-only, datées, avec liens vers les documents et commits sources.
 `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 2026-12-19 — Diagnostic FR isolé (scripts/proof19.py), archive 16813384995, données c08dc46. 1 209 candidats, aucune attribution. Voir run 50460380516.
+Rapport docs/v9-rebuild/controle-fr-19.md, run 50460683541. Suite conditionnée par une preuve fournisseur de portée et un export lisible. PR Production 202 hors publication.
