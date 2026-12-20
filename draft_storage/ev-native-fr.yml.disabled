@@ -1,0 +1,35 @@
+name: Approved FR admission only
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  issue:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/main' && github.actor == 'yass3705' && github.triggering_actor == 'yass3705' && github.run_attempt == 1
+    environment: ev-fr-admission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EV_MODE: protected
+      APPROVED_HEAD: ${{ vars.EV_LAB_HEAD }}
+      APPROVED_ORIGIN: ${{ vars.EV_ORIGIN }}
+    steps:
+      - run: test "$APPROVED_HEAD" = "$GITHUB_SHA"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: lab
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ vars.EV_APPROVED_STORE }}
+          ref: ${{ fromJSON(env.APPROVED_ORIGIN).archive }}
+          path: bundle
+          persist-credentials: false
+          token: ${{ secrets.EV_ARCHIVE_READ }}
+      - run: PYTHONPATH=lab/scripts python3 lab/draft_storage/issue_exact.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-native
+          path: ev-fr-native.json
+          if-no-files-found: error
+          retention-days: 7
