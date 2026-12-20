@@ -12,3 +12,12 @@ for(const [a,b] of samples){
 console.log('ENGINE',JSON.stringify({changed,equal,held}));
 
 assert.equal(held,0);
+const adapter=require(process.cwd()+'/prod/runtime-overrides/assets/v9/adapters/france-emsp-compact.js');
+const bridge=require(process.cwd()+'/prod/v9-production-shell/bridge.js');
+let accepted=0;
+for(const [,b] of samples){
+ const [rule]=adapter.offerRulesFromPlatformOffers([b]);
+ if(rule&&bridge.offerAppliesToEvseGroup(rule,new Set(b.evseIds.map(k=>k.replace(/[ *-]/g,'').toUpperCase())),new Set()))accepted++;
+}
+console.log('ADAPTER',accepted,samples.length);
+assert.equal(accepted,samples.length);

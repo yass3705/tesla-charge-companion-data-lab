@@ -94,3 +94,39 @@ for group in groups['groups']:
 print('PUBLIC BASE',pointer['revision'],'REVE',catalogue.get('reveOverlay'),'untouched, offline only')
 
 Path('quotes.json').write_text(json.dumps(samples))
+
+# Private replay workspace only. Bind input before copying any candidate.
+renew=get(live/'snapshot-inputs/FR/irve-renewal.json')
+assert (renew['state'],renew['runId'],renew['artifactId'],renew['allSha256'])==('accepted',50600555197,17355926405,catalogue['files']['runtime/data/v9/france-static/all.json.gz'])
+existing={norm(k) for o in base for k in o['evseIds']}
+locations=collections.Counter(norm(k) for rows in source.values() for o in rows for k in o['evseIds'])
+review=[]
+for key,rows in source.items():
+    for o in rows:
+        m=o['metadata']
+        loc=m['electroverseLocationPk']
+        if loc not in memo or freq[key]:continue
+        k=norm(o['evseIds'][0])
+        reason=('duplicate_source' if len(rows)!=1 or locations[k]!=1 else
+          'already_covered_other_id' if k in existing else
+          'missing_irve' if not owners[k] else 'ambiguous_irve' if len(owners[k])!=1 else
+          'station_mismatch' if not norm(mapping[loc]) or norm(mapping[loc])!=norm(next(iter(owners[k]))[0]) else
+          'scope_missing' if not k.startswith('FR') or not m.get('verified') or not m.get('electroverseEvsePk') or not all(m.get('connectorPks') or [None]) or o['currency']!='EUR' or not terms(o) else
+          'requires_current_connector_and_access_check')
+        review.append([key,k,reason])
+print('ADDITIONS',dict(collections.Counter(x[-1] for x in review)))
+Path('group-receipts/new.json').write_text(json.dumps(review))
+import shutil
+dst=Path('candidate')/prefix
+shutil.copytree(live/prefix,dst)
+changes={b['id']:b for a,b in samples}
+manifest=get(dst/'manifest.json')
+for tile in manifest['tiles']:
+    p=dst/tile['file']
+    payload=get(p)
+    if not any(o['id'] in changes for o in payload['emspOffers']):continue
+    payload['emspOffers']=[changes.get(o['id'],o) for o in payload['emspOffers']]
+    p.write_bytes(gzip.compress(json.dumps(payload).encode(),mtime=0))
+    tile['sha256']=sha(p.read_bytes())
+(dst/'manifest.json').write_text(json.dumps(manifest))
+assert list(offers(dst))==base
