@@ -1,0 +1,20 @@
+name: Synthetic private archive contract
+on:
+  push:
+    branches: [draft/ev-native-fr-admission]
+    paths: ['draft_storage/**', '.github/workflows/ev-private-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            draft_storage
+            scripts/ev_native_fr.py
+          sparse-checkout-cone-mode: false
+      - run: PYTHONPATH=scripts python draft_storage/fixture.py seed "$RUNNER_TEMP"
+      - run: PYTHONPATH=scripts python draft_storage/fixture.py recover "$RUNNER_TEMP"
