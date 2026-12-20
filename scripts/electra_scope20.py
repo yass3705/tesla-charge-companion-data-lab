@@ -176,3 +176,49 @@ for tag,ids in [('BUMP',['FRBMPP790620P']),('CARREFOUR',['FRALLPEVCARSFCAMP','FR
     testsites.append([tag,rows[0][3],rows[0][4],codes])
     print('PROOF',tag,len(codes),Counter(state(k) for k in codes),sum(k in archived for k in codes))
 Path('witness.json').write_text(json.dumps(testsites))
+def member(filename):
+    name,=[x for x in z.namelist() if x.endswith('/'+filename)]
+    return z.read(name)
+script=member('electra_france_platform_snapshot.mjs')
+manualfile=member('verified-app-evse-tariff-map.json')
+print('EXTRA PIN',sha(script),sha(manualfile),sha(Path('scripts/electra_france_platform_snapshot.mjs').read_bytes()))
+print('EXTRA META',sorted(next(iter(archived.values()))[0]['metadata']))
+q=raw('quarantined-offers')
+print('EXTRA HELD',q['reason'],len(q['offerIds']),len(q['withheldRows']),Counter(state(pdc(k)) for r in q['withheldRows'] for k in r['offer']['evseIds']))
+saved,=[k for k in z.namelist() if k.endswith('/all.json.gz')]
+original={pdc(k) for row in json.loads(gzip.decompress(z.read(saved))) for g in row[8] for k in g[6]}
+stats=Counter()
+for k in irve:
+    if state(k)!='no_tile':continue
+    if k in archived:
+        stats['overlay/'+status(k)]+=1
+        stats['overlay/unique' if len(archived[k])==1 else 'overlay/multiple_rows']+=1
+    if k in ix and k not in original:stats['archive_irve_missing']+=1
+    if k in ix and k in original and k not in archived:stats['archive_irve_present_no_offer']+=1
+    if k in physical:
+        stats['physical/unique_alternative' if len(physical[k])==1 else 'physical/multiple']+=1
+    if k not in ix and k in physical:stats['physical/no_primary']+=1
+print('EXTRA JOIN',stats)
+print('EXTRA PILOTS',[(k,k in original,len(archived.get(k,[]))) for k in ['FRBMPEBMP10486','FRBMPEBMP10487','FRALLEGO9004281','FREVCE9004281']])
+manual2=Counter()
+byid={s['id']:s for s in sites}
+for site in json.loads(manualfile)['verifiedLinks']:
+    loc=byid.get(site['locationId'])
+    for link in site['mappings']:
+        k=pdc(link['evseId'])
+        manual2['no_location' if not loc else 'no_evse' if k not in {pdc(e['evseId']) for e in loc['evses']} else 'no_tariff_id' if link['chargeTariffId'] not in {t['chargeTariffId'] for t in loc['chargeTariffs']} else 'match']+=1
+print('EXTRA PROOFS',manual2)
+print('EXTRA FAMILY',sum(1 for s in sites for t in s['chargeTariffs'] if t['chargeTariffId'] in ('9d3380b6-bfef-4f52-a50e-11f72cff552c','6f46ce9f-5f71-4266-a07e-0e07231670d9','deb8f441-4306-4735-9990-3165dbeefffc')))
+for name,table in [('oct',prev),('dec',ix)]:
+    sig=Counter()
+    for c in ('FRBMPEBMP10486','FRBMPEBMP10487'):
+        for s,e in table.get(c,[]):
+            sig['evses']+=1
+            sig['exact_physical']+=pdc(e['physicalReference'])==c
+            sig['single_32']+=grid(s) and parts(s)[0]['price']==.32
+    print('EXTRA BUMP',name,sig)
+for s in sites:
+    if s['id']=='069cc584-3292-4939-88c3-9a763107f809':
+        print('EXTRA FEE',[[[e['restrictions'].get('minDuration'),e['restrictions'].get('maxDuration'),[(p['type'],p['price']) for p in e['priceComponents']]] for e in t['elements']] for t in s['chargeTariffs']])
+out.update(join=stats,explicitChecks=manual2,archiveScript=sha(script),archiveManual=sha(manualfile))
+Path('scope20.json').write_text(json.dumps(out,sort_keys=True))

@@ -32,6 +32,9 @@ try{
  return [rows.length,...['Electra','Electroverse','Direct'].map(l=>rows.filter(d=>Number(d.querySelector('[data-v9-lane-label="'+l+'"]')?.dataset.v9EffectiveTotal)>0).length)];
  },ids);
  console.log('UI',width,tag,...stats);
+ if(tag==="LECLERC")assert.deepEqual(stats.slice(0,3),[26,26,26]);
+ if(tag==="CARREFOUR")assert.deepEqual(stats.slice(0,3),[8,0,8]);
+ if(tag==="BUMP")assert.deepEqual(stats.slice(0,2),[2,0]);
  proof.push([width,tag,...stats]);
  }
  }
