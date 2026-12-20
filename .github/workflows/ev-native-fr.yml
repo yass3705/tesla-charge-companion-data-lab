@@ -1,0 +1,36 @@
+name: Offline native FR receipt qualification
+on:
+  push:
+    branches: [draft/ev-native-fr-admission]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: PYTHONPATH=scripts python -m unittest test_ev_native_fr
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 5afae3e8b612e7b31baa9de7552b56a5465abb75
+          path: validator
+          persist-credentials: false
+      - run: python -m pip install PyYAML defusedxml
+      - working-directory: validator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '50583502505'
+        run: PYTHONPATH=. python ../scripts/ev_native_fr.py
+      - working-directory: validator
+        run: python scripts/public_safety_check.py receipts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-native-test
+          path: validator/receipts/*.json
+          if-no-files-found: error
+          retention-days: 14
