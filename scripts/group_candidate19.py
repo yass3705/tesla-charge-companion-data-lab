@@ -207,3 +207,12 @@ assert len(allow)==len(set(actual[k] for k in allow))
 for k,v in catalogue['files'].items():
     assert sha((live/k).read_bytes())==v
 print('GATE',len(catalogue['files']),len(allow))
+from datetime import datetime,timezone
+checks=get(rawroot/'tariff_cache/checked-at.json')['checkedAt']
+dates=[]
+for b in allow.values():
+    m=b['metadata']
+    t=stamp(checks[m['electroverseLocationPk']])
+    assert t>=stamp(m['fetchedAt'])
+    dates.append(t)
+print('CHECKED',len(dates),str(min(dates)),str(max(dates)),collections.Counter(str(d.date()) for d in dates))

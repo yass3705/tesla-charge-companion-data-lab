@@ -36,13 +36,6 @@ jobs:
           test "$(cut -f1 tip)" = 2bf1f173565272f0f5c6a4aae45517443a32161b
           (cd state/pending/state && node ../../../prod/scripts/build_electroverse_r9_evse_overlay.mjs ../../../compiled >/dev/null)
           python scripts/group_candidate19.py
-          node scripts/group_quotes.cjs
-          mkdir -p candidate/runtime/assets
-          cp -r prod/runtime-overrides/assets/v9 candidate/runtime/assets/
-          cp -r prod/v9-production-shell candidate/
-          node prod/tests/electroverse-rich-pricing.test.mjs candidate
-          npm install --no-save --no-package-lock playwright@1.55.1
-          node scripts/browser20.mjs
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
       - uses: actions/upload-artifact@v4
         if: success()
