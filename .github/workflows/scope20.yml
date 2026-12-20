@@ -1,0 +1,37 @@
+name: Archived Electra France evidence
+on:
+  push:
+    branches: [audit/electra-scope20]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            data/platforms/electra
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tcc-v9-collection-FR_electra_platform" | jq -e '.artifacts[0] | .id==16813384995 and .workflow_run.id==49399274598 and .expired==false'
+          for id in 16813384995 16816595430; do
+            gh api repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip >$id.zip
+          done
+          echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  16813384995.zip
+          4117392829451f903c5bdde3f3b2d318b71de76ac2e26097684f4547696dfc51  16816595430.zip' | sha256sum -c
+          repo=https://github.com/yass3705/tesla-charge-companion-production.git
+          git clone -q --depth=2 -b v9-public-data "$repo" live
+          test "$(git -C live rev-parse HEAD)" = 2bf1f173565272f0f5c6a4aae45517443a32161b
+          python scripts/electra_scope20.py
+          git -C live diff --exit-code
+          test "$(git ls-remote "$repo" refs/heads/v9-public-data|cut -f1)" = "$(git -C live rev-parse HEAD)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: electra-emsp-evidence-only
+          path: scope20.json
