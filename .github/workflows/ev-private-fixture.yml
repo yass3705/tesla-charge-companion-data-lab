@@ -18,3 +18,4 @@ jobs:
           sparse-checkout-cone-mode: false
       - run: PYTHONPATH=scripts python draft_storage/fixture.py seed "$RUNNER_TEMP"
       - run: PYTHONPATH=scripts python draft_storage/fixture.py recover "$RUNNER_TEMP"
+      - run: PYTHONPATH=scripts:draft_storage python -m unittest test_restore
