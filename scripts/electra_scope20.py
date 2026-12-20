@@ -116,3 +116,63 @@ for k in ['FRBMPEBMP10486','FRBMPEBMP10487']+['FRALLEGO'+i for i in '9004281 900
     if k in ('FRBMPEBMP10486','FRALLEGO9004281'):print('TERMS',k,[(p['type'],p['price']) for p in parts(s)][:14])
 assert sum(cross.values())==len(irve)
 Path('scope20.json').write_text(json.dumps(out,sort_keys=True))
+print('FILES2',[Path(k).name for k in z.namelist() if not Path(k).name.startswith('t_')][22:])
+for name in ('quarantined-offers','all'):
+    a,=[k for k in z.namelist() if k.endswith('/'+name+'.json.gz')]
+    doc=json.loads(gzip.decompress(z.read(a)))
+    print('EXTRA',a,type(doc).__name__,list(doc)[:14] if type(doc)==dict else len(doc))
+    if type(doc)==dict:
+        print('EXTRA LISTS',[(k,len(v),list(v[0])[:25] if v and isinstance(v[0],dict) else []) for k,v in doc.items() if isinstance(v,list)][:8])
+    del doc
+archived=defaultdict(list)
+for k in z.namelist():
+    if Path(k).name.startswith('t_') and k.endswith('.json.gz'):
+        tile=json.loads(gzip.decompress(z.read(k)))
+        for o in tile.get('emspOffers',[]):
+            for code in o['evseIds']:archived[pdc(code)].append(o)
+loose=Counter()
+for k in irve:
+    if state(k)!='no_tile':continue
+    for o in archived.get(k,[]):
+        m=o['metadata']
+        loose['compiled_rows']+=1
+        loose[m.get('tariffAttributionEvidence') or 'no_attribution_evidence']+=1
+pairs=Counter()
+for s in sites:
+    for e in s['evses']:
+        k=pdc(e.get('evseId'))
+        if not k or k not in irve or state(k)!='no_tile':continue
+        for t in s['chargeTariffs']:
+            r=[elem.get('restrictions') or {} for elem in t['elements']]
+            if r and all(x.get('minPower') is not None or x.get('maxPower') is not None for x in r):
+                pairs['explicit_power_rows']+=1
+            if t['chargeTariffId'] in ('9d3380b6-bfef-4f52-a50e-11f72cff552c','6f46ce9f-5f71-4266-a07e-0e07231670d9','deb8f441-4306-4735-9990-3165dbeefffc'):
+                pairs['family_tariff_rows']+=1
+        if any(t.get('chargeTariffId') and t.get('chargeTariffId') in (e.get('physicalReference'),e.get('id'),e.get('evseId')) for t in s['chargeTariffs']):pairs['token_overlap']+=1
+physical=defaultdict(set)
+for code,values in ix.items():
+    for s,e in values:
+        phys=pdc(e.get('physicalReference'))
+        if phys and phys!=code and phys in irve and state(phys)=='no_tile':physical[phys].add(code)
+print('LINKS',len(archived),loose,pairs,len(physical))
+missing=Counter()
+for k in irve:
+    if state(k)!='no_tile':continue
+    missing['archive_compiled' if k in archived else 'archive_not_compiled']+=1
+    if len(ix.get(k,[]))==1:
+        s,e=ix[k][0]
+        prior=prev.get(k,[])
+        missing['new_to_oct' if not prior else 'location_stable' if any(o['id']==s['id'] for o,_ in prior) else 'location_changed']+=1
+        missing['non_energy_'+status(k)]+=fees(s)
+print('EXTRA missing',missing)
+print('EXTRA coverage',Counter(state(k) for k in irve))
+print('EXTRA archive evidence',Counter(o['metadata'].get('tariffAttributionEvidence') or 'none' for a in archived.values() for o in a))
+out.update(archiveMissing=missing,compiledRows=loose,scopeSignals=pairs,physicalCandidates=len(physical))
+Path('scope20.json').write_text(json.dumps(out,sort_keys=True))
+testsites=[]
+for tag,ids in [('BUMP',['FRBMPP790620P']),('CARREFOUR',['FRALLPEVCARSFCAMP','FREVCP000155']),('LECLERC',['FRLE2P2065861108419868068','FRLE2P4956359327496492646'])]:
+    rows=[r for r in national if r[0] in ids]
+    codes=sorted({k for row in rows for g in row[8] for k in g[6]})
+    testsites.append([tag,rows[0][3],rows[0][4],codes])
+    print('PROOF',tag,len(codes),Counter(state(k) for k in codes),sum(k in archived for k in codes))
+Path('witness.json').write_text(json.dumps(testsites))
