@@ -45,29 +45,42 @@ for group in groups['groups']:
     ids=set(group['ids'])
     assert not memo&ids
     memo.update(ids)
+    log=[]
     def apply():
+        def note(reason):
+            counts[reason]+=1
+            log.append([b['id'],b['evseIds'],reason])
         counts=collections.Counter()
         for i,b in enumerate(base):
             loc=b['metadata'].get('electroverseLocationPk')
             if loc not in ids:continue
             hits=source[b['id']]
-            if len(hits)!=1 or freq[b['id']]!=1:counts['absent_or_conflict']+=1;continue
+            if len(hits)!=1 or freq[b['id']]!=1:note('missing_source_id' if not hits else 'id_collision');continue
             a=hits[0];m=a['metadata']
             if (scope(a)!=scope(b) or a['currency']!='EUR' or a['countries']!=['FR'] or a['provider']!='Electroverse'
                 or a['verifiedScope']!='exact_evse' or not m.get('connectorPks') or None in m['connectorPks']
                 or len(a['evseIds'])!=1 or not norm(a['evseIds'][0]).startswith('FR')
                 or len(owners[norm(a['evseIds'][0])])!=1 or {norm(site) for site,_ in owners[norm(a['evseIds'][0])]}!={norm(mapping[loc])}
                 or not b['metadata'].get('verified') or b['metadata'].get('incompletePricingReason')):
-                counts['identity_review']+=1;continue
+                note('identity_review');continue
             if not m.get('fetchedAt') or not b['metadata'].get('fetchedAt') or stamp(m['fetchedAt'])<=stamp(b['metadata']['fetchedAt']):
-                counts['not_newer']+=1;continue
-            if a['pricing']==b['pricing']:counts['same']+=1;continue
-            if not terms(a) or terms(a)!=terms(b):counts['terms_review']+=1;continue
+                note('not_newer');continue
+            if a['pricing']==b['pricing']:note('same');continue
+            if not terms(a) or terms(a)!=terms(b):note('terms_review');continue
             base[i]={**b,'pricing':a['pricing'],'metadata':{**b['metadata'],'tariffHash':m['tariffHash'],'fetchedAt':m['fetchedAt'],'sourceRun':groups['run'],'sourceArtifact':groups['artifact'],'groupOffset':group['offset']}}
             samples.append([b,base[i]])
-            counts['candidate']+=1
+            note('candidate')
         return counts
     counts=apply()
+    first=log[:]
+    for key,rows in source.items():
+        for o in rows:
+            if key in freq or o['metadata'].get('electroverseLocationPk') not in ids:continue
+            ks=o['evseIds']
+            reason=('source_collision' if len(rows)!=1 else 'not_unique_irve' if len(ks)!=1 or len(owners[norm(ks[0])])!=1 else 'unverified_terms' if not terms(o) else 'requires_independent_scope_proof')
+            first.append([key,ks,'new_'+reason])
+    print('NEW',dict(collections.Counter(r for _,_,r in first if r.startswith('new_'))))
+    Path('group-receipts',str(group['offset'])+'.ids.json').write_text(json.dumps(first))
     assert not apply()['candidate']
     assert [o['id'] for o in base]==before
     folder=Path('group-receipts')

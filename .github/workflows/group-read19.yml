@@ -1,22 +1,18 @@
-name: Electroverse completed groups offline
+name: FR group qualification 20
 on:
-  workflow_run:
-    workflows: ['V9 scheduled collections']
-    branches: [main]
-    types: [completed]
   push:
-    branches: [audit/electroverse-delta19]
+    branches: [audit/ev-groups20]
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: offline-electroverse-groups
-  cancel-in-progress: false
 jobs:
   replay:
-    if: github.event_name == 'push' || (github.event.workflow_run.display_title == 'V9 Electroverse renewal' && github.event.workflow_run.event == 'schedule' && github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.head_repository.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [50427000211,50565059689,50583502505]
     env:
-      PARENT: ${{ github.event.workflow_run.id }}
+      PARENT: ${{ matrix.run }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +20,6 @@ jobs:
           persist-credentials: false
       - run: python -m pip install -q PyYAML defusedxml
       - run: python -m scripts.read_completed_groups
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - if: always() && github.event_name == 'push'
-        run: python -m scripts.check_evgo_price19
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Test completed groups against immutable production data
@@ -39,36 +31,19 @@ jobs:
           git -C live fetch -q --depth=2 "$url" "$(cut -f1 tip)"
           git -C live checkout -q --detach FETCH_HEAD
           git init -q prod
-          git -C prod fetch -q --depth=1 "$url" 3e4862de363d5482131925b783a23d0def64b338
+          git -C prod fetch -q --depth=1 "$url" de3702849444097fcc5f2075836bdfa2507a0974
           git -C prod checkout -q --detach FETCH_HEAD
+          test "$(cut -f1 tip)" = 2bf1f173565272f0f5c6a4aae45517443a32161b
           (cd state/pending/state && node ../../../prod/scripts/build_electroverse_r9_evse_overlay.mjs ../../../compiled >/dev/null)
           python scripts/group_candidate19.py
           node scripts/group_quotes.cjs
+          mkdir -p live/runtime/assets
+          cp -r prod/runtime-overrides/assets/v9 live/runtime/assets/
+          cp -r prod/v9-production-shell live/
+          node prod/tests/electroverse-rich-pricing.test.mjs live
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
       - uses: actions/upload-artifact@v4
-        if: success() && hashFiles('group-receipts/*.json') != ''
+        if: success()
         with:
-          name: group-receipts
+          name: group-receipts-${{ matrix.run }}
           path: group-receipts/
-  diagnostics:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check sanitized failure classifications
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          python - <<'PY'
-          import hashlib,io,zipfile,json,subprocess,re
-          for aid in [17314651993,17314507723,17314379358,17314822718,17312187528]:
-              path='repos/yass3705/tesla-charge-companion-data-lab/actions/artifacts/'+str(aid)
-              meta=json.loads(subprocess.check_output(['gh','api',path]))
-              data=subprocess.check_output(['gh','api',path+'/zip'])
-              assert meta['digest']=='sha256:'+hashlib.sha256(data).hexdigest()
-              z=zipfile.ZipFile(io.BytesIO(data))
-              for k in z.namelist():
-                  if not k.endswith('.json'):continue
-                  obj=json.loads(z.read(k))
-                  if 'exceptionType' in obj:print('DIAG',aid,obj['exceptionType'],obj['httpStatuses'],str(obj['frames'])[-380:],list(obj.get('contractDiagnostics') or {}))
-                  print('INCIDENT',aid,k.split('/')[-1],list(obj)[:16],re.findall(r'(?i)collector_exit_nonzero|volume_regression|count_mismatch|http_[0-9]{3}|timeout|coverage_drop|schema_error',str(obj))[:8])
-          PY

@@ -15,7 +15,15 @@ def latest(name):
     return run,meta
 
 def inspect():
-    run,a=latest(history.ARTIFACT)
+    rid=int(os.environ['PARENT'])
+    run=gh(f'actions/runs/{rid}')
+    a,=[m for m in gh(f'actions/runs/{rid}/artifacts')['artifacts'] if m['name']==history.ARTIFACT and not m['expired']]
+    assert a['id']=={50427000211:17284911641,50565059689:17341621456,50583502505:17349782019}[rid]
+    print('SEALED',rid,a['id'],a['digest'])
+    Path('group-receipts').mkdir(exist_ok=True)
+    def record(status):
+        Path('group-receipts/state.json').write_text(json.dumps([rid,a['id'],a['digest'],status]))
+    record('no pending checkpoint')
     if os.getenv("PARENT"):assert int(os.environ["PARENT"])==run["id"]
     assert history.identity(run,425938005,REPO_ID)
     job,=[j for j in history.all_items(gh,f"actions/runs/{run['id']}/jobs?per_page=100","jobs") if j['name']==history.JOB]
@@ -44,6 +52,7 @@ def inspect():
     if delta:
         sample=next(iter(delta.values()))
         print('STRUCTURE',sorted(sample),sorted(sample['tariff']))
+    record([ledger['mode'],done,len(ids)])
     if ledger['mode']!='full':return
     ids=json.loads(subprocess.check_output(['node','-e',"process.stdin.on('data',x=>s+=x).on('end',()=>console.log(JSON.stringify(JSON.parse(s).sort((a,b)=>a.localeCompare(b)))));let s=''"],input=json.dumps(ids).encode()))
     groups=[]
