@@ -27,7 +27,7 @@ jobs:
           4117392829451f903c5bdde3f3b2d318b71de76ac2e26097684f4547696dfc51  16816595430.zip' | sha256sum -c
           repo=https://github.com/yass3705/tesla-charge-companion-production.git
           git clone -q --depth=2 -b v9-public-data "$repo" live
-          test "$(git -C live rev-parse HEAD)" = 2bf1f173565272f0f5c6a4aae45517443a32161b
+          test "$(git -C live rev-parse HEAD)" = 802692f107bac7f6e632c8ca9bfb47d7860339c0
           python scripts/electra_scope20.py
           npm install --ignore-scripts --no-save --no-package-lock playwright@1.55.1
           node scripts/electra_ui20.mjs

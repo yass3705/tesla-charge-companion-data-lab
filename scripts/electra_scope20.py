@@ -92,6 +92,7 @@ for k,h in irve.items():
     flags['one_lane']+=len(h)==1
     flags['not_october']+=not prev.get(k)
     flags['available']+=e['status']=='AVAILABLE'
+print('EXTRA BASE',ptr,receipt['sourceRetrievedAt'],receipt['runId'],receipt['artifactId'],data['generatedAt'])
 out={'pointer':ptr,'retrieved':receipt['sourceRetrievedAt'],'archive':data['generatedAt'],'cross':cross,'flags':flags,'networks':bycpo}
 for name,items in [('oct',old),('dec',sites)]:
     keys=fields(items)

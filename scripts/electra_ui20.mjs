@@ -29,6 +29,7 @@ try{
  const stats=await page.evaluate(ids=>{
  for(let i=0;i<10&&document.querySelector('#results .v9-more-stations');i++)document.querySelector('#results .v9-more-stations').click();
  const rows=[...document.querySelectorAll('#results .v9-pdc-detail')].filter(d=>ids.includes(d.querySelector('summary b').textContent.trim()));
+ if(new Set(rows.map(d=>d.querySelector("summary b").textContent.trim())).size!==rows.length)throw Error("Duplicate witness PDC");
  return [rows.length,...['Electra','Electroverse','Direct'].map(l=>rows.filter(d=>Number(d.querySelector('[data-v9-lane-label="'+l+'"]')?.dataset.v9EffectiveTotal)>0).length)];
  },ids);
  console.log('UI',width,tag,...stats);
