@@ -99,6 +99,8 @@ for(const width of [1366])for(const mode of (width===1366?['live','priceonly']:[
  if(keys.some(k=>!old[k]||!totals[k]||(old[k][0]&&!totals[k][0])||(!allowed.includes(k)&&old[k][0]!==totals[k][0])||JSON.stringify(old[k].slice(1))!==JSON.stringify(totals[k].slice(1)))){
  keys.forEach(k=>hold.add(k));
  }}
+ fs.writeFileSync("group-receipts/diagnostic.json",JSON.stringify({before:16,after:8}));
+ assert.equal(Object.values(old).filter(t=>t[0]).length,16);assert.equal(Object.values(totals).filter(t=>t[0]).length,8);
  break;
  }
  if(mode==='qualified'){
