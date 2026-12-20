@@ -219,6 +219,25 @@ for name,table in [('oct',prev),('dec',ix)]:
     print('EXTRA BUMP',name,sig)
 for s in sites:
     if s['id']=='069cc584-3292-4939-88c3-9a763107f809':
-        print('EXTRA FEE',[[[e['restrictions'].get('minDuration'),e['restrictions'].get('maxDuration'),[(p['type'],p['price']) for p in e['priceComponents']]] for e in t['elements']] for t in s['chargeTariffs']])
+        print('EXTRA FEE',[[[(e.get('restrictions') or {}).get('minDuration'),(e.get('restrictions') or {}).get('maxDuration'),[(p['type'],p['price']) for p in e['priceComponents']]] for e in t['elements']] for t in s['chargeTariffs']])
 out.update(join=stats,explicitChecks=manual2,archiveScript=sha(script),archiveManual=sha(manualfile))
+Path('scope20.json').write_text(json.dumps(out,sort_keys=True))
+import re
+def projection(b):
+    q=re.search(rb'query Rich.*?\x60',b,re.S)
+    return b' '.join(q[0].split()) if q else b''
+arch_query=projection(script)
+print('EXTRA QUERY',bool(arch_query),arch_query==projection(Path('scripts/electra_france_platform_snapshot.mjs').read_bytes()),b'locations.push(x)' in script)
+def observed_class(k):
+    if k in archived:return 'compiled'
+    if k not in ix:return 'not_observed'
+    if k not in original:return 'missing_old_irve'
+    return 'uncompiled'
+flow=Counter(observed_class(k) for k in irve if state(k)=='no_tile')
+print('EXTRA FLOW',flow)
+print('EXTRA POWER',Counter(name for s in sites for t in s['chargeTariffs'] for e in t['elements'] for name in ['minPower','maxPower'] if (e.get('restrictions') or {}).get(name) is not None))
+print('EXTRA PRICE',Counter('positive' if len(parts(s)) and any(p['type']=='ENERGY' and (p['price'] or 0)>0 for p in parts(s)) else 'energy_zero_or_missing' for s in sites))
+for k in ('FRBMPEBMP10486','FRBMPEBMP10487','FRALLEGO9004281','FREVCE9004281'):
+    print('EXTRA LOC',k,len(prev.get(k,[])),len(ix.get(k,[])),len(physical.get(k,[])),len(archived.get(k,[])))
+out.update(flow=flow,sameQuery=bool(arch_query and arch_query==projection(Path('scripts/electra_france_platform_snapshot.mjs').read_bytes())))
 Path('scope20.json').write_text(json.dumps(out,sort_keys=True))
