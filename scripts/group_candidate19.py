@@ -215,3 +215,9 @@ for b in allow.values():
     if t<stamp(m["fetchedAt"]): print("CHECK_PRIOR", (stamp(m["fetchedAt"])-t).total_seconds())
     dates.append(t)
 print('CHECKED',len(dates),str(min(dates)),str(max(dates)),collections.Counter(str(d.date()) for d in dates))
+# Reproduce previously withheld sites as anonymous station and provider keys.
+targets=[s for s in get(Path('sites.json')) if set(s[2])&set(get(Path('allow.json')))]
+assert len(targets)==26
+held={k for i in (5,13,22) for k in targets[i][2]}
+assert len(held)==16
+print('DENY',sorted({(sha(norm(row[0]).encode()),sha(str(b['metadata']['electroverseLocationPk']).encode())) for key,b in allow.items() if actual[key] in held for row,_,_ in irve[norm(actual[key])]}))
