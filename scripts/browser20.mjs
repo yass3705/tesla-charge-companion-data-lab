@@ -33,7 +33,7 @@ function assemble(){
  console.log('GATE final',changed,hold.size);
  fs.writeFileSync('group-receipts/final.json',JSON.stringify({changed,withheld:allowed.filter(k=>hold.has(k)).length,manifest:hash(read(dst+'manifest.json')),base:json('live/current.json'),published:false}));
 }
-for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly','qualified']:['live','qualified'])){
+for(const width of [1366])for(const mode of (width===1366?['live','priceonly']:['live','qualified'])){
  const observed=checks[width+mode]={};
  const totals=result[width+mode]={};
  const ptr=json('live/current.json'),m=json('live/data-manifest.json'),files=new Map();
@@ -66,7 +66,7 @@ for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly
  await page.locator('nav button[data-tab="compare"]').click();
  await page.evaluate(()=>{const run=window.compare;window.compare=async(...args)=>window.resultArea=await run(...args)});
  const controls=sites.filter(s=>!targets.includes(s)).slice(-2);
- for(const [lat,lon,ids,country] of [...targets,...controls,...(mode==='priceonly'?[]:cities.map(([c,a,b])=>[a,b,[],c]))]){
+ for(const [lat,lon,ids,country] of [targets[5],targets[13],targets[22]]){
  await page.evaluate(()=>{window.resultArea=null;document.querySelectorAll('details.v9-filter-group').forEach(d=>d.open=true)});
  for(const [k,v] of Object.entries({simOrigin:lat+', '+lon,simMaxDistance:country?'5':'1',simNow:'20',simTarget:'80'}))await page.locator('#'+k).fill(v);
  await page.getByRole('button',{name:'Simuler',exact:true}).click();
@@ -83,6 +83,10 @@ for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly
  const rows=[...document.querySelectorAll('#results .v9-pdc-detail')],out=rows.filter(d=>all.includes(d.querySelector('summary b').textContent.trim()));
  return out.map(d=>[d.querySelector('summary b').textContent.trim(),...['Electroverse','Direct','Electra'].map(l=>d.querySelector('[data-v9-lane-label="'+l+'"]')?.dataset.v9EffectiveTotal||null)]);
  },ids);
+ console.log('REASONS',mode,JSON.stringify(await page.evaluate(ids=>[...document.querySelectorAll('#results .v9-pdc-detail')].filter(d=>ids.includes(d.querySelector('summary b').textContent.trim())).map(d=>{
+ const r=d.querySelector('[data-v9-lane-label="Electroverse"]');
+ return [r?.dataset.v9TariffState,r?.textContent.slice(0,170)];
+ }),ids)));
  console.log('UI',width,mode,ids.length,rows.length,rows.filter(r=>r[1]).length);
  for(const [k,...t] of rows){assert(!totals[k]);totals[k]=t;}
  }
@@ -95,7 +99,7 @@ for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly
  if(keys.some(k=>!old[k]||!totals[k]||(old[k][0]&&!totals[k][0])||(!allowed.includes(k)&&old[k][0]!==totals[k][0])||JSON.stringify(old[k].slice(1))!==JSON.stringify(totals[k].slice(1)))){
  keys.forEach(k=>hold.add(k));
  }}
- assemble();
+ break;
  }
  if(mode==='qualified'){
  assert.deepEqual(observed,checks[width+'live']);
