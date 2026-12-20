@@ -190,7 +190,7 @@ base0=list(offers(live/prefix))
 occupancy=collections.Counter(norm(k) for b in base0 for k in b['evseIds'])
 allow={b['id']:b for a,b in samples if gate(b)=='pass' and occupancy[norm(b['evseIds'][0])]==1}
 print('ALLOWED',len(allow))
-Path('allow.json').write_text(json.dumps([actual[id] for id in updates]))
+Path('allow.json').write_text(json.dumps([actual[id] for id in allow]))
 # Ablation control: same 129 replacements without the scoped PDC identity change.
 ctrl=Path('priceonly')/prefix
 shutil.copytree(live/prefix,ctrl)
