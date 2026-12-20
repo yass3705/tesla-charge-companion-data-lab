@@ -130,3 +130,4 @@ for tile in manifest['tiles']:
     tile['sha256']=sha(p.read_bytes())
 (dst/'manifest.json').write_text(json.dumps(manifest))
 assert list(offers(dst))==base
+Path('actual.json').write_text(json.dumps({b['id']:next(iter(owners[norm(b['evseIds'][0])]))[1] for a,b in samples}))

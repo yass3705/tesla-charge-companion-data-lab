@@ -46,4 +46,7 @@ jobs:
         if: success()
         with:
           name: group-receipts-${{ matrix.run }}
-          path: group-receipts/
+          path: |
+            group-receipts/state.json
+            group-receipts/[0-9]*.json
+            !group-receipts/*.ids.json

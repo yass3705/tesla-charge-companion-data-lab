@@ -14,10 +14,18 @@ console.log('ENGINE',JSON.stringify({changed,equal,held}));
 assert.equal(held,0);
 const adapter=require(process.cwd()+'/prod/runtime-overrides/assets/v9/adapters/france-emsp-compact.js');
 const bridge=require(process.cwd()+'/prod/v9-production-shell/bridge.js');
-let accepted=0;
+const actual=require(process.cwd()+'/actual.json');
+let accepted=0,raw=0,qualified=0;
 for(const [,b] of samples){
  const [rule]=adapter.offerRulesFromPlatformOffers([b]);
- if(rule&&bridge.offerAppliesToEvseGroup(rule,new Set(b.evseIds.map(k=>k.replace(/[ *-]/g,'').toUpperCase())),new Set()))accepted++;
+ assert(rule);
+ const id=actual[b.id];
+ if(bridge.offerAppliesToEvseGroup(rule,new Set([id]),new Set()))raw++;
+ if(bridge.offerAppliesToEvseGroup(rule,new Set(b.evseIds),new Set()))accepted++;
+ const scoped={...rule,evseIds:[id]};
+ assert(!bridge.offerAppliesToEvseGroup(scoped,new Set(['UNRELATED']),new Set()));
+ assert(bridge.offerAppliesToEvseGroup(scoped,new Set([id]),new Set()));
+ qualified++;
 }
-console.log('ADAPTER',accepted,samples.length);
+console.log('ADAPTER',accepted,'raw IRVE',raw,'explicit crosswalk simulation',qualified);
 assert.equal(accepted,samples.length);
