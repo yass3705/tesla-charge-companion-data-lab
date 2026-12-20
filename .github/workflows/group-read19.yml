@@ -41,6 +41,8 @@ jobs:
           cp -r prod/runtime-overrides/assets/v9 candidate/runtime/assets/
           cp -r prod/v9-production-shell candidate/
           node prod/tests/electroverse-rich-pricing.test.mjs candidate
+          npm install --no-save --no-package-lock playwright@1.55.1
+          node scripts/browser20.mjs
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
       - uses: actions/upload-artifact@v4
         if: success()

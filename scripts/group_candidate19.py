@@ -131,3 +131,23 @@ for tile in manifest['tiles']:
 (dst/'manifest.json').write_text(json.dumps(manifest))
 assert list(offers(dst))==base
 Path('actual.json').write_text(json.dumps({b['id']:next(iter(owners[norm(b['evseIds'][0])]))[1] for a,b in samples}))
+points={}
+for row in get(live/'runtime/data/v9/france-static/all.json.gz'):
+    for g in row[8]:
+        for k in g[6]:
+            points[k]=[row[3],row[4],row[5],g[2],g[3]]
+actual=get(Path('actual.json'))
+from collections import defaultdict
+sites=defaultdict(list)
+for b,k in actual.items():
+    sites[tuple(points[k][:2])].append(k)
+Path('sites.json').write_text(json.dumps(sorted([[*s,ks] for s,ks in sites.items()],key=lambda x:-len(x[2]))))
+print('SITES',len(sites))
+for path in Path('state/pending/state/data/electroverse/tariff_cache').glob('shard-*.json'):
+    for k,v in get(path)['stations'].items():
+        if any(str(x['metadata']['electroverseLocationPk'])==k for _,x in samples):
+            e=v['tariff']['evses'][0]
+            print('KEYS',list(v),list(v['tariff']),list(e),list(e['connectors'][0]))
+            break
+    else:continue
+    break
