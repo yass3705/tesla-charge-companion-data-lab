@@ -190,22 +190,6 @@ base0=list(offers(live/prefix))
 occupancy=collections.Counter(norm(k) for b in base0 for k in b['evseIds'])
 allow={b['id']:b for a,b in samples if gate(b)=='pass' and occupancy[norm(b['evseIds'][0])]==1}
 print('ALLOWED',len(allow))
-updates={}
-for id,b in allow.items():
-    k=actual[id]
-    updates[id]={**b,'evseIds':[k],'metadata':{**b['metadata'],'originalEvseIds':b['evseIds'],'irveReceipt':renew['artifactId']}}
-dst=Path('qualified')/prefix
-shutil.copytree(live/prefix,dst)
-manifest=get(dst/'manifest.json')
-for tile in manifest['tiles']:
-    p=dst/tile['file']
-    payload=get(p)
-    if not any(o['id'] in updates for o in payload['emspOffers']):continue
-    payload['emspOffers']=[updates.get(o['id'],o) for o in payload['emspOffers']]
-    p.write_bytes(gzip.compress(json.dumps(payload).encode(),mtime=0))
-    tile['sha256']=sha(p.read_bytes())
-(dst/'manifest.json').write_text(json.dumps(manifest))
-assert list(offers(dst))==[updates.get(o['id'],o) for o in base0]
 Path('allow.json').write_text(json.dumps([actual[id] for id in updates]))
 # Ablation control: same 129 replacements without the scoped PDC identity change.
 ctrl=Path('priceonly')/prefix

@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {gunzipSync,gzipSync} from 'node:zlib';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -10,7 +11,28 @@ const allowed=json('allow.json'), targets=sites.filter(x=>x[2].some(k=>allowed.i
 console.log('TARGETS',targets.length);
 const result={};
 const cities=[['GB',51.5072,-.1276],['NL',52.3676,4.9041],['BE',50.8503,4.3517],['DE',52.52,13.405],['ES',40.4168,-3.7038],['IT',41.9028,12.4964],['CH',47.3769,8.5417],['MA',33.5731,-7.5898]];
-const checks={};
+const checks={},hold=new Set(),actual=json('actual.json');
+function assemble(){
+ const src='priceonly/snapshot-inputs/FR/platforms/electroverse/',dst=src.replace('priceonly','qualified');
+ const manifest=json(src+'manifest.json');
+ fs.mkdirSync(dst,{recursive:true});
+ let changed=0;
+ for(const t of manifest.tiles){
+ const next=JSON.parse(gunzipSync(read(src+t.file))),prev=JSON.parse(gunzipSync(read(src.replace('priceonly','live')+t.file)));
+ let dirty=false;
+ next.emspOffers=next.emspOffers.map((b,i)=>{
+ const a=prev.emspOffers[i];assert.equal(a.id,b.id);
+ if(hold.has(actual[b.id])||JSON.stringify(a)===JSON.stringify(b))return a;
+ assert(allowed.includes(actual[b.id]));assert.deepEqual(a.evseIds,b.evseIds);
+ changed++;dirty=true;return b;
+ });
+ const bytes=dirty?gzipSync(JSON.stringify(next)):read(src.replace('priceonly','live')+t.file);
+ t.sha256=hash(bytes);fs.writeFileSync(dst+t.file,bytes);
+ }
+ fs.writeFileSync(dst+'manifest.json',JSON.stringify(manifest));
+ console.log('GATE final',changed,hold.size);
+ fs.writeFileSync('group-receipts/final.json',JSON.stringify({changed,withheld:allowed.filter(k=>hold.has(k)).length,manifest:hash(read(dst+'manifest.json')),base:json('live/current.json'),published:false}));
+}
 for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly','qualified']:['live','qualified'])){
  const observed=checks[width+mode]={};
  const totals=result[width+mode]={};
@@ -67,21 +89,26 @@ for(const width of [1366,390])for(const mode of (width===1366?['live','priceonly
  await page.close();
  const displayed=Object.keys(totals).filter(k=>allowed.includes(k));
  console.log('SUMMARY',width,mode,displayed.length,displayed.filter(k=>totals[k][0]).length,Object.keys(totals).length);
+ if(mode==='priceonly'){
+ const old=result[width+'live'];
+ for(const [,,keys] of targets){
+ if(keys.some(k=>!old[k]||!totals[k]||(old[k][0]&&!totals[k][0])||(!allowed.includes(k)&&old[k][0]!==totals[k][0])||JSON.stringify(old[k].slice(1))!==JSON.stringify(totals[k].slice(1)))){
+ keys.forEach(k=>hold.add(k));
+ }}
+ assemble();
+ }
  if(mode==='qualified'){
  assert.deepEqual(observed,checks[width+'live']);
- if(width===1366){
- const noAlias=result[width+'priceonly'];
- console.log('SUMMARY alias effect',displayed.filter(k=>noAlias[k]?.[0]!==totals[k][0]).length);
- }
  const old=result[width+'live'];
  assert.deepEqual(Object.keys(totals).sort(),Object.keys(old).sort());
  let gain=0,change=0;
  for(const [k,t] of Object.entries(totals)){
  assert.deepEqual(t.slice(1),old[k].slice(1));
  if(old[k][0])assert(t[0]);
- if(t[0]!==old[k][0]){assert(allowed.includes(k)&&Number(t[0])>0);old[k][0]?change++:gain++;}
+ if(t[0]!==old[k][0]){assert(!hold.has(k)&&allowed.includes(k)&&Number(t[0])>0);old[k][0]?change++:gain++;}
  }
- console.log('DIFF',width,Object.keys(totals).length,gain,change);
+ console.log('DIFF',width,Object.keys(totals).length,gain,change,displayed.filter(k=>!hold.has(k)&&old[k][0]).length,displayed.filter(k=>!hold.has(k)&&totals[k][0]).length);
+ assert.equal(displayed.length,allowed.length);assert(gain+change>0);
  }
 }
 }finally{await browser.close()}

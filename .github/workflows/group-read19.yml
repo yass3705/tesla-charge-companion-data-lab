@@ -43,6 +43,8 @@ jobs:
           node prod/tests/electroverse-rich-pricing.test.mjs candidate
           npm install --no-save --no-package-lock playwright@1.55.1
           node scripts/browser20.mjs
+          cp -r candidate/runtime candidate/v9-production-shell qualified/
+          node prod/tests/electroverse-rich-pricing.test.mjs qualified
           git ls-remote "$url" refs/heads/v9-public-data | cmp - tip
       - uses: actions/upload-artifact@v4
         if: success()
@@ -50,5 +52,6 @@ jobs:
           name: group-receipts-${{ matrix.run }}
           path: |
             group-receipts/state.json
+            group-receipts/final.json
             group-receipts/[0-9]*.json
             !group-receipts/*.ids.json
