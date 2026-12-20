@@ -475,3 +475,6 @@ Entrées append-only, datées, avec liens vers les documents et commits sources.
 ## Format des prochaines entrées
 
 `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
+
+## 20 décembre 2026 — Admission FR en brouillon #413
+Relecture immuable et recalcul des 6 000 contrôles par draft_storage/issue_exact.py. Recette synthétique uniquement, sans publication. Suite dans Production #227.
