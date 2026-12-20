@@ -151,3 +151,59 @@ for path in Path('state/pending/state/data/electroverse/tariff_cache').glob('sha
             break
     else:continue
     break
+# Qualify physical evidence against current IRVE; preserve all rejected rows.
+import math
+rawroot=Path('state/pending/state/data/electroverse')
+linked={str(r['electroverseLocationPk']):r for r in get(rawroot/'irve_location_mapping.json')['mappings']}
+raw={}
+for path in (rawroot/'tariff_cache').glob('shard-*.json'):
+    for k,v in get(path)['stations'].items():
+        for e in v['tariff']['evses']:
+            raw[(k,str(e.get('pk')))]=e
+irve=collections.defaultdict(list)
+for row in get(live/'runtime/data/v9/france-static/all.json.gz'):
+    for g in row[8]:
+        for k in g[6]:irve[norm(k)].append((row,g,k))
+def gate(b):
+    key=norm(b['evseIds'][0])
+    if len(irve[key])!=1 or locations[key]!=1:return 'collision'
+    row,g,k=irve[key][0]
+    m=b['metadata']
+    loc=m['electroverseLocationPk']
+    site=linked[loc]
+    if norm(row[0])!=norm(site['irveStationId']):return 'station'
+    op=site['irve'].get('operator')
+    if not op or op.casefold() not in [str(x).casefold() for x in (row[5],row[10])] or not site['electroverse'].get('operatorId'):return 'operator'
+    geo=site['electroverse']
+    if not geo.get('lat') or not geo.get('lon') or math.hypot((geo['lat']-row[3])*111320,(geo['lon']-row[4])*111320*math.cos(math.radians(row[3])))>15:return 'distance'
+    e=raw.get((loc,str(m['electroverseEvsePk'])))
+    if not e or norm(e.get('physicalReference'))!=key or not e.get('connectors'):return 'physical'
+    for c in e['connectors']:
+        if c.get('pk') not in m['connectorPks'] or c.get('isChargingFree') is not False:return 'contract'
+        t=(c.get('standard') or {}).get('name')
+        if not ((t=='IEC_62196_T2' and g[2]=='AC' and 'Type 2' in g[1]) or (t=='IEC_62196_T2_COMBO' and g[2]=='DC' and 'CCS' in g[1])):return 'type'
+        if not c.get('kilowatts') or c['kilowatts']!=g[3]:return 'power'
+    return 'pass'
+print('PHYSICAL',dict(collections.Counter(gate(b) for a,b in samples)))
+print('ADDITION PHYSICAL',dict(collections.Counter(gate(source[i][0]) for i,k,r in review if r.startswith('requires'))))
+base0=list(offers(live/prefix))
+occupancy=collections.Counter(norm(k) for b in base0 for k in b['evseIds'])
+allow={b['id']:b for a,b in samples if gate(b)=='pass' and occupancy[norm(b['evseIds'][0])]==1}
+print('ALLOWED',len(allow))
+updates={}
+for id,b in allow.items():
+    k=actual[id]
+    updates[id]={**b,'evseIds':[k],'metadata':{**b['metadata'],'originalEvseIds':b['evseIds'],'irveReceipt':renew['artifactId']}}
+dst=Path('qualified')/prefix
+shutil.copytree(live/prefix,dst)
+manifest=get(dst/'manifest.json')
+for tile in manifest['tiles']:
+    p=dst/tile['file']
+    payload=get(p)
+    if not any(o['id'] in updates for o in payload['emspOffers']):continue
+    payload['emspOffers']=[updates.get(o['id'],o) for o in payload['emspOffers']]
+    p.write_bytes(gzip.compress(json.dumps(payload).encode(),mtime=0))
+    tile['sha256']=sha(p.read_bytes())
+(dst/'manifest.json').write_text(json.dumps(manifest))
+assert list(offers(dst))==[updates.get(o['id'],o) for o in base0]
+Path('allow.json').write_text(json.dumps([actual[id] for id in updates]))
