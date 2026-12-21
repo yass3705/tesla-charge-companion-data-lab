@@ -139,7 +139,7 @@ if(browserRun){
  const innerBytes=Buffer.from(JSON.stringify(inner));revised.files[innerPath]=sha(innerBytes);
  const outerBytes=Buffer.from(JSON.stringify(revised));
  const modified=Object.keys(revised.files).filter(k=>revised.files[k]!==dataManifest.files[k]);
- assert.equal(modified.length,changed.length+1);assert(modified.every(k=>k.startsWith(overlay)));
+ assert.equal(modified.length,changed.length+(changed.length?1:0));assert(modified.every(k=>k.startsWith(overlay)));
  writeFileSync(reviewDir+'/inner.json',innerBytes);
  writeFileSync(reviewDir+'/outer.json',outerBytes);
  writeFileSync(reviewDir+'/current.json',JSON.stringify({...p,manifestSha256:sha(outerBytes)}));
