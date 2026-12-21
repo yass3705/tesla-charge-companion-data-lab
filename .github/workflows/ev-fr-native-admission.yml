@@ -1,0 +1,79 @@
+name: Protected native Electroverse France issuer
+on:
+  workflow_dispatch:
+    inputs:
+      admit:
+        type: boolean
+        default: false
+      reviewed_candidate_sha:
+        type: string
+        required: true
+        description: Exact SHA-256 of the separately reviewed Production candidate manifest
+permissions: {}
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'yass3705/tesla-charge-companion-data-lab' &&
+      github.repository_id == '1339783323' && github.ref == 'refs/heads/main' &&
+      github.actor == 'yass3705' && github.triggering_actor == 'yass3705' && github.run_attempt == 1
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          ref: ae919681f38ac76314fce5f9013d145385f6ab67
+          sparse-checkout: scripts
+      - name: Verify the recorded inputs and recompile under current UTC
+        shell: bash
+        env:
+          EV_ADMIT: ${{ inputs.admit }}
+          CANDIDATE_SHA: ${{ inputs.reviewed_candidate_sha }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/tcc-ev-browser"
+          mkdir -p "$work"
+          cp scripts/ev_fr_{historical_identity,historical_replay,pricing_qualification,pricing_rehearsal,browser_qualification,historical_exact_g5_draft}.mjs "$work/"
+          cd "$work"
+          export GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= clone -q --no-checkout --filter=blob:none --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          git -C journal checkout -q --detach 313b109b2b68558766de941fa3c567b33e959670
+          git -c credential.helper= clone -q --depth=2 --single-branch --no-tags --filter=blob:none --no-checkout -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git production
+          git -C production fetch --depth=2 origin e8943fc3e317b649aea4b99d937b2f73101c08ee
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          expected=e8943fc3e317b649aea4b99d937b2f73101c08ee
+          current() { git -C production ls-remote --exit-code origin refs/heads/v9-public-data | cut -f1; }
+          test "$(current)" = "$expected"
+          EV_PUBLICATION=false TCC_NATIVE_ISSUER_MODE=qualification-live-clock TCC_HISTORICAL_G5_DRAFT=1 PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json > native-producer-summary.json
+          test "$(current)" = "$expected"
+          curl -fsSL --retry 2 --max-time 45 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/1d47be9ec5129ec8f03dbe4c1afd4bdb2a0c5969/docs/prototypes/electroverse/historical_exact_consumer.mjs -o native-consumer.mjs
+          EV_PUBLICATION=false EV_ASSEMBLY_MODE=protected-candidate-format node native-consumer.mjs production candidate-browser-review native-producer-summary.json > protected-candidate.json
+          test "$(current)" = "$expected"
+          test "$(git -C production ls-remote --exit-code origin refs/heads/v9-public-data | cut -f1)" = "$expected"
+          jq -e --arg sha "$CANDIDATE_SHA" '.deliveryFormat and .reconstructed == 87 and .retained == 89991 and .candidateSha == $sha and .publication == false' protected-candidate.json
+          if [[ "$EV_ADMIT" == true ]]; then
+            jq -en --slurpfile d ev-fr-native-dossier-non-promotable.json --slurpfile p protected-candidate.json \
+              --arg head "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --arg parent "$expected" '
+              $d[0] as $o | $p[0] as $p |
+              if $o.decision!="qualification-only" or $o.historicalClock or $o.admitted or $o.publication then error("unexpected preparation provenance") else
+              {schema:"data-lab/ev-fr-native-admission/v1",decision:"admit-for-protected-publication",historicalClock:false,
+              publication:false,evidence:$o.evidence,country:$o.country,provider:$o.provider,run:$run,issuerHead:$head,parent:$parent,
+              candidateSha:$p.candidateSha,generation:"fr-live-20261221-01",journal:$o.origin.journalCommit,
+              irveRevision:$o.productionRevision,nativeChainSha:$o.origin.journalPin,irveSha:$o.origin.irveVersion,
+              additionsSha:$o.reviewRowsSha256,earliestObservedAt:$o.earliestObservedAt,latestObservedAt:$o.latestObservedAt,
+              issuedAt:(now|floor|todateiso8601),count:$o.count} end' > "$RUNNER_TEMP/admission.json"
+          fi
+      - name: Seal native receipt (not a publication)
+        if: inputs.admit
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-native-admission-v1
+          path: ${{ runner.temp }}/admission.json
+          if-no-files-found: error
+          retention-days: 7
