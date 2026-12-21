@@ -193,11 +193,27 @@ for l in loc:
     try:a,b=[float(l['coordinates'][z]) for z in ('latitude','longitude')]
     except (TypeError,KeyError,ValueError):continue
     grid[cell(a,b)].append((a,b,l))
+from build_switzerland_v9 import first_num
+dr={norm(row[2]):row[3] for row in rawrows}
+access=Counter()
+profiles=Counter()
+plugs=Counter()
+where=Counter()
 gap=Counter()
 operators=defaultdict(Counter)
 examples={}
 for k in sorted(old.keys()-seen.keys()):
     op=str(operator[k])
+    if diemo[k]==1:
+        rec=dr[k]
+        access[str(rec.get('Accessibility'))]+=1
+        where[str(rec.get('AccessibilityLocation'))]+=1
+        profile=' | '.join(sorted(set(str(x) for x in rec.get('Plugs') or [])))
+        plugs[profile]+=1
+        accepted=bool(re.search(r'ccs|combo|type[ _-]?2|tesla',profile,re.I))
+        power=any((first_num(f.get('power'),f.get('Power'),f.get('maxPower')) or 0)>0 for f in rec.get('ChargingFacilities') or [] if isinstance(f,dict))
+        profiles[str((accepted,power))]+=1
+    else: profiles['multiple' if diemo[k] else 'absent']+=1
     try:
         a,b=map(float,tg[k])
         i,j=cell(a,b)
@@ -213,7 +229,8 @@ for k in sorted(old.keys()-seen.keys()):
     examples.setdefault(cat,(op,k))
 print('BREAKDOWN',gap,examples,'rawShared',len(rawold&rawnew),'blank',old[''],'collisions',sum(len(v)>1 for v in forms.values()))
 for op in sorted(operators,key=lambda o:-operators[o]['total'])[:12]:print('DELTA',op,dict(operators[op]))
-report=dict(gapByOperator=operators,checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
+for label,h in [('ACCESS',access),('WHERE',where),('PROFILES',profiles),('PLUGS',plugs)]:print(label,h.most_common(12))
+report=dict(access=access,profiles=profiles,plugs=plugs,gapByOperator=operators,checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
     checkedAt=now.isoformat(),pages=dict(locations=lp,tariffs=tp),countries=countries,totals=totals,operators=stats,
     updated={k:{n:[min(v),max(v)] for n,v in m.items()} for k,m in dates.items()},samples=samples,
     uniqueTariffsUsed=len(used),unresolvedTariffKeys=len(missing),diemo=diff(diemo),diemoAt=receipt['sourceRetrievedAt'],
