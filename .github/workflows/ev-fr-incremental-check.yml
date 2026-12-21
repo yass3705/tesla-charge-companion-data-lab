@@ -28,7 +28,7 @@ jobs:
           node --test tests/ev_fr_lot_checkpoint.test.mjs
           work="$RUNNER_TEMP/ev"
           mkdir "$work"
-          cp scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification}.mjs "$work/"
+          cp scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas,existing_replacement_browser}.mjs "$work/"
           cd "$work"
           lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
           prod=https://github.com/yass3705/tesla-charge-companion-production.git
@@ -38,7 +38,7 @@ jobs:
           git -C journal checkout -q --detach "$JOURNAL_SHA"
           git -c credential.helper= clone -q --depth=2 --no-checkout --no-tags --filter=blob:none --single-branch -b v9-public-data "$prod" production
           git -C production fetch --depth=2 origin "$TCC_TIP"
-          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /snapshot-inputs/FR/irve-source-review.json.gz /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
           git -C production checkout -q --detach FETCH_HEAD
           curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
           curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
@@ -57,3 +57,7 @@ jobs:
             jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication,counts,newStatus,identityCensus,strictIdentityCensus,exactWholeGridFingerprintsMatching,scenarioEquivalent,scenarioChanged,differingExisting}' second.json
           done
           jq -c '{lot,lotReceipt,rows:[.rows[]|{id,observedAt,expectedSimulation,priorFields:(.prior|keys),priorMetadata:(.prior.metadata|with_entries(select(.key|test("At$|observed|timestamp|date";"i")))),priorMetadataKeys:(.prior.metadata|keys)}]}' verified-replacement-inputs-local.json
+          node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
+          node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          node ev_fr_existing_replacement_browser.mjs production staged-update staged-report.json
