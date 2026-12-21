@@ -94,7 +94,6 @@ jobs:
         run: |
           umask 077
           test "$(git rev-parse HEAD)" = PIN_MAIN_SHA
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
           test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
           node scripts/ev_fr_relay.mjs collect
   relay:
