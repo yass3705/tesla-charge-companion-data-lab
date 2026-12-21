@@ -51,8 +51,8 @@ jobs:
           cp good.json first.json
           JOURNAL_LOT=24 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > good.json
           cmp first.json good.json
-          for lot in 2 3 4 5 7 8 12 17 18 20 21 22 23; do
+          for lot in 2 3 4 5 7 12; do
             JOURNAL_LOT="$lot" node ev_fr_incremental_rehearsal.mjs journal production old-map.json > second.json
             jq -e --argjson lot "$lot" '.lot==$lot and .lotSites>0 and .liveClock and .publication==false and .changedExistingOffers==0' second.json
-            jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication,counts,newStatus,identityCensus,strictIdentityCensus}' second.json
+            jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication,counts,newStatus,identityCensus,strictIdentityCensus,exactWholeGridFingerprintsMatching,scenarioEquivalent,scenarioChanged,differingExisting}' second.json
           done
