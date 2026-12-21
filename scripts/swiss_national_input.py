@@ -15,10 +15,19 @@ URL = "https://data.geo.admin.ch/ch.bfe.ladestellen-elektromobilitaet/data/oicp/
 
 def validate(raw):
     payload = json.loads(raw)
+    if not isinstance(payload, dict):
+        raise ValueError("Invalid OICP document")
     groups = payload.get("EVSEData")
     if not isinstance(groups, list) or any(not isinstance(g, dict) or not g.get("OperatorID")
             or not isinstance(g.get("EVSEDataRecord"), list) for g in groups):
         raise ValueError("Malformed Swiss OICP operator groups")
+
+
+    if not groups or not any(g["EVSEDataRecord"] for g in groups):
+        raise ValueError("Swiss OICP empty: keep last verified generation")
+    if any(not isinstance(row, dict) or not str(row.get("EvseID") or "").strip()
+           for g in groups for row in g["EVSEDataRecord"]):
+        raise ValueError("Invalid Swiss OICP identity")
 
 
 def operator_records(groups, operator):
@@ -63,12 +72,18 @@ def acquire(destination):
         if response.status != 200:
             raise ValueError("Swiss national acquisition failed")
         raw = response.read()
+        headers = {k:response.headers.get(k) for k in ("Content-Length","Content-Encoding","Date","Last-Modified","ETag","Age","Cache-Control","X-Cache","Content-Type")}
+        transport = dict(status=response.status, headers=headers, size=len(raw), wireSha256=hashlib.sha256(raw).hexdigest())
+        print("TRANSPORT", json.dumps(transport))
+        if headers["Content-Length"] and len(raw)!=int(headers["Content-Length"]):
+            raise ValueError("truncated OICP response")
     if raw.startswith(b"\x1f\x8b"):
         raw = gzip.decompress(raw)
+    print("DECODED",len(raw),hashlib.sha256(raw).hexdigest())
     validate(raw)
     sha = hashlib.sha256(raw).hexdigest()
     (destination / "national.json").write_bytes(raw)
-    manifest = {"source": URL, "sha256": sha, "bytes": len(raw),
+    manifest = {"transport":transport,"source": URL, "sha256": sha, "bytes": len(raw),
                 "retrievedAt": datetime.now(timezone.utc).isoformat(), "runId": os.environ.get("GITHUB_RUN_ID")}
     (destination / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return sha
