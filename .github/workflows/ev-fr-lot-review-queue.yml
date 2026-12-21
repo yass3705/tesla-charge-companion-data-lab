@@ -1,0 +1,125 @@
+name: Electroverse France completed-lot review queue
+on:
+  push:
+    branches: [review/ev-fr-lot-queue]
+    paths: [.github/workflows/ev-fr-lot-review-queue.yml, scripts/ev_fr_lot_review_queue.mjs]
+  workflow_dispatch:
+  schedule:
+    - cron: '7,27,47 * * * *'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ev-fr-lot-review-queue-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository_id == '1339783323' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/review/ev-fr-lot-queue' && github.event_name == 'push'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      EV_PUBLICATION: 'false'
+      PRICE_QUAL: '1'
+      TCC_BROWSER_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ev_fr_lot_review_queue.mjs
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
+          path: checked
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Pin native journal and currently served TCC data
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ev"
+          mkdir "$work"
+          cp scripts/ev_fr_lot_review_queue.mjs "$work/"
+          cp checked/scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas}.mjs "$work/"
+          cd "$work"
+          lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          prod=https://github.com/yass3705/tesla-charge-companion-production.git
+          branch=ev-fr-journal/fr-live-20261221-02
+          git -c credential.helper= clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b "$branch" "$lab" journal
+          MODE=live-review
+          JOURNAL_SHA=$(git -C journal rev-parse "refs/remotes/origin/$branch")
+          TCC_TIP=$(git ls-remote --exit-code "$prod" refs/heads/v9-public-data | cut -f1)
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            MODE=rehearsal
+            JOURNAL_SHA=1294040b567ebf258e5eea8c2aeca4a163097514
+            TCC_TIP=d593276b7a42c69472198f80b45dd8a5b62f562c
+          fi
+          git -C journal merge-base --is-ancestor "$JOURNAL_SHA" "refs/remotes/origin/$branch"
+          git -C journal checkout -q --detach "$JOURNAL_SHA"
+          JOURNAL_CHAIN_SHA=$(jq -er .pin journal/head.json)
+          [[ "$JOURNAL_SHA" =~ ^[a-f0-9]{40}$ && "$TCC_TIP" =~ ^[a-f0-9]{40}$ && "$JOURNAL_CHAIN_SHA" =~ ^[a-f0-9]{64}$ ]]
+          git -c credential.helper= clone -q --depth=2 --no-checkout --no-tags --filter=blob:none --single-branch -b v9-public-data "$prod" production
+          git -C production fetch --depth=2 origin "$TCC_TIP"
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /snapshot-inputs/FR/irve-source-review.json.gz /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          printf 'MODE=%s\nJOURNAL_SHA=%s\nTCC_TIP=%s\nJOURNAL_CHAIN_SHA=%s\n' "$MODE" "$JOURNAL_SHA" "$TCC_TIP" "$JOURNAL_CHAIN_SHA" >> "$GITHUB_ENV"
+      - name: Recover prior checkpoint of this main workflow only
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ev"
+          prior=$(gh run list -R "$GITHUB_REPOSITORY" -w ev-fr-lot-review-queue.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -n "$prior" ]]; then
+            # An expired artifact causes a safe rebuild, never skipped lots.
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$prior/artifacts" --jq '[.artifacts[]|select(.name=="ev-fr-review-queue" and .expired==false)]|length')
+            [[ "$count" == 0 || "$count" == 1 ]]
+            if [[ "$count" == 1 ]]; then
+              gh run download -R "$GITHUB_REPOSITORY" "$prior" -n ev-fr-review-queue -D previous
+              [[ -f previous/queue.json && ! -L previous/queue.json ]]
+            fi
+          fi
+      - name: Qualify complete lots in order, never publish
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ev"
+          mkdir -p published-review
+          node ev_fr_lot_review_queue.mjs "$MODE" journal "$JOURNAL_SHA" "$TCC_TIP" previous/queue.json plan.json
+          jq -c '.qualify[]' plan.json > selected.ndjson
+          : > decisions.ndjson
+          while IFS= read -r entry; do
+            export JOURNAL_LOT=$(jq -er .lot <<< "$entry")
+            receipt=$(jq -er .receipt <<< "$entry")
+            rm -f verified-replacement-inputs-local.json
+            node ev_fr_incremental_rehearsal.mjs journal production old-map.json > qualification.json
+            jq -e --arg receipt "$receipt" '.lotReceipt==$receipt and .lotSites>0 and .liveClock and .publication==false and .allOtherSourcesUntouched' qualification.json >/dev/null
+            existing=$(jq -er '.rows|length' verified-replacement-inputs-local.json)
+            added=$(jq -er .stagedCount qualification.json)
+            candidate=''
+            if (( existing > 0 )); then
+              node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
+              candidate=$(jq -er .candidateSha staged-report.json)
+              node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
+            fi
+            decision=no-change
+            if (( existing + added > 0 )); then decision=requires-review; fi
+            jq -cn --argjson entry "$entry" --arg decision "$decision" --argjson added "$added" --argjson existing "$existing" --arg candidate "$candidate" '$entry+{decision:$decision,additionsForReview:$added,existingUpdatesForReview:$existing,candidateSha:$candidate,publication:false}' >> decisions.ndjson
+          done < selected.ndjson
+          jq --slurpfile d decisions.ndjson '.decisions=(.decisions+$d|sort_by(.lot)) | del(.qualify)' plan.json > published-review/queue.json
+          if [[ "$MODE" == live-review ]]; then
+            current=$(git ls-remote --exit-code https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cut -f1)
+            [[ "$current" == "$TCC_TIP" ]] || { echo 'TCC pointer moved; next run recomputes from new parent'; exit 1; }
+          else
+            jq -e '(.decisions|length)==3 and (.decisions[]|select(.lot==2 and .decision=="no-change")) and (.decisions[]|select(.lot==12 and .existingUpdatesForReview==2 and .candidateSha=="fbb9af41c122663affd50b7d7a2cd650b0675d491abc82369d593c9b0e42d126")) and (.decisions[]|select(.lot==24 and .decision=="no-change")) and (.held[]|select(.lot==25 and .complete==false))' published-review/queue.json >/dev/null
+            node ev_fr_lot_review_queue.mjs "$MODE" journal "$JOURNAL_SHA" "$TCC_TIP" published-review/queue.json retry.json
+            jq -e '(.qualify|length)==0 and (.decisions|length)==3' retry.json >/dev/null
+          fi
+          jq -c '{parent,journal,generation,publication,decisions,held,backlog}' published-review/queue.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-review-queue
+          path: ${{ runner.temp }}/ev/published-review/queue.json
+          if-no-files-found: error
+          retention-days: 7
