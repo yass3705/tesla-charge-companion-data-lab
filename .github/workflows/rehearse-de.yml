@@ -22,14 +22,14 @@ jobs:
           print('DATE',re.findall(r'Stand.{0,4}\d{2}\.\d{2}\.\d{4}',doc.get_text())[:4])
           links=[urllib.parse.urljoin(r.url,a['href']) for a in doc.select('a[href]') if '.csv' in a['href'].lower() and 'lade' in a['href'].lower()]
           print('LINKS',links[:3])
-          assert len(set(links))==1 and urllib.parse.urlparse(links[0]).hostname=='www.bundesnetzagentur.de'
+          assert len(set(links))==1 and urllib.parse.urlparse(links[0]).hostname=='data.bundesnetzagentur.de'
           f=requests.get(links[0],timeout=120)
           f.raise_for_status()
           print('META',len(f.content),f.headers.get('last-modified'),hashlib.sha256(f.content).hexdigest())
           open('bnetza.csv','wb').write(f.content)
           try: lines=f.content.decode('utf-8-sig').splitlines()
           except UnicodeDecodeError: lines=f.content.decode('cp1252',errors='replace').splitlines()
-          i=next(i for i,l in enumerate(lines[:30]) if 'Betreiber' in l and 'Postleitzahl' in l)
+          i=next(i for i,l in enumerate(lines[:30]) if 'Betreiber' in l and ';' in l)
           rows=list(csv.DictReader(lines[i:],delimiter=';'))
           print('COLS',list(rows[0])[:26])
           print('COUNT',len(rows),sum(int(x.get('Anzahl Ladepunkte') or 0) for x in rows),sum('IONITY' in str(x.get('Betreiber')).upper() for x in rows))
@@ -43,4 +43,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17432445809/zip > family.zip
-          unzip -Z1 family.zip | head -25
+          python - <<'PY'
+          import json,gzip,zipfile,collections
+          z=zipfile.ZipFile('family.zip')
+          for country in ['germany','italy']:
+              data=json.loads(gzip.decompress(z.read(next(n for n in z.namelist() if n.endswith(country+'.json.gz')))))
+              print('ION',country,str(data)[:1050])
+              print('KEYS',[(k,len(str(v))) for k,v in data.items()][:20])
+          PY
