@@ -1,0 +1,115 @@
+"""Read-only Data Lab candidates. No TCC publication or tariff transfer."""
+import collections, csv, datetime, gzip, hashlib, io, json, os, re, sys
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+out = Path("result")
+out.mkdir(exist_ok=True)
+sha = lambda b: hashlib.sha256(b).hexdigest()
+
+
+def select(e):
+    if e.get("publicationStatus") != "PUBLISHED":
+        return "pending"
+    if e.get("sourceStatus") not in ("AVAILABLE", "CHARGING", "RESERVED"):
+        return "not_active_or_unknown"
+    if not e.get("coordinatesWithinItalyBounds"):
+        return "coordinates"
+    from build_italy_pun_v9_tiles_candidate import compact_row
+    return "active" if compact_row({"evses": [e]})[8] else "connector_or_power"
+
+
+def italy():
+    import pun_italy_national as pun
+    expected = set()
+    original = pun.fetch_details
+
+    def fetch(auth, ids, workers):
+        expected.update(ids)
+        return original(auth, ids, workers)
+
+    pun.fetch_details = fetch
+    raw = out / "national.json.gz"
+    sys.argv = ["pun", "--out", str(raw), "--report", str(out / "quality.json")]
+    pun.main()
+    data = json.load(gzip.open(raw))
+    rows = data["evses"]
+    keys = [e["evseId"] for e in rows]
+    if not expected or len(keys) != len(expected) or set(keys) != expected:
+        raise ValueError("incomplete identities")
+    report = json.loads((out / "quality.json").read_bytes())
+    if report["deduplication"]["duplicateConflictRows"]:
+        raise ValueError("contradictory identities")
+    reasons = collections.Counter(select(e) for e in rows)
+    active = {e["evseId"]: e["sourceStatus"] for e in rows if select(e) == "active"}
+    if not active:
+        raise ValueError("no eligible EVSE")
+    # Index into original source. Never copy an aggregate AVAILABLE flag onto an EVSE.
+    (out / "active.json").write_text(json.dumps(active, sort_keys=True))
+    return dict(sourceSha=sha(raw.read_bytes()), dispositions=reasons,
+                activeStatuses=collections.Counter(active.values()), total=len(rows))
+
+
+def germany():
+    import requests
+    from bs4 import BeautifulSoup
+    url = "https://www.bundesnetzagentur.de/DE/Fachthemen/ElektrizitaetundGas/E-Mobilitaet/Ladesaeulenkarte/start.htm"
+    page = requests.get(url, timeout=60)
+    page.raise_for_status()
+    links = {urljoin(page.url, a["href"]) for a in BeautifulSoup(page.content,"html.parser").select("a[href]")
+             if "ladesaeulenregister" in a["href"].lower() and ".csv" in a["href"].lower()}
+    link, = links
+    if urlparse(link).scheme != "https" or urlparse(link).hostname != "data.bundesnetzagentur.de":
+        raise ValueError("unverified register host")
+    r = requests.get(link, timeout=150, allow_redirects=False)
+    if r.status_code != 200:
+        raise ValueError(r.status_code)
+    digest = sha(r.content)
+    date = datetime.date.fromisoformat(re.search(r"(\d{4}-\d{2}-\d{2})\.csv", link).group(1))
+    previous = os.getenv("LAST", "")
+    if previous and str(date) < previous[:10]:
+        raise ValueError("older register")
+    lines = io.StringIO(r.content.decode("utf-8-sig"))
+    header = next(l for l in lines if "Ladeeinrichtungs-ID" in l and "Anzahl Ladepunkte" in l)
+    rows = csv.DictReader(lines, fieldnames=next(csv.reader([header], delimiter=";")), delimiter=";")
+    unique, conflicts, duplicates = {}, set(), 0
+    for row in rows:
+        key = row["Ladeeinrichtungs-ID"]
+        if not key or None in row or None in row.values() or not row["Betreiber"]:
+            raise ValueError("malformed register")
+        if key in unique:
+            duplicates += 1
+            if unique[key] != row:
+                conflicts.add(key)
+        unique[key] = row
+    for key in conflicts:
+        unique.pop(key)
+    if not unique:
+        raise ValueError("empty register")
+    (out / "register.csv").write_bytes(r.content)
+    (out / "index.json").write_text(json.dumps(dict(ids=sorted(unique), conflicts=sorted(conflicts))))
+    with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+        print("version="+str(date)+"-"+digest, file=f)
+    return dict(sourceSha=digest, registerDate=str(date), source=link, previous=previous,
+                unchanged=previous.endswith(digest) if previous else None, duplicates=duplicates,
+                conflicts=len(conflicts), facilities=len(unique), operators=len({r["Betreiber"] for r in unique.values()}),
+                points=sum(int(r["Anzahl Ladepunkte"]) for r in unique.values()))
+
+
+if __name__ == "__main__":
+    country = sys.argv[1]
+    if country == "test":
+        e = dict(publicationStatus="PUBLISHED", coordinatesWithinItalyBounds=True,
+                 evseId="IT1", connectors=[dict(standard="IEC_62196_T2",maxPowerKw=22)])
+        for status in ("CHARGING","RESERVED","AVAILABLE","BLOCKED","OUTOFORDER","UNKNOWN","REMOVED"):
+            assert (select(dict(e,sourceStatus=status))=="active") == (status in ("AVAILABLE","RESERVED","CHARGING"))
+        e.update(sourceStatus="CHARGING")
+        assert select(dict(e,connectors=[])) != "active"
+        assert select(dict(e,publicationStatus="WAITING_VALIDATION_DATA")) != "active"
+        sys.exit()
+    result = {"IT":italy,"DE":germany}[country]()
+    result.update(country=country, run=os.getenv("GITHUB_RUN_ID"), code=os.getenv("GITHUB_SHA"),
+                  extractor=os.getenv("EXTRACTOR"), checkedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                  publication=False, tariffUpdates=0, files={p.name:sha(p.read_bytes()) for p in out.iterdir()})
+    (out / "receipt.json").write_text(json.dumps(result,indent=2))
+    print(json.dumps(result))
