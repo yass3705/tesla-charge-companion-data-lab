@@ -1,0 +1,63 @@
+name: Swiss producer contract
+on:
+  push:
+    branches: [audit/diemo-only-17-dec]
+    paths: ['.github/workflows/test-diemo-pin.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3853f05005f9e9e427771d04413c723895556ecb
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in 17095146676 17207827776 17299766639 17355128090 17422231771; do
+            base=repos/$GITHUB_REPOSITORY/actions/artifacts/$id
+            gh api "$base" > "$RUNNER_TEMP/$id.json"
+            gh api "$base/zip" > "$RUNNER_TEMP/$id.zip"
+          done
+      - run: |
+          python - <<'PY'
+          from scripts import v9_swiss_shared_projection as job
+          from scripts.swiss_national_input import URL
+          from pathlib import Path
+          from unittest.mock import patch
+          import os,json,zipfile,hashlib,sys,gzip,io
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          last=None
+          for i in (17095146676,17207827776,17299766639,17355128090,17422231771,0):
+              if i:
+                  meta=json.loads((tmp/f"{i}.json").read_bytes())
+                  z=tmp/f"{i}.zip"
+                  assert meta['digest']=='sha256:'+hashlib.sha256(z.read_bytes()).hexdigest()
+                  with zipfile.ZipFile(z) as f:
+                      raw=f.read("national/national.json")
+                      src=json.loads(f.read("national/manifest.json"))
+                      assert src["sha256"]==job.sha(raw) and src["source"]==URL and src["runId"]==str(meta["workflow_run"]["id"])
+              else:raw=b'{"EVSEData":['
+              res=io.BytesIO(gzip.compress(raw))
+              res.status=200
+              res.headers={}
+              out=tmp/f"out-{i}"
+              sys.argv=["test","--out",str(out),"--routes",*job.ROUTES]
+              with patch.dict(os.environ,GITHUB_REF='refs/heads/main',GITHUB_EVENT_NAME='schedule',GITHUB_RUN_ID=str(src["runId"])),patch("urllib.request.urlopen",return_value=res),patch("scripts.swiss_national_input.datetime") as dt:
+                  from datetime import datetime
+                  dt.now.return_value=datetime.fromisoformat(src["retrievedAt"])
+                  if i==17095146676:
+                      assert job.main()==0
+                      last=out/"national/national.json"
+                      assert last.read_bytes()==raw
+                      print("PASS",i,len(job.ROUTES),job.sha(raw))
+                  else:
+                      try:job.main()
+                      except ValueError:pass
+                      else:raise AssertionError("published invalid")
+                      assert not (out/"projections").exists() and job.sha(last.read_bytes())=="adda9a53c64cb45105db4704f11da56543ac5aa28bc04674d1f320f124bb7752"
+                      print("HELD",i,job.sha(last.read_bytes()))
+          PY
