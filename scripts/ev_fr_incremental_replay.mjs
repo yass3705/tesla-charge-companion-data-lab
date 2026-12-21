@@ -60,7 +60,7 @@ for(let i=0;i<h.count;i++){
   }
   if(i===offset){
     const c=source.result.checkpoint,p=source.result.proof;
-    assert.equal(r.stop,null);assert.equal(r.pause,'none');assert.equal(c.halt,null);
+    assert.equal(r.stop,null);assert.equal(r.pause,'none');assert(c.halt==null);
     assert.deepEqual(c.pending,[]);assert(c.verified.length>0&&p.verified===p.requested&&p.requested===c.verified.length);
     assert.equal(r.diagnostics.missingCount,0);
     for(const entry of c.verified)targetIds.add(entry.id);
@@ -125,7 +125,7 @@ for(const row of actualPairs){
 }
 }
 const found=[];
-const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>targetIds.has(String(c.source.pk))&&found.push({...c,previousOffers:baseline.get(c.id)??[]})});
+const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>targetIds.has(String(c.source.station))&&found.push({...c,previousOffers:baseline.get(c.id)??[]})});
 export {found,baseLineForQualification,offset,targetReceipt,targetIds};
 function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
   journalCommit:rev,journalPin:pin,nativeChainSha:previous,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
