@@ -27,7 +27,7 @@ jobs:
           raw=open('bnetza.csv','rb').read()
           assert hashlib.sha256(raw).hexdigest()=='99a321c3ae6014b97be267282f8d15a98333d47d9bf373b8fefd4248135ae43d'
           lines=raw.decode('cp1252',errors='replace').splitlines()
-          i=next(i for i,l in enumerate(lines[:30]) if l.count(';')>10 and 'Betreiber' in l)
+          i=next(i for i,l in enumerate(lines[:30]) if l.count(';')>10 and 'Betreiber' in l and 'Ladepunkt' in l)
           rows=list(csv.DictReader(lines[i:],delimiter=';'))
           print('FIELDS',list(rows[0])[:35])
           print('COLUMNS',[(key,len(set(r.get(key) for r in rows))) for key in list(rows[0])[:20]])
@@ -35,3 +35,28 @@ jobs:
           print('MODEL',list(sites[0]),sites[0]['sourceStationIds'],str(sites[0].get('pricing'))[:230])
           print('BASE',len(sites),len(set(s['operator'] for s in sites)))
           print('ROWS',len(rows))
+          keys=list(rows[0])
+          counts=collections.Counter
+          old={v.split(':')[-1] for s in sites for v in s['sourceStationIds'] if v.startswith('bnetza:')}
+          col=max(keys[:20],key=lambda k:sum(r[k] in old for r in rows))
+          op=next(k for k in keys if 'Betreiber' in k)
+          plugs=next(k for k in keys if 'Anzahl' in k and 'Ladepunkt' in k)
+          ids=counts(r[col] for r in rows if r[col])
+          assert len(old & ids.keys())>0
+          ops=counts(r[op] for r in rows)
+          print('RESULT',col,len(old),len(ids),len(old & ids.keys()),len(old-ids.keys()),len(ids.keys()-old),sum(v>1 for v in ids.values()),len(ops),sum(int(r[plugs] or 0) for r in rows))
+          print('PRICES',counts((bool(s['pricing'].get('directCpo')),bool(s['pricing'].get('rankable')),all(ids[v.split(':')[-1]]==1 for v in s['sourceStationIds'])) for s in sites))
+          before=counts(s['operator'] for s in sites)
+          cross=counts()
+          for s in sites:
+              for v in s['sourceStationIds']:cross[v.split(':')[-1]]=s['operator']
+          print('CPO',sum(cross[r[col]]==r[op] for r in rows if r[col] in old),len(set(ops)&set(before)))
+          detail=collections.defaultdict(collections.Counter)
+          for r in rows:
+              detail[hashlib.sha256(r[op].encode()).hexdigest()].update(dict(stations=1,points=int(r[plugs] or 0),existing=int(r[col] in old)))
+          with open('delta.json','w') as f:
+              json.dump(dict(perOperator=detail,added=sorted(ids.keys()-old),unseen=sorted(old-ids.keys()),publication=False),f)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: de-delta
+          path: delta.json
