@@ -101,14 +101,15 @@ jobs:
             if (( existing > 0 )); then
               node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
               candidate=$(jq -er .candidateSha staged-report.json)
-              if [[ "$MODE" == live-review ]]; then
+              if [[ "$MODE" == live-review && "$existing" == 2 ]]; then
                 node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
+                git -C production update-ref -d refs/tcc-local/ev-fr-lot-update "$TCC_TIP"
               fi
               rm -rf staged-update
             fi
             decision=no-change
             if (( existing + added > 0 )); then decision=requires-review; fi
-            jq -cn --argjson entry "$entry" --arg decision "$decision" --argjson added "$added" --argjson existing "$existing" --arg candidate "$candidate" '$entry+{decision:$decision,additionsForReview:$added,existingUpdatesForReview:$existing,candidateSha:$candidate,publication:false}' >> decisions.ndjson
+            jq -cn --argjson entry "$entry" --arg decision "$decision" --argjson added "$added" --argjson existing "$existing" --arg candidate "$candidate" '$entry+{decision:$decision,additionsForReview:$added,existingUpdatesForReview:$existing,candidateSha:$candidate,protectedWriterScope:($existing==2 and $added==0),publication:false}' >> decisions.ndjson
           done < selected.ndjson
           jq --slurpfile d decisions.ndjson '.decisions=(.decisions+$d|sort_by(.lot)) | del(.qualify)' plan.json > published-review/queue.json
           if [[ "$MODE" == live-review ]]; then
