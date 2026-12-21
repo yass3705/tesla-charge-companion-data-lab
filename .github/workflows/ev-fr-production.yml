@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          ref: bf4639ba9138089cda80fa5c3ead4c3e6cf30b29
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -41,7 +41,7 @@ jobs:
           TRANSPORT: ${{ inputs.transport }}
           ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
         run: |
-          test "$(git rev-parse HEAD)" = 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          test "$(git rev-parse HEAD)" = bf4639ba9138089cda80fa5c3ead4c3e6cf30b29
           node --input-type=module -e "import {supplierGate} from './scripts/ev_fr_access.mjs';supplierGate('provider',process.env.ACCESS_PROFILE)"
   collect:
     needs: access
@@ -57,7 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          ref: bf4639ba9138089cda80fa5c3ead4c3e6cf30b29
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -85,7 +85,7 @@ jobs:
           GIT_CONFIG_VALUE_0: '!gh auth git-credential'
         run: |
           umask 077
-          test "$(git rev-parse HEAD)" = 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          test "$(git rev-parse HEAD)" = bf4639ba9138089cda80fa5c3ead4c3e6cf30b29
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
           test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
           node --input-type=module <<'JS'
@@ -94,7 +94,7 @@ jobs:
           const e=process.env;
           try {
             const result=await dispatch({kind:'provider',id:e.ACCESS_PROFILE,source:resolve('historical'),
-              run:e.GITHUB_RUN_ID,attempt:e.GITHUB_RUN_ATTEMPT,revision:'1c172b3ec12b314613a0d8ad2836a47d225ecd07'});
+              run:e.GITHUB_RUN_ID,attempt:e.GITHUB_RUN_ATTEMPT,revision:'bf4639ba9138089cda80fa5c3ead4c3e6cf30b29'});
             if(result.stop||!result.verified||result.reviews<2)throw Error('INCOMPLETE');
           }catch(err){
             const known=['MISSING_HISTORICAL_CONFIGURATION','INCOMPLETE','inventory stopped','QUOTA_NOT_CONFIRMED','DISPATCH_REFUSED','unverified FR checkpoint'];
