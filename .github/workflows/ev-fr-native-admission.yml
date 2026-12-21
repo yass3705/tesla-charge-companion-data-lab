@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          ref: ae919681f38ac76314fce5f9013d145385f6ab67
+          ref: 19b79b870e4654bf653a71c3185606aa6701a631
           sparse-checkout: scripts
       - name: Verify the recorded inputs and recompile under current UTC
         shell: bash
@@ -65,7 +65,7 @@ jobs:
               {schema:"data-lab/ev-fr-native-admission/v1",decision:"admit-for-protected-publication",historicalClock:false,
               publication:false,evidence:$o.evidence,country:$o.country,provider:$o.provider,run:$run,issuerHead:$head,parent:$parent,
               candidateSha:$p.candidateSha,generation:"fr-live-20261221-01",journal:$o.origin.journalCommit,
-              irveRevision:$o.productionRevision,nativeChainSha:$o.origin.journalPin,irveSha:$o.origin.irveVersion,
+              irveRevision:$o.productionRevision,nativeChainSha:$o.origin.nativeChainSha,irveSha:$o.origin.irveVersion,
               additionsSha:$o.reviewRowsSha256,earliestObservedAt:$o.earliestObservedAt,latestObservedAt:$o.latestObservedAt,
               issuedAt:(now|floor|todateiso8601),count:$o.count} end' > "$RUNNER_TEMP/admission.json"
           fi
