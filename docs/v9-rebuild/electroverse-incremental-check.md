@@ -1,0 +1,7 @@
+# Qualification Electroverse France par lot
+
+La recette choisit des lots publiés dans le journal immuable, jamais des tâches en cours ni des runs par leur seule couleur. La preuve porte sur la génération, le SHA Git, et la chaîne d'empreintes du journal. Un lot avec un résultat en attente n'est pas publié. Les stations des autres lots peuvent corroborer une unicité, mais ne fournissent aucune offre à cette proposition.
+
+Jointure stricte sans inférence : coordonnées et marge entre candidats, code physique complet dans l'IRVE, unicité des propriétaires de la prise, libellé opérateur concordant, même technologie et même puissance. L'identité ne certifie pas le tarif : détail de la grille, statut explicite, devise, contraintes, abonnements et frais sont contrôlés, à l'horloge réelle. Un lot propre sans offre admissible ne change ni le pointeur ni les anciennes offres.
+
+La réception peut regrouper jusqu'à cinq reçus immuables avec une même base Production. Les reçus déjà consommés de manière vérifiée sont exclus. Un append concurrent au journal ne rend pas les anciens reçus invalides ; un remplacement de reçu ou un déplacement du pointeur public interdit l'écriture et impose de reconstruire. La protection de l'environnement `ev-fr-production` et le verrou commun restent obligatoires pour une écriture. Cette branche ne crée ni reçu officiel à publier, ni nouveau déclencheur du collecteur, ni cycle public.
