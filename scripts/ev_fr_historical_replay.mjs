@@ -1,0 +1,121 @@
+// Command-line qualification only. Source historical parser and TCC data are
+// committed snapshots; this command has no write or network capability.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { replay, spatialPairs } from './ev_fr_historical_identity.mjs';
+
+const [journal,prod,map,legacyCode]=process.argv.slice(2);
+assert(journal&&prod&&map&&legacyCode,'Usage: node scripts/ev_fr_historical_replay.mjs JOURNAL PROD HISTORIC_MAP HISTORIC_SOURCE');
+const src='b9a620d2510b77088d507e34518e44027da2397a';
+const rev='313b109b2b68558766de941fa3c567b33e959670';
+const prodTip='5aafa7662f030679eb005a9d58b662ed0f0453c7';
+const prodData='2ab279a555714d498f212b06ddc58b15c95f3dd8';
+const oldMapBlob='00281c116c4bd10b4d74130c028e23f97a87d223';
+const codeBlob='4334625c443b2162b91e31cde40a4d9dd1bf3a5f';
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const owner=x=>String(x??'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+const pin='03b17526d3d6f5f51518d29717ded4f7cc302c84a12e522e65ac3cfad6fa340c';
+function head(d,expected){
+  const git=(...args)=>execFileSync('git',['--no-optional-locks','-C',d,...args],{encoding:'utf8',
+    env:{...process.env,GIT_NO_REPLACE_OBJECTS:'1',GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0'}});
+  assert.equal(git('rev-parse','HEAD').trim(),expected);
+  assert.equal(git('status','--porcelain','--untracked-files=all','--ignored').trim(),'');
+  return git;
+}
+head(journal,rev);
+const gh=head(prod,prodTip);
+assert.equal(gh('rev-parse','HEAD^').trim(),prodData);
+const h=JSON.parse(readFileSync(join(journal,'head.json')));
+assert.deepEqual(h,{source:src,generation:'fr-live-20261221-01',count:114,pin});
+const locations=[],verified=[];
+const oldMap=readFileSync(map),oldCode=readFileSync(legacyCode);
+const blob=file=>execFileSync('git',['hash-object','--no-filters',file],{encoding:'utf8'}).trim();
+assert.equal(blob(map),oldMapBlob);assert.equal(blob(legacyCode),codeBlob);
+const historical=new Map(JSON.parse(oldMap).mappings.map(x=>[String(x.electroverseLocationPk),
+  new Set(x.irvePdcIds.map(owner))]));
+let previous=null;const done=new Set();
+for(let i=0;i<h.count;i++){
+  const path=join(journal,'lot-'+String(i).padStart(6,'0'));
+  const rB=readFileSync(join(path,'receipt.json')),raw=readFileSync(join(path,'raw.json'));
+  const r=JSON.parse(rB), source=JSON.parse(raw);
+  assert.equal(r.previous,previous);assert.equal(r.rawSha256,sha(raw));assert.equal(r.number,i);
+  assert.equal(r.source,src); assert.equal(r.generation,h.generation);
+  assert.equal(r.imported,false);assert.equal(r.publication,false);assert.equal(source.synthetic,false);
+  assert.equal(r.verified+r.remaining+r.deferred,5694);
+  previous=sha(rB);
+  if(!i){
+    const tiles=source.inventory.tiles;
+    assert.equal(Object.keys(tiles).length,568);
+    const all=new Map();
+    for(const tile of Object.values(tiles))for(const [id,lat,lon] of tile.pointFeatures){
+      if(!all.has(id)&&Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=41&&lat<=51.2&&lon>=-5.6&&lon<=9.8)
+        all.set(id,{pk:String(id),lat,lon});
+    }
+    locations.push(...all.values());
+    continue;
+  }
+  for(const entry of source.result.checkpoint.verified){
+    assert(!done.has(entry.id));done.add(entry.id);verified.push(entry);
+  }
+  assert.equal(done.size,r.verified);
+  if(i===h.count-1)assert.deepEqual([r.verified,r.remaining,r.deferred,r.stop],[5520,0,174,null]);
+}
+assert.equal(previous,pin);
+const p=JSON.parse(readFileSync(join(prod,'current.json')));
+const m=readFileSync(join(prod,'data-manifest.json')), mf=JSON.parse(m).files;
+assert.equal(p.revision,prodData);assert.equal(p.manifestSha256,sha(m));
+function pinned(path){const b=readFileSync(join(prod,path));assert.equal(sha(b),mf[path],path);return b;}
+const irveRaw=pinned('runtime/data/v9/france-static/all.json.gz');
+const irveReceipt=JSON.parse(pinned('snapshot-inputs/FR/irve-renewal.json'));
+assert.equal(irveReceipt.runId,50764863898);assert.equal(irveReceipt.allSha256,sha(irveRaw));
+const stations=new Map();
+for(const [id,name,address,lat,lon,operator,,,groups] of JSON.parse(gunzipSync(irveRaw))){
+  if(!stations.has(id))stations.set(id,{id,name,address,lat,lon,operator,points:[],pdcs:new Set()});
+  const s=stations.get(id);
+  for(const [,label,current,power,,,ids] of groups){
+    const standard=/^IRVE · (CCS|Type 2|CHAdeMO) [\d.,]+ kW$/.exec(label)?.[1]??null;
+    for(const p of ids){s.points.push({id:p,site:id,operator,address,lat,lon,current,power,standard});s.pdcs.add(p);}
+  }
+}
+const overlay='snapshot-inputs/FR/platforms/electroverse/';
+const tiles=Object.keys(mf).filter(x=>x.startsWith(overlay)&&x.endsWith('.json.gz'));
+assert(tiles.length>300);
+const published=new Set();
+for(const f of tiles){
+  const raw=JSON.parse(gunzipSync(pinned(f)));
+  assert(raw.country==='FR'&&Array.isArray(raw.emspOffers));
+  for (const offer of raw.emspOffers) for(const id of offer.evseIds??[])published.add(owner(id));
+}
+assert(published.size>50_000);
+// Run the original pure historical matching section verbatim. Exclude all
+// imports, supplier calls, external CSV loading and the writing tail.
+const legacy=oldCode.toString('utf8');
+const range=(start,end)=>{
+  const left=legacy.indexOf(start),right=legacy.indexOf(end,left);
+  assert(left>=0&&right>left,'historic code markers mismatch');
+  return legacy.slice(left,right);
+};
+const inner=range('const cellKey=','const lower=')+
+  range('function hav(','async function latestIrve(')+
+  range('function gridify(','const t0=')+
+  'export function run(stations,ev){'+range('const sg=','mappings.sort')+'return mappings;}';
+const historicCode=await import('data:text/javascript;base64,'+Buffer.from('const CELL=.0025;\n'+inner).toString('base64'));
+const stationPoints=[...stations.values()].filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon));
+const locationsMap=new Map(locations.map(q=>[q.pk,q]));
+const actualPairs=historicCode.run(new Map(stationPoints.map(s=>[s.id,s])),locationsMap);
+const ourPairs=spatialPairs(stationPoints,locations);
+assert.equal(actualPairs.length,ourPairs.size,'historic pair parity count');
+for(const row of actualPairs){
+ const now=ourPairs.get(row.electroverseLocationPk);
+ assert(now&&now.site===row.irveStationId&&Number(now.distance.toFixed(2))===row.evidence.distanceM,
+  'historic pair parity disagreement');
+}
+const result=replay({stations:stationPoints,locations,verified,published,historic:historical});
+assert.equal(result.uniqueStrictCandidates,(result.counts.alreadyPublishedElectroversePdc??0)+(result.counts.newVsPinnedElectroversePdc??0));
+console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:true,
+  comparedOverlayTiles:tiles.length,actualMappingStations:historical.size,actualPilotStations:done.size,
+  ...result},null,2));
