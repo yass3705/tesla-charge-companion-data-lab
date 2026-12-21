@@ -9,24 +9,31 @@ const git=(cwd,...args)=>execFileSync('git',['--no-replace-objects','-C',cwd,...
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const gen='fr-live-20261221-02';
 const implementation='b9a620d2510b77088d507e34518e44027da2397a';
-const exactSafeImports=new Map([
- ['7ef2ea5800fbca4800f8fade30cff5cc27066cfa',['.github/workflows/ev-fr-existing-admission.yml']],
- ['42d03c867c42d1d3d9bb8e7f43359603be105077',['.github/workflows/ev-fr-lot-review-queue.yml','scripts/ev_fr_lot_review_queue.mjs']],
-]);
+import {compareTrees,workflowMatches} from './ev_fr_handoff.mjs';
+function tree(sha){
+ const rows=git(repo,'ls-tree',sha).split('\n').filter(Boolean);
+ return {sha,truncated:false,tree:rows.map(line=>{
+   const [meta,path]=line.split('\t'),[mode,type,sha]=meta.split(' ');
+   return {mode,type,sha,path};
+ })};
+}
+const root=ref=>git(repo,'rev-parse',ref+'^{tree}');
 const json=(dir,file)=>JSON.parse(read(join(dir,file)));
 function reviewMovement(base,current,branchPin,branchHead){
  assert([base,current,branchPin,branchHead].every(hex));
  assert.equal(branchPin,branchHead,'collector workflow/ref changed');
  git(repo,'merge-base','--is-ancestor',base,current);
- const commits=git(repo,'rev-list','--ancestry-path',base+'..'+current).split('\n').filter(Boolean);
- for(const commit of commits){
-  const paths=git(repo,'diff','--no-renames','--name-only',commit+'^1',commit).split('\n').filter(Boolean);
-  // Everything outside the reviewed workflow commits and inert documentation is unclassified.
-  const relevant=paths.filter(path=>!/^docs\/v9-rebuild\/[A-Za-z0-9_.-]+\.md$/.test(path));
-  if(relevant.length)assert.deepEqual(relevant,exactSafeImports.get(commit),'unreviewed main change');
- }
- return commits.length;
+ compareTrees(root(base),root(current),tree);
+ return Number(git(repo,'rev-list','--count',base+'..'+current));
 }
+const template=read('ev_fr_relay.yml.in','utf8');
+const actual=template.replaceAll('PIN_MAIN_SHA',before);
+const parents=['df2e3b2210cedf4f8dcd11d5c1558bf2069aa8e0'];
+workflowMatches(before,knownBranch,observedBranch,parents,template,actual);
+assert.throws(()=>workflowMatches(before,knownBranch,after,parents,template,actual));
+assert.throws(()=>workflowMatches(before,knownBranch,observedBranch,[before],template,actual));
+assert.throws(()=>workflowMatches(before,knownBranch,observedBranch,parents,template,actual+' '));
+assert.throws(()=>compareTrees(root(before),root(after),id=>({...tree(id),truncated:true})));
 assert.equal(reviewMovement(before,before,knownBranch,observedBranch),0);
 assert.equal(reviewMovement(before,after,knownBranch,observedBranch),1);
 assert.equal(reviewMovement(before,queuedRef,knownBranch,observedBranch),2);
@@ -45,7 +52,13 @@ const modified=git(repo,'write-tree');
 assert.notEqual(modified,git(repo,'rev-parse',after+'^{tree}'));
 const temp=git(repo,'-c','user.name=offline-check','-c','user.email=offline@example.invalid',
  'commit-tree',modified,'-p',after,'-m','unreviewed change');
-assert.throws(()=>reviewMovement(before,temp,knownBranch,observedBranch),/unreviewed main change/);
+assert.throws(()=>reviewMovement(before,temp,knownBranch,observedBranch),/STALE_HANDOFF/);
+for(const file of ['scripts/ev_fr_fresh.mjs','scripts/ev_fr_relay.mjs','scripts/ev_fr_profiles/historical.mjs',
+ 'scripts/lib/electroverse_g5_matching_hierarchy.mjs','scripts/unknown-dependency.mjs','.github/workflows/ev-fr-production.yml']){
+ git(repo,'read-tree',queuedRef);
+ git(repo,'update-index','--add','--cacheinfo','100644,'+blob+','+file);
+ assert.throws(()=>compareTrees(root(queuedRef),git(repo,'write-tree'),tree),/STALE_HANDOFF/);
+}
 const h=json(journal,'head.json'), c=json(control,'control.json');
 assert.equal(h.source,implementation);
 assert(h.generation===gen&&c.generation===gen&&c.stage==='verified'&&c.number===36&&h.count===c.number+1);
