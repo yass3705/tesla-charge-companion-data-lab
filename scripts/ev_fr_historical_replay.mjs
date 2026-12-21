@@ -120,7 +120,7 @@ const found=[];
 const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
 export {found,baseLineForQualification};
 function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
-  journalCommit:rev,journalPin:pin,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
+  journalCommit:rev,journalPin:pin,nativeChainSha:previous,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
   irveVersion:sha(irveRaw),irveRun:irveReceipt.runId,irveRetrievedAt:irveReceipt.sourceRetrievedAt}};}
 assert.equal(result.uniqueStrictCandidates,(result.counts.alreadyPublishedElectroversePdc??0)+(result.counts.newVsPinnedElectroversePdc??0));
 if (process.env.PRICE_QUAL !== '1') console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:!!legacyCode,
