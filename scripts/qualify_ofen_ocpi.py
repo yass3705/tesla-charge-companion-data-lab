@@ -197,6 +197,7 @@ from build_switzerland_v9 import first_num
 dr={norm(row[2]):row[3] for row in rawrows}
 access=Counter()
 profiles=Counter()
+accessProfile=Counter()
 plugs=Counter()
 where=Counter()
 gap=Counter()
@@ -210,9 +211,10 @@ for k in sorted(old.keys()-seen.keys()):
         where[str(rec.get('AccessibilityLocation'))]+=1
         profile=' | '.join(sorted(set(str(x) for x in rec.get('Plugs') or [])))
         plugs[profile]+=1
-        accepted=bool(re.search(r'ccs|combo|type[ _-]?2|tesla',profile,re.I))
+        accepted=bool(re.search(r'ccs combo 2|type[ _-]?2',profile,re.I))
         power=any((first_num(f.get('power'),f.get('Power'),f.get('maxPower')) or 0)>0 for f in rec.get('ChargingFacilities') or [] if isinstance(f,dict))
         profiles[str((accepted,power))]+=1
+        accessProfile[str((rec.get('Accessibility'),accepted,power))]+=1
     else: profiles['multiple' if diemo[k] else 'absent']+=1
     try:
         a,b=map(float,tg[k])
@@ -230,7 +232,8 @@ for k in sorted(old.keys()-seen.keys()):
 print('BREAKDOWN',gap,examples,'rawShared',len(rawold&rawnew),'blank',old[''],'collisions',sum(len(v)>1 for v in forms.values()))
 for op in sorted(operators,key=lambda o:-operators[o]['total'])[:12]:print('DELTA',op,dict(operators[op]))
 for label,h in [('ACCESS',access),('WHERE',where),('PROFILES',profiles),('PLUGS',plugs)]:print(label,h.most_common(12))
-report=dict(access=access,profiles=profiles,plugs=plugs,gapByOperator=operators,checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
+print('CROSS',dict(accessProfile))
+report=dict(accessProfile=accessProfile,access=access,profiles=profiles,plugs=plugs,gapByOperator=operators,checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
     checkedAt=now.isoformat(),pages=dict(locations=lp,tariffs=tp),countries=countries,totals=totals,operators=stats,
     updated={k:{n:[min(v),max(v)] for n,v in m.items()} for k,m in dates.items()},samples=samples,
     uniqueTariffsUsed=len(used),unresolvedTariffKeys=len(missing),diemo=diff(diemo),diemoAt=receipt['sourceRetrievedAt'],
