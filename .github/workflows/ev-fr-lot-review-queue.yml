@@ -3,6 +3,10 @@ on:
   push:
     branches: [review/ev-fr-queue-admission]
     paths: [scripts/ev_fr_incremental_rehearsal.mjs, scripts/ev_fr_existing_replacement.mjs, scripts/ev_fr_existing_replacement_cas.mjs, .github/workflows/ev-fr-lot-review-queue.yml, scripts/ev_fr_lot_review_queue.mjs]
+  workflow_run:
+    workflows: ['Electroverse France — acquisition et journal Data Lab']
+    branches: [qualify/v9-ev-provider-first-20261206]
+    types: [completed]
   workflow_dispatch:
   schedule:
     - cron: '7,27,47 * * * *'
@@ -46,7 +50,17 @@ jobs:
           branch=ev-fr-journal/fr-live-20261221-02
           git -c credential.helper= clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b "$branch" "$lab" journal
           MODE=live-review
-          JOURNAL_SHA=$(git -C journal rev-parse "refs/remotes/origin/$branch")
+          # A control commit follows independent readback. While a request is in flight, use its last verified ancestor.
+          git -c credential.helper= clone -q --no-checkout --depth=50 --single-branch -b ev-fr-control/fr-live-20261221-02 "$lab" control
+          JOURNAL_SHA=''
+          for commit in $(git -C control rev-list HEAD); do
+            if git -C control show "$commit:control.json" | jq -e '.stage=="verified" and .generation=="fr-live-20261221-02"' >/dev/null; then
+              JOURNAL_SHA=$(git -C control show "$commit:control.json" | jq -er .base)
+              [[ "$JOURNAL_SHA" =~ ^[0-9a-f]{40}$ ]]
+              break
+            fi
+          done
+          test -n "$JOURNAL_SHA"
           TCC_TIP=$(git ls-remote --exit-code "$prod" refs/heads/v9-public-data | cut -f1)
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
             MODE=rehearsal
@@ -132,6 +146,7 @@ jobs:
             node ev_fr_lot_review_queue.mjs "$MODE" journal "$JOURNAL_SHA" "$TCC_TIP" published-review/queue.json retry.json
             jq -e '(.qualify|length)==0 and (.decisions|length)==3' retry.json >/dev/null
           fi
+          jq -r '.decisions[]|select(.decision=="requires-review")|[.lot,.receipt,.candidateSha,.additionsForReview,.existingUpdatesForReview]|@tsv' published-review/queue.json >> "$GITHUB_STEP_SUMMARY"
           jq -c '{parent,journal,generation,publication,decisions,held,backlog,retry}' published-review/queue.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
