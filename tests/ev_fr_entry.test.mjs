@@ -116,3 +116,15 @@ test('stale relay never reserves a new generation',async t=>{
   const url=await bare(t);
   await assert.rejects(reserve(url,{generation:'fr-live-20261221-01',number:0,stage:'in-flight',expected:'a'.repeat(40)}));
 });
+
+test('02 requires a fresh inventory and stable pilot count across receipts',async()=>{
+  const {validate}=await import('../scripts/ev_fr_relay.mjs');
+  const generation='fr-live-20261221-02',base='b'.repeat(40),parent='a'.repeat(40);
+  const c={generation,number:2,base,stage:'verified',stop:null,due:0};
+  const receipt={generation,number:2,stop:null,due:0,verified:80,remaining:5411,deferred:9};
+  const inventory={generation,number:0,remaining:5500,verified:0,deferred:0};
+  assert.deepEqual(validate(parent,c,base,receipt,1,inventory),{more:true,delay:0});
+  for(const bad of [undefined,{...inventory,remaining:5499},{...inventory,generation:'fr-live-20261221-01'}])
+    assert.throws(()=>validate(parent,c,base,receipt,1,bad));
+  assert.throws(()=>validate(parent,c,base,{...receipt,stop:'access'},1,inventory));
+});
