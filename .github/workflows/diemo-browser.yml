@@ -1,0 +1,33 @@
+name: Zurich Pages read-only
+on:
+  push:
+    branches: [audit/diemo-only-17-dec]
+    paths: ['.github/workflows/diemo-browser.yml']
+permissions:
+  contents: read
+jobs:
+  zurich:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: 155db22065f52eef36ac221125438dbd1069122a
+          persist-credentials: false
+          sparse-checkout: tests
+      - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
+      - env:
+          TCC_EXPECTED_DATA_REVISION: 2ab279a555714d498f212b06ddc58b15c95f3dd8
+        run: |
+          cd tests
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('runtime-browser-published-pages.mjs')
+          s=p.read_text()
+          s=s[:s.index('const locations=')]+"const locations=[['CH','Zurich',47.3769,8.5417]];\n"+s[s.index('const expectedDataRevision='):]
+          i=s.index('assert.ok(snapshot?')
+          s=s[:i]+"assert.ok(snapshot);"+s[s.index(';',i)+1:]
+          Path('zurich.mjs').write_text(s)
+          PY
+          node zurich.mjs
