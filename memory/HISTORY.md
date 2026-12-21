@@ -502,3 +502,7 @@ Runs 50780739957 et 50781367254. Journal bb524fb5427b25bb29ea5a9576b7f8e6df64082
 
 ### Relais du pilote France du 21 décembre
 Sur la branche historique uniquement, transmettre le SHA du contrôle fr-live-20261221-01 en entrée parent. Comparaison du journal et du contrôle avant réservation, reprise des seuls manquants, sans nouvel inventaire. Le job de relais isolé ne reçoit aucun accès fournisseur. Après relecture, il envoie un workflow_dispatch au même ref si des sites restent en file. Arrêt sur accès refusé, dérive de révision ou pause supérieure à cinq heures (reprise manuelle après échéance). Les différés restent séparés. Aucun export vers TCC. Modèle scripts/ev_fr_relay.yml.in à épingler au SHA de main testé.
+
+
+### 21 décembre 2026 — OFEN OCPI en recette
+[Rapport par CPO](../docs/v9-rebuild/OFEN_OCPI_REHEARSAL.md), run 50826827932. 4 633 lieux suisses, 12 386 prises et 623 références uniques CHF explicitement ad hoc. Aucune publication. Conserver tarifs et dates antérieurs. Accord OFEN avant usage commercial. EVGO Maroc, un seul tarif documenté sur 45 prises.
