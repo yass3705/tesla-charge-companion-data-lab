@@ -26,7 +26,7 @@ jobs:
           import json, gzip, collections, csv, hashlib
           raw=open('bnetza.csv','rb').read()
           assert hashlib.sha256(raw).hexdigest()=='99a321c3ae6014b97be267282f8d15a98333d47d9bf373b8fefd4248135ae43d'
-          lines=raw.decode('cp1252',errors='replace').splitlines()
+          lines=raw.decode('utf-8-sig').splitlines()
           i=next(i for i,l in enumerate(lines[:30]) if l.count(';')>10 and 'Betreiber' in l and 'Ladepunkt' in l)
           rows=list(csv.DictReader(lines[i:],delimiter=';'))
           print('FIELDS',list(rows[0])[:35])
@@ -54,9 +54,27 @@ jobs:
           detail=collections.defaultdict(collections.Counter)
           for r in rows:
               detail[hashlib.sha256(r[op].encode()).hexdigest()].update(dict(stations=1,points=int(r[plugs] or 0),existing=int(r[col] in old)))
+          import re,unicodedata
+          def normal(v):return ' '.join(unicodedata.normalize('NFKC',v).casefold().split())
+          refs={r[col]:r for r in rows if ids[r[col]]==1}
+          assessed=counts()
+          plans=counts()
+          for s in sites:
+              ks=[v.split(':')[-1] for v in s['sourceStationIds']]
+              group=[refs.get(k) for k in ks]
+              state='missing' if any(not ids[k] for k in ks) else 'multiple' if not group or not all(group) else 'operatorReview' if any(normal(r[op])!=normal(s['operator']) for r in group) else 'pointChange' if sum(int(r[plugs]) for r in group)!=s['declaredChargePoints'] else 'sameOperatorAndCount'
+              assessed[state]+=1
+              if s['pricing'].get('directCpo'):plans[state]+=1
+          print('MATCH',assessed,plans)
+          print('REGISTER',counts(r['Status'] for r in rows),sum('tesla' in r[op].lower() for r in rows))
+          print('DUPLICATES',sum(len(set(tuple(r.values()) for r in rows if r[col]==k))==1 for k in list(k for k in ids if ids[k]>1)))
+          with gzip.open('inventory.json.gz','wt') as out:
+              json.dump(dict(source='Bundesnetzagentur 2026-12-08',sha256=hashlib.sha256(raw).hexdigest(),rows=[dict(id=r[col],operatorHash=hashlib.sha256(r[op].encode()).hexdigest(),status=r['Status'],points=r[plugs],connectors={k:v for k,v in r.items() if k and k.startswith(('Steckertypen','Nennleistung Stecker','EVSE-ID')) and v}) for r in rows]),out)
           with open('delta.json','w') as f:
               json.dump(dict(perOperator=detail,added=sorted(ids.keys()-old),unseen=sorted(old-ids.keys()),publication=False),f)
       - uses: actions/upload-artifact@v4
         with:
           name: de-delta
-          path: delta.json
+          path: |
+            delta.json
+            inventory.json.gz
