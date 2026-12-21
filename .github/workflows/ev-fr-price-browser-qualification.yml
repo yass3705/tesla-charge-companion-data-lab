@@ -34,8 +34,9 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           git -c credential.helper= clone -q --depth=1 --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
           git -c credential.helper= clone -q --depth=2 --single-branch --no-tags --filter=blob:none --no-checkout -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git production
+          git -C production fetch --depth=2 origin e8943fc3e317b649aea4b99d937b2f73101c08ee
           git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
-          git -C production checkout -q
+          git -C production checkout -q --detach FETCH_HEAD
           curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
           curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
           curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs

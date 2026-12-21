@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 
 const url='https://yass3705.github.io/tesla-charge-companion-production/v9-production-shell/';
 const repo='https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/';
-const rev='2ab279a555714d498f212b06ddc58b15c95f3dd8';
+const rev='32bbd308dc0fc4097596ea24a33097bbe0932fa1';
 const folder=resolve(process.env.TCC_REVIEW_DIR||'candidate-browser-review');
 const spots=JSON.parse(readFileSync(folder+'/spots.json'));
 assert(spots.length&&spots.every(x=>Number.isFinite(x.lat)&&Number.isFinite(x.lon)));
@@ -26,13 +26,13 @@ async function visit(width,height,touch,candidate){
   await page.route('https://router.project-osrm.org/**',r=>r.abort());
   await page.route('https://nominatim.openstreetmap.org/**',r=>r.abort());
   await page.route(repo+'**',async r=>{
-    if(!candidate)return r.fallback();
     const p=new URL(r.request().url()).pathname;
     const prefix='/yass3705/tesla-charge-companion-production/';
     const root=prefix+rev+'/';
     const headers={'access-control-allow-origin':'*'};
-    const replace=(path,contentType)=>{hits.push(p);return r.fulfill({body:readFileSync(path),contentType,headers});};
-    if(p===prefix+'v9-public-data/current.json')return replace(folder+'/current.json','application/json');
+    const replace=(path,contentType)=>{if(candidate)hits.push(p);return r.fulfill({body:readFileSync(path),contentType,headers});};
+    if(p===prefix+'v9-public-data/current.json')return replace(folder+(candidate?'/current.json':'/baseline-current.json'),'application/json');
+    if(!candidate)return r.fallback();
     if(p===root+'data-manifest.json')return replace(folder+'/outer.json','application/json');
     const overlay=root+'snapshot-inputs/FR/platforms/electroverse/';
     if(p===overlay+'manifest.json')return replace(folder+'/inner.json','application/json');

@@ -126,6 +126,7 @@ if(browserRun){
  writeFileSync(reviewDir+'/inner.json',innerBytes);
  writeFileSync(reviewDir+'/outer.json',outerBytes);
  writeFileSync(reviewDir+'/current.json',JSON.stringify({...p,manifestSha256:sha(outerBytes)}));
+ writeFileSync(reviewDir+'/baseline-current.json',JSON.stringify(p));
  writeFileSync(reviewDir+'/spots.json',JSON.stringify(out.newActiveExamples));
 }
 const browserFixtures={source:'pinned-deployed-pricing-engine',previewOnly:true,sessions:cases,
