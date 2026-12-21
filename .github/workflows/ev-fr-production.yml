@@ -1,0 +1,72 @@
+name: Electroverse France — acquisition et journal Data Lab
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'collect exige un accès fournisseur vérifié. verify-storage écrit uniquement des données fictives.'
+        type: choice
+        options: [collect, verify-storage]
+        default: collect
+        required: true
+permissions: {}
+jobs:
+  access:
+    if: inputs.mode == 'collect'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Vérifier la provenance avant toute requête
+        env:
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE }}
+        run: |
+          set -eu
+          # Closed registry. Only a reviewed route can add an authorized profile.
+          case "${ACCESS_PROFILE:-}" in
+            '') reason=NO_VERIFIED_ACCESS ;;
+            *) reason=UNREVIEWED_PROFILE ;;
+          esac
+          echo "## Collecte France bloquée — $reason" >> "$GITHUB_STEP_SUMMARY"
+          echo "Aucune requête fournisseur, aucune écriture, aucun import." >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::$reason — Aucun accès historique autorisé enregistré. Arrêt avant appel."
+          exit 1
+  storage:
+    if: >-
+      inputs.mode == 'verify-storage' && github.repository_id == '1339783323' &&
+      github.ref == 'refs/heads/main' && github.actor == 'yass3705' &&
+      github.triggering_actor == 'yass3705'
+    permissions:
+      contents: write
+    concurrency:
+      group: ev-fr-storage-test
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_after.mjs
+            /scripts/ev_fr_store.mjs
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_provider_*.mjs
+            /scripts/lib/electroverse_*.mjs
+      - name: Vérifier deux lots synthétiques et les relire depuis Git
+        env:
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          umask 077
+          node scripts/ev_fr_store.mjs

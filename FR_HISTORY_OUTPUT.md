@@ -1,0 +1,21 @@
+# Electroverse France — sortie du collecteur historique
+
+Le traitement Data Lab conserve le collecteur du run 49132387695 au commit b9a620d2510b77088d507e34518e44027da2397a. Aucun ancien inventaire, lot de détail ni filtre IRVE ne sert de point de départ. Les appels historiques et les autres sources restent intacts.
+
+## Reproduction isolée
+
+Avec un checkout du commit historique, exécuter `HISTORY_DIR=/chemin/du/checkout node --test tests/ev_fr_after.test.mjs`. La CI lit seulement les scripts, sans client fournisseur actif. Elle appelle les fonctions originales sur 568 tuiles avec un transport synthétique, puis le lecteur dans un processus séparé. Aucun jeu de données n’est envoyé dans Git, les releases, les caches ou les artefacts.
+
+## Contrat pour le raccordement
+
+- Réserver une génération neuve et un seul producteur avant toute requête. Déduire la liste des tuiles de l’export tiles du code épinglé. Le lot zéro contient inventory-v2 et proof. Une tuile ne prouve pas le pays d’une station frontalière, conserver le statut candidat jusqu’à confirmation. Pas de couverture nationale déclarée.
+- Conserver le JSON complet produit par collectMixed, sa demande paged/group et les instants UTC avant/après. Les coordonnées et conflits de tuile viennent de l’inventaire. Les pages et détails conservent les références physiques, identifiants, statuts, connecteurs, conditions et frais effectivement retournés. Le chemin paginé ne demande ni adresse ni opérateur. Ne pas interpréter observedAt comme la date de mesure du statut. Ne jamais archiver la configuration de transport, ses en-têtes ou ses identifiants.
+- Utiliser append avec le reçu précédent épinglé, puis lire avec un processus indépendant (node scripts/ev_fr_after.mjs répertoire génération fichier-des-tuiles empreinte). Publier la nouvelle empreinte dans le journal de contrôle privé seulement après vérification. Aucune reprise automatique si l’écriture ou la requête précédente est indéterminée. Le verrou du répertoire sérialise les écritures locales. Le verrou du collecteur reste indispensable pour les appels.
+- plan ne rajoute pas de pause après succès. Fournir les bornes absolues UTC quotaUntil et retryAfterUntil si prescrites. Les attentes historiques sont conservées et le maximum est appliqué, dont quinze minutes sur 429. Pas de relance après 401/403. Les demandes incomplètes restent en attente ou en quarantaine après deux reprises. Une page de connecteurs incomplète ne permet aucune attribution.
+- pendingReviews liste les références des lots complets non consommés. Rejouer après incident en fournissant les reçus effectivement appliqués en aval. Il ne transmet aucun prix, ne modifie aucune offre et n’autorise pas de remplacement national. Les lots partiels restent disponibles pour revue et ne sont pas promus automatiquement. L’admission tarifaire par prise, les contrôles de contrat et la conservation des offres historiques restent indépendants.
+
+## Exploitation sur main
+
+Le workflow ev-fr-production.yml est manuel. Le mode collect exige un profil fournisseur documenté. Le registre ne reconnaît encore aucun profil. Une variable seule ne peut pas autoriser le fournisseur. Le refus volontaire avant checkout est un échec visible, sans droit de dépôt. Le futur branchement nécessitera un profil effectivement autorisé, le contrôle du quota, la sérialisation avec v9-verified-electroverse et un adaptateur de réponse limité aux champs de recharge. Ne jamais transmettre d’identifiants, en-têtes, données personnelles ou valeurs de transport au journal.
+
+Le mode verify-storage utilise exclusivement des réponses synthétiques internes au programme et le code historique épinglé. Le job d’écriture est limité au propriétaire sur main. Le journal Git est distinct du code et des anciens lots. Sous ev-fr-journal/fr-synthetic-<run>, chaque commit ajoute un répertoire lot-NNNNNN (raw.json et receipt.json) et déplace head.json par comparaison du parent exact. Les commits Git restent consultables après expiration des artefacts. Un nouveau checkout vérifie les empreintes et la filiation avant le prochain lot. Un rejeu sur la même référence déjà complète ne fait aucune requête et n’écrit rien. Les deux événements review-only sont des références à contrôler en aval. Aucun changement du site TCC.
