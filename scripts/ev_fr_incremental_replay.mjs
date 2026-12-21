@@ -125,8 +125,8 @@ for(const row of actualPairs){
 }
 }
 const found=[];
-const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>targetIds.has(String(c.source.station))&&found.push({...c,previousOffers:baseline.get(c.id)??[]})});
-export {found,baseLineForQualification,offset,targetReceipt,targetIds};
+const result=replay({stations:stationPoints,locations,verified,published,historic:historical,includeUnit:u=>targetIds.has(String(u.station)),onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
+export {found,baseLineForQualification,offset,targetReceipt,targetIds,result};
 function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
   journalCommit:rev,journalPin:pin,nativeChainSha:previous,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
   irveVersion:sha(irveRaw),irveRun:irveReceipt.runId,irveRetrievedAt:irveReceipt.sourceRetrievedAt}};}
