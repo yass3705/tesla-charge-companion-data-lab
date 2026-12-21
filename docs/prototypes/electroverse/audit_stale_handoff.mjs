@@ -28,7 +28,10 @@ assert.equal(reviewMovement(before,before,knownBranch,observedBranch),0);
 assert.equal(reviewMovement(before,after,knownBranch,observedBranch),1);
 assert.throws(()=>reviewMovement(before,after,knownBranch,after),/workflow\/ref changed/);
 // A locally constructed commit on an existing access path must not count as an unrelated change.
-const modified=git(repo,'rev-parse',after+'^{tree}');
+git(repo,'read-tree',after);
+git(repo,'update-index','--force-remove','scripts/ev_fr_access.mjs');
+const modified=git(repo,'write-tree');
+assert.notEqual(modified,git(repo,'rev-parse',after+'^{tree}'));
 const temp=git(repo,'-c','user.name=offline-check','-c','user.email=offline@example.invalid',
  'commit-tree',modified,'-p',after,'-m','unreviewed change');
 assert.throws(()=>reviewMovement(before,temp,knownBranch,observedBranch),/unreviewed main change/);
