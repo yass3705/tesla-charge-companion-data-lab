@@ -56,3 +56,4 @@ jobs:
             jq -e --argjson lot "$lot" '.lot==$lot and .lotSites>0 and .liveClock and .publication==false and .changedExistingOffers==0' second.json
             jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication,counts,newStatus,identityCensus,strictIdentityCensus,exactWholeGridFingerprintsMatching,scenarioEquivalent,scenarioChanged,differingExisting}' second.json
           done
+          jq -c '{lot,lotReceipt,rows:[.rows[]|{id,observedAt,expectedSimulation,priorFields:(.prior|keys),priorMetadata:(.prior.metadata|with_entries(select(.key|test("At$|observed|timestamp|date";"i")))),priorMetadataKeys:(.prior.metadata|keys)}]}' verified-replacement-inputs-local.json
