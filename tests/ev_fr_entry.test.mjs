@@ -97,3 +97,22 @@ test('transport budget resumes pending pages only, never access, never before du
   assert.equal(plan({...state,retry:[]},20),null);
   assert.equal(plan({...state,stop:'access'},30),null);
 });
+
+test('relay binds both revisions and honours the longer pause, fail closed and completion',async()=>{
+  const {validate}=await import('../scripts/ev_fr_relay.mjs');
+  const parent='a'.repeat(40),base='b'.repeat(40);
+  const c={generation:'fr-live-20261221-01',number:8,base,stage:'verified',stop:null,due:900000};
+  const receipt={...c,verified:285,remaining:5409,deferred:0,due:1700000};
+  assert.deepEqual(validate(parent,c,base,receipt,1),{more:true,delay:1699999});
+  assert.equal(validate(parent,c,base,receipt,1800000).delay,0);
+  for(const change of [{stage:'in-flight'},{generation:'other'},{base:parent},{number:9}])
+    assert.throws(()=>validate(parent,{...c,...change},base,receipt,0));
+  for(const stop of ['access','provider_access_or_unavailable','provider_transport_budget'])
+    assert.throws(()=>validate(parent,{...c,stop},base,{...receipt,stop},0));
+  assert.equal(validate(parent,c,base,{...receipt,verified:5694,remaining:0},1800000).more,false);
+  assert.throws(()=>validate(parent,c,base,{...receipt,verified:5695},0));
+});
+test('stale relay never reserves a new generation',async t=>{
+  const url=await bare(t);
+  await assert.rejects(reserve(url,{generation:'fr-live-20261221-01',number:0,stage:'in-flight',expected:'a'.repeat(40)}));
+});

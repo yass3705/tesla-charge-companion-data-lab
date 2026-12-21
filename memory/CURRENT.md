@@ -890,3 +890,6 @@ Inventaire neuf relu, 568 tuiles. Segment 1 interrompu après 71 détails comple
 
 ### 21 décembre — reprises et coordonnées
 Runs 50780739957 et 50781367254. Journal bb524fb5427b25bb29ea5a9576b7f8e6df640825, 282 emplacements distincts, 1 293 EVSE et 1 650 connecteurs. Les coordonnées imbriquées sont des indices de site uniquement. Revue indépendante sur IRVE 50764863898, aucune attribution automatique. Quand un départ commence sur des paginations en attente, il termine ces reprises sans ouvrir une nouvelle tranche de sites. Trois sites à reprendre après le lot 7.
+
+### Relais du pilote France du 21 décembre
+Sur la branche historique uniquement, transmettre le SHA du contrôle fr-live-20261221-01 en entrée parent. Comparaison du journal et du contrôle avant réservation, reprise des seuls manquants, sans nouvel inventaire. Le job de relais isolé ne reçoit aucun accès fournisseur. Après relecture, il envoie un workflow_dispatch au même ref si des sites restent en file. Arrêt sur accès refusé, dérive de révision ou pause supérieure à cinq heures (reprise manuelle après échéance). Les différés restent séparés. Aucun export vers TCC. Modèle scripts/ev_fr_relay.yml.in à épingler au SHA de main testé.

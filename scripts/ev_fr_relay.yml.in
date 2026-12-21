@@ -1,0 +1,122 @@
+name: Electroverse France — acquisition et journal Data Lab
+on:
+  workflow_dispatch:
+    inputs:
+      parent:
+        description: 'SHA du contrôle vérifié du pilote (branche historique)'
+        type: string
+        required: false
+      mode:
+        description: 'collect exige un accès fournisseur vérifié. verify-storage écrit uniquement des données fictives.'
+        type: choice
+        options: [collect, verify-storage]
+        default: collect
+        required: true
+      transport:
+        description: 'provider exige une autorisation vérifiée. fixture utilise des réponses fictives.'
+        type: choice
+        options: [provider, fixture]
+        default: provider
+        required: true
+permissions: {}
+jobs:
+  access:
+    if: >-
+      inputs.transport == 'provider' && inputs.mode == 'collect' && github.repository_id == '1339783323' &&
+      github.ref == 'refs/heads/qualify/v9-ev-provider-first-20261206' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') &&
+      github.triggering_actor == github.actor && github.run_attempt == 1 && inputs.parent != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: PIN_MAIN_SHA
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - name: Vérifier le profil avant ouverture du transport
+        env:
+          MODE: ${{ inputs.mode }}
+          TRANSPORT: ${{ inputs.transport }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
+        run: |
+          test "$(git rev-parse HEAD)" = PIN_MAIN_SHA
+          node --input-type=module -e "import {supplierGate} from './scripts/ev_fr_access.mjs';supplierGate('provider',process.env.ACCESS_PROFILE)"
+  collect:
+    needs: access
+    outputs:
+      next: ${{ steps.batch.outputs.next }}
+    environment: electroverse-private-restore
+    if: needs.access.result == 'success' && github.ref == 'refs/heads/qualify/v9-ev-provider-first-20261206'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    concurrency:
+      group: ${{ inputs.transport == 'provider' && 'v9-verified-electroverse' || 'ev-fr-collect-fixture' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: PIN_MAIN_SHA
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_provider_*.mjs
+            /scripts/lib/electroverse_*.mjs
+      - name: Reprendre le pilote au reçu vérifié
+        id: batch
+        env:
+          MODE: ${{ inputs.mode }}
+          TRANSPORT: ${{ inputs.transport }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
+          PARENT: ${{ inputs.parent }}
+          ELECTROVERSE_API_KEY: ${{ inputs.transport == 'provider' && secrets.ELECTROVERSE_API_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          umask 077
+          test "$(git rev-parse HEAD)" = PIN_MAIN_SHA
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          node scripts/ev_fr_relay.mjs collect
+  relay:
+    needs: collect
+    if: needs.collect.result == 'success' && needs.collect.outputs.next != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 320
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: PIN_MAIN_SHA
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - name: Transmettre le contrôle Git vérifié
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARENT: ${{ needs.collect.outputs.next }}
+        run: node scripts/ev_fr_relay.mjs forward
