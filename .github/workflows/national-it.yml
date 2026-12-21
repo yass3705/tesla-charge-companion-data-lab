@@ -1,0 +1,59 @@
+name: National IT PUN daily
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+  pull_request:
+    paths:
+      - scripts/national_daily.py
+      - .github/workflows/national-*.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && 'national-pr-check' || 'italy-pun-v9-national-candidate' }}
+  cancel-in-progress: false
+jobs:
+  national:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PYTHONPATH: legacy/scripts
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/national_daily.py
+            /scripts/public_safety_check.py
+            /.github/workflows/national-*.yml
+            /memory/CURRENT.md
+            /memory/HISTORY.md
+      - if: github.event_name == 'pull_request'
+        run: |
+          mkdir audit
+          cp scripts/national_daily.py memory/*.md .github/workflows/national-*.yml audit/
+          python scripts/public_safety_check.py audit
+          ruby -ryaml -e 'ARGV.each { |path| YAML.load_file(path) }' audit/*.yml
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 11617312b85d655c0dcef49ec54378613dccbcaa
+          persist-credentials: false
+          path: legacy
+          sparse-checkout: scripts
+      - run: python scripts/national_daily.py test
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: python -m pip install requests boto3 requests-aws4auth
+      - id: read
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          EXTRACTOR: 11617312b85d655c0dcef49ec54378613dccbcaa
+        run: python scripts/national_daily.py IT
+      - if: steps.read.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-IT-${{ github.run_id }}-${{ github.run_attempt }}
+          path: result/
+          if-no-files-found: error
+          retention-days: 90
