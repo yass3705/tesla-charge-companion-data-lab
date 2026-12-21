@@ -1,7 +1,7 @@
 name: FR historical collector output contract (synthetic only)
 on:
   push:
-    branches: [draft/fr-fresh-bridge]
+    branches: [draft/fr-review-hook]
     paths:
       - .github/workflows/ev-fr-history-offline.yml
       - scripts/ev_fr_after.mjs
@@ -14,6 +14,7 @@ on:
       - scripts/ev_fr_store.mjs
       - .github/workflows/ev-fr-production.yml
       - scripts/ev_fr_review.mjs
+      - scripts/ev_fr_irve.mjs
       - scripts/lib/electroverse_g5_matching_hierarchy.mjs
       - tests/ev_fr_review.test.mjs
       - tests/electroverse_g5_matching_hierarchy.test.mjs
@@ -25,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/fr-fresh-bridge'
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/fr-review-hook'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -43,6 +44,7 @@ jobs:
             /scripts/ev_fr_diagnostics.mjs
             /scripts/ev_fr_store.mjs
             /scripts/ev_fr_review.mjs
+            /scripts/ev_fr_irve.mjs
             /scripts/lib/electroverse_g5_matching_hierarchy.mjs
             /tests/ev_fr_review.test.mjs
             /tests/electroverse_g5_matching_hierarchy.test.mjs

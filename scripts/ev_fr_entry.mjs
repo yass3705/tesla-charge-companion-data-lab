@@ -22,6 +22,7 @@ export async function reserve(url,event){
     git(dir,'init','-q');
     const tip=()=>git(dir,'ls-remote','--refs',url,ref).split(/\s+/)[0];
     const base=tip();
+    const versions=event.versions??{};
     if(base){
       git(dir,'fetch','-q','--depth=1',url,ref);
       check(git(dir,'rev-parse','FETCH_HEAD')===base&&/^100644 blob [a-f0-9]{40}\tcontrol\.json$/.test(git(dir,'ls-tree','-r',base)));
@@ -29,16 +30,18 @@ export async function reserve(url,event){
       const old=JSON.parse(await readFile(join(dir,'control.json')));
       check(old.generation===event.generation);
       if(event.stage==='in-flight'){
+        Object.assign(versions,old.versions??{});
         check(old.stage==='verified'&&!old.stop&&old.due<=Date.now()&&event.number===old.number+1);
         check(git(dir,'ls-remote','--refs',url,'refs/heads/ev-fr-journal/'+event.generation).split(/\s+/)[0]===old.base);
       }else check(old.stage==='in-flight'&&old.number===event.number&&old.run===event.run&&old.attempt===event.attempt);
     }else check(event.number===0&&event.stage==='in-flight');
-    await writeFile(join(dir,'control.json'),JSON.stringify({...event,at:new Date().toISOString()})+'\n');
+    await writeFile(join(dir,'control.json'),JSON.stringify({...event,versions,at:new Date().toISOString()})+'\n');
     git(dir,'add','control.json');
     git(dir,'-c','user.name=Data Lab','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com',
       'commit','-qm','FR control '+event.stage);
     git(dir,'push','-q','--atomic','--force-with-lease='+ref+':'+base,url,'HEAD:'+ref);
     check(tip()===git(dir,'rev-parse','HEAD'));
+    return new Map(Object.entries(versions));
   });
 }
 

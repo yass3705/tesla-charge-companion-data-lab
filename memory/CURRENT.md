@@ -878,3 +878,6 @@ PR #415, FR_HISTORY_OUTPUT.md. Les prises sans code peuvent partager une politiq
 
 ## 21 décembre 2026 — Entrée Electroverse France
 PR #415. Le profil fixture exerce la chaîne de collecte avec réponses synthétiques. Aucun profil fournisseur vérifié enregistré. Voir FR_HISTORY_OUTPUT.md. Aucun changement de publication TCC.
+
+### 21 décembre 2026 — draft/fr-review-hook
+Après relecture Git de chaque lot de détails, revue G5 cumulative sur le dernier pointeur v9-public-data vérifié, reçu IRVE accepté et empreintes concordantes. Le contrôle Git conserve version par reçu, provenance, compteurs et empreinte des décisions. Une revue indisponible reste en attente et les lots sont réexaminés au passage suivant. Aucune offre chargée ou écrite par cette revue, aucun alias ou groupe auto-certifié. Les preuves de groupe, contrats et opérateurs restent à fournir pour attribuer un tarif. Profil fournisseur non enregistré, aucun démarrage réel.

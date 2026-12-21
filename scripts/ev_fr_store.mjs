@@ -66,7 +66,7 @@ export async function runJournal({remote,generation,expected,produce,clock=Date.
     await scratch(async d=>{
       const restored=await checkout(d,base);
       check(restored.parent===next.pin&&tip(d)===base);
-      await onRead({...restored,base});
+      await onRead({...restored,base,root:d});
       console.log('READBACK',restored.count-1,base,next.pin);
     });
   }
