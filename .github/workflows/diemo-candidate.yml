@@ -1,0 +1,76 @@
+name: DIEMO candidate Zurich
+on:
+  push:
+    branches: [audit/diemo-only-17-dec]
+    paths: ['.github/workflows/diemo-candidate.yml','scripts/diemo-qualification.mjs']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  zurich:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: 155db22065f52eef36ac221125438dbd1069122a
+          persist-credentials: false
+          sparse-checkout: |
+            tests
+            runtime-owned/assets/v9/adapters
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: lab
+          sparse-checkout: scripts
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17461200111/zip > proof.zip
+          unzip -q proof.zip
+          git fetch --depth=2 origin refs/heads/v9-public-data
+          test "$(git rev-parse FETCH_HEAD)" = "$(jq -r .base identity.json)"
+          git archive FETCH_HEAD data-manifest.json runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -xf -
+          cp lab/scripts/diemo-qualification.mjs .
+          node diemo-qualification.mjs
+      - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
+      - env:
+          TCC_EXPECTED_DATA_REVISION: 2ab279a555714d498f212b06ddc58b15c95f3dd8
+        run: |
+          cd tests
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('runtime-browser-published-pages.mjs')
+          s=p.read_text()
+          s=s[:s.index('const locations=')]+"const locations=[['CH','Zurich',47.3769,8.5417]];\n"+s[s.index('const expectedDataRevision='):]
+          i=s.index('assert.ok(snapshot?')
+          s=s[:i]+"assert.ok(snapshot);"+s[s.index(';',i)+1:]
+          s="import fs from 'node:fs';\n"+s
+          s=s.replace("const dataFilesByRevision", """
+              const hits=[];
+              page.on('console',m=>{if(m.text()==='DIEMO_READ')hits.push(1)});
+              await page.route('**/*',async route=>{
+                const u=new URL(route.request().url()),file=u.pathname.split('/').pop();
+                if(u.pathname.includes('/switzerland-static/')&&fs.existsSync('../tiles/'+file)){
+                  console.log('CANDIDATE_TILE',file);
+                  return route.fulfill({body:fs.readFileSync('../tiles/'+file),contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'}});
+                }
+                if(file==='national-compact.js'){
+                  console.log('CANDIDATE_ADAPTER');
+                  const src=fs.readFileSync('../after.cjs','utf8').replace('{identityObservation:c[7]}','{identityObservation:(console.log("DIEMO_READ"),c[7])}');
+                  return route.fulfill({body:src,contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+                }
+                return route.fallback();
+              });
+              const dataFilesByRevision""").replace("return {snapshot,width", "console.log('READ_COUNT',width,hits.length); assert(hits.length>0); return {snapshot,width")
+          Path('zurich.mjs').write_text(s)
+          PY
+          node zurich.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diemo-candidate-overlay
+          path: |
+            after.cjs
+            tiles/
+            identity.json
