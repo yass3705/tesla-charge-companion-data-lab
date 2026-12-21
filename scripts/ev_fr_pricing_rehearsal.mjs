@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
@@ -68,10 +68,13 @@ for(const x of found){
  const row={...v,metadata:{...v.metadata,station:x.example.station,technicalProfile:x.example.standard,
   power:x.example.power},previewSessionCents:Math.round(after[0].totalEur*100)};
  additions.get(t).push(row);
- if(out.newActiveExamples.length<5)out.newActiveExamples.push({station:x.example.station,id:x.example.pdc,
+ if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.point.lat,lon:x.point.lon,previewId:row.id,station:x.example.station,id:x.example.pdc,
   profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur});
 }
-const {tiles,overlay,pinned}=baseLineForQualification();
+const {p,tiles,overlay,pinned,dataManifest}=baseLineForQualification();
+const browserRun=process.env.TCC_BROWSER_REVIEW==='1';
+const reviewDir='candidate-browser-review';
+if(browserRun)mkdirSync(reviewDir+'/tiles',{recursive:true});
 const changed=[],rollback=[],previewSamples=[],workingTiles=new Map();
 let existing=0,stagedCount=0;
 for(const f of tiles){
@@ -89,6 +92,7 @@ for(const f of tiles){
  changed.push({tile:f,before:sha(before),after:sha(stage),appended:newOffers.length});
  stagedCount+=newOffers.length;
  workingTiles.set(f,stage);
+ if(browserRun)writeFileSync(reviewDir+'/tiles/'+f.slice(overlay.length),stage);
  rollback.push({path:f,before,afterSha:sha(stage)});
  for(const o of newOffers){
    if(previewSamples.length<5)previewSamples.push(o);
@@ -106,6 +110,24 @@ assert.equal(changed.length,rollback.length);
 for(const r of rollback){assert.equal(sha(workingTiles.get(r.path)),r.afterSha,'staged object changed');workingTiles.set(r.path,r.before);}
 assert.equal(workingTiles.size,tiles.length);
 for(const path of tiles)assert.equal(sha(workingTiles.get(path)),sha(pinned(path)),'rollback mismatch');
+if(browserRun){
+ const innerPath=overlay+'manifest.json';const inner=JSON.parse(pinned(innerPath));
+ const revised=structuredClone(dataManifest);
+ for(const c of changed){
+  const file=c.tile.slice(overlay.length),t=inner.tiles.find(t=>t.file===file);
+  assert(t&&t.sha256===c.before,'inner tile anchor');
+  t.sha256=c.after;t.count+=c.appended;t.bytes=readFileSync(reviewDir+'/tiles/'+file).length;
+  revised.files[c.tile]=c.after;
+ }
+ const innerBytes=Buffer.from(JSON.stringify(inner));revised.files[innerPath]=sha(innerBytes);
+ const outerBytes=Buffer.from(JSON.stringify(revised));
+ const modified=Object.keys(revised.files).filter(k=>revised.files[k]!==dataManifest.files[k]);
+ assert.equal(modified.length,changed.length+1);assert(modified.every(k=>k.startsWith(overlay)));
+ writeFileSync(reviewDir+'/inner.json',innerBytes);
+ writeFileSync(reviewDir+'/outer.json',outerBytes);
+ writeFileSync(reviewDir+'/current.json',JSON.stringify({...p,manifestSha256:sha(outerBytes)}));
+ writeFileSync(reviewDir+'/spots.json',JSON.stringify(out.newActiveExamples));
+}
 const browserFixtures={source:'pinned-deployed-pricing-engine',previewOnly:true,sessions:cases,
   positive:previewSamples.map(o=>({offer:o,expect:cases.map(s=>engine.evaluateOffer(o,s).totalEur)})),
   control:[{offer:{id:'local-control-missing-tariff',pricing:{}},complete:false}]};

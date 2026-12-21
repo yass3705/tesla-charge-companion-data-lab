@@ -1,0 +1,49 @@
+name: Electroverse preview TCC browser — read only
+on:
+  push:
+    branches: [draft/electroverse-historic-identity-20261221]
+    paths:
+      - .github/workflows/ev-fr-price-browser-qualification.yml
+      - scripts/ev_fr_historical_identity.mjs
+      - scripts/ev_fr_historical_replay.mjs
+      - scripts/ev_fr_pricing_rehearsal.mjs
+      - scripts/ev_fr_browser_qualification.mjs
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/draft/electroverse-historic-identity-20261221'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tests
+      - name: Native receipt, complete grid and preview data checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/ev_fr_historical_identity.test.mjs tests/ev_fr_pricing_qualification.test.mjs
+          work="$RUNNER_TEMP/tcc-ev-browser"
+          mkdir -p "$work"
+          cp scripts/ev_fr_{historical_identity,historical_replay,pricing_qualification,pricing_rehearsal,browser_qualification}.mjs "$work/"
+          cd "$work"
+          export GIT_TERMINAL_PROMPT=0
+          git -c credential.helper= clone -q --depth=1 --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          git -c credential.helper= clone -q --depth=2 --single-branch --no-tags --filter=blob:none --no-checkout -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git production
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json
+      - name: Desktop/mobile browser with ephemeral candidate routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tcc-ev-browser"
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          node ev_fr_browser_qualification.mjs

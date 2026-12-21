@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { replay, spatialPairs } from './ev_fr_historical_identity.mjs';
 
 const [journal,prod,map,legacyCode]=process.argv.slice(2);
-assert(journal&&prod&&map&&legacyCode,'Usage: node scripts/ev_fr_historical_replay.mjs JOURNAL PROD HISTORIC_MAP HISTORIC_SOURCE');
+assert(journal&&prod&&map&&(legacyCode||process.env.TCC_BROWSER_REVIEW==='1'),'Usage: node scripts/ev_fr_historical_replay.mjs JOURNAL PROD HISTORIC_MAP HISTORIC_SOURCE');
 const src='b9a620d2510b77088d507e34518e44027da2397a';
 const rev='313b109b2b68558766de941fa3c567b33e959670';
 const prodTip='5aafa7662f030679eb005a9d58b662ed0f0453c7';
@@ -32,9 +32,9 @@ assert.equal(gh('rev-parse','HEAD^').trim(),prodData);
 const h=JSON.parse(readFileSync(join(journal,'head.json')));
 assert.deepEqual(h,{source:src,generation:'fr-live-20261221-01',count:114,pin});
 const locations=[],verified=[];
-const oldMap=readFileSync(map),oldCode=readFileSync(legacyCode);
+const oldMap=readFileSync(map),oldCode=legacyCode?readFileSync(legacyCode):null;
 const blob=file=>execFileSync('git',['hash-object','--no-filters',file],{encoding:'utf8'}).trim();
-assert.equal(blob(map),oldMapBlob);assert.equal(blob(legacyCode),codeBlob);
+assert.equal(blob(map),oldMapBlob);if(legacyCode)assert.equal(blob(legacyCode),codeBlob);
 const historical=new Map(JSON.parse(oldMap).mappings.map(x=>[String(x.electroverseLocationPk),
   new Set(x.irvePdcIds.map(owner))]));
 let previous=null;const done=new Set();
@@ -93,6 +93,8 @@ for(const f of tiles){
 assert(published.size>50_000);
 // Run the original pure historical matching section verbatim. Exclude all
 // imports, supplier calls, external CSV loading and the writing tail.
+const stationPoints=[...stations.values()].filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon));
+if(legacyCode){
 const legacy=oldCode.toString('utf8');
 const range=(start,end)=>{
   const left=legacy.indexOf(start),right=legacy.indexOf(end,left);
@@ -104,7 +106,6 @@ const inner=range('const cellKey=','const lower=')+
   range('function gridify(','const t0=')+
   'export function run(stations,ev){'+range('const sg=','mappings.sort')+'return mappings;}';
 const historicCode=await import('data:text/javascript;base64,'+Buffer.from('const CELL=.0025;\n'+inner).toString('base64'));
-const stationPoints=[...stations.values()].filter(s=>Number.isFinite(s.lat)&&Number.isFinite(s.lon));
 const locationsMap=new Map(locations.map(q=>[q.pk,q]));
 const actualPairs=historicCode.run(new Map(stationPoints.map(s=>[s.id,s])),locationsMap);
 const ourPairs=spatialPairs(stationPoints,locations);
@@ -114,11 +115,12 @@ for(const row of actualPairs){
  assert(now&&now.site===row.irveStationId&&Number(now.distance.toFixed(2))===row.evidence.distanceM,
   'historic pair parity disagreement');
 }
+}
 const found=[];
 const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
 export {found,baseLineForQualification};
-function baseLineForQualification(){return {p,tiles,overlay,pinned};}
+function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m)};}
 assert.equal(result.uniqueStrictCandidates,(result.counts.alreadyPublishedElectroversePdc??0)+(result.counts.newVsPinnedElectroversePdc??0));
-if (process.env.PRICE_QUAL !== '1') console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:true,
+if (process.env.PRICE_QUAL !== '1') console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:!!legacyCode,
   comparedOverlayTiles:tiles.length,actualMappingStations:historical.size,actualPilotStations:done.size,
   ...result},null,2));
