@@ -76,7 +76,9 @@ export function replay({stations,locations,verified,published,historic,onCandida
     const {id,detail}=entry;
     for(const {node:u} of detail.evses.edges){
       const k=token(u.physicalReference);
-      const ix={station:id,unit:u.pk,reference:u.physicalReference,operator:detail.operator?.name, observedAt:entry.observedAt,
+      const ix={station:id,unit:u.pk,reference:u.physicalReference,operator:detail.operator?.name, observedAt:entry.observedAt, country:detail.countryCode??null,
+        operatorNumericIds:[detail.operatorId,detail.operator?.id].filter(x=>x!=null),
+        lotReceipt:entry.nativeReceipt,sourceRawSha256:entry.nativeRawSha256,
         lat:detail.coordinates?.latitude,lon:detail.coordinates?.longitude,
         status:u.status,connectors:u.connectors.edges.map(x=>x.node),siteName:detail.name};
       units.push(ix);
@@ -120,7 +122,13 @@ export function replay({stations,locations,verified,published,historic,onCandida
     if(previous&&knownExamples.length<5)knownExamples.push(example);
     if(!previous&&examples.length<5)examples.push(example);
     candidates.push(k);
-    onCandidate({id:k,point:p,source:u,connector:d.connector,previous,example});
+    const exposedAlternatives=['tariffs','prices','pricePlans','priceSchedules','subscriptionOffers']
+      .some(k=>d.connector[k]!=null);
+    const providerTariffGridCount=!exposedAlternatives&&d.connector.complexPricingDetail&&
+      !Array.isArray(d.connector.complexPricingDetail)?1:0;
+    onCandidate({id:k,point:p,source:u,connector:d.connector,previous,example,oldRoute:station,
+      nationalOwners:global.size,sourceOwners:claims.get(k)?.size,aliases:[],
+      providerTariffGridCount,sourceConnectorCount:u.connectors.length,reviewedExpectedNumericIds:[]});
   }
   return {scope:'identity-review-only',stationPairs:route.size,pilotStationPairs:sourceStations.size,
     publishedBaselinePdcCount:published.size,counts,strictCounts,states,newStates,knownStates,examples,knownExamples,

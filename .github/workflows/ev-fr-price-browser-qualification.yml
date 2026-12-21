@@ -8,6 +8,8 @@ on:
       - scripts/ev_fr_historical_replay.mjs
       - scripts/ev_fr_pricing_rehearsal.mjs
       - scripts/ev_fr_browser_qualification.mjs
+      - scripts/ev_fr_historical_exact_g5_draft.mjs
+      - tests/ev_fr_historical_exact_g5_draft.test.mjs
 permissions:
   contents: read
 jobs:
@@ -26,10 +28,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/ev_fr_historical_identity.test.mjs tests/ev_fr_pricing_qualification.test.mjs
+          node --test tests/ev_fr_historical_identity.test.mjs tests/ev_fr_pricing_qualification.test.mjs tests/ev_fr_historical_exact_g5_draft.test.mjs
           work="$RUNNER_TEMP/tcc-ev-browser"
           mkdir -p "$work"
-          cp scripts/ev_fr_{historical_identity,historical_replay,pricing_qualification,pricing_rehearsal,browser_qualification}.mjs "$work/"
+          cp scripts/ev_fr_{historical_identity,historical_replay,pricing_qualification,pricing_rehearsal,browser_qualification,historical_exact_g5_draft}.mjs "$work/"
           cd "$work"
           export GIT_TERMINAL_PROMPT=0
           git -c credential.helper= clone -q --depth=1 --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
@@ -40,7 +42,7 @@ jobs:
           curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
           curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
           curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
-          PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json
+          TCC_HISTORICAL_G5_DRAFT=1 PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json
       - name: Desktop/mobile browser with ephemeral candidate routes
         shell: bash
         run: |

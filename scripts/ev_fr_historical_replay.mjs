@@ -59,7 +59,7 @@ for(let i=0;i<h.count;i++){
     continue;
   }
   for(const entry of source.result.checkpoint.verified){
-    assert(!done.has(entry.id));done.add(entry.id);verified.push(entry);
+    assert(!done.has(entry.id));done.add(entry.id);verified.push({...entry,nativeReceipt:previous,nativeRawSha256:r.rawSha256});
   }
   assert.equal(done.size,r.verified);
   if(i===h.count-1)assert.deepEqual([r.verified,r.remaining,r.deferred,r.stop],[5520,0,174,null]);
@@ -78,7 +78,7 @@ for(const [id,name,address,lat,lon,operator,,,groups] of JSON.parse(gunzipSync(i
   const s=stations.get(id);
   for(const [,label,current,power,,,ids] of groups){
     const standard=/^IRVE · (CCS|Type 2|CHAdeMO) [\d.,]+ kW$/.exec(label)?.[1]??null;
-    for(const p of ids){s.points.push({id:p,site:id,operator,address,lat,lon,current,power,standard});s.pdcs.add(p);}
+    for(const p of ids){s.points.push({id:p,site:id,operator,address,lat,lon,current,power,standard,country:'FR'});s.pdcs.add(p);}
   }
 }
 const overlay='snapshot-inputs/FR/platforms/electroverse/';
@@ -119,7 +119,9 @@ for(const row of actualPairs){
 const found=[];
 const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
 export {found,baseLineForQualification};
-function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m)};}
+function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
+  journalCommit:rev,journalPin:pin,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
+  irveVersion:sha(irveRaw),irveRun:irveReceipt.runId,irveRetrievedAt:irveReceipt.sourceRetrievedAt}};}
 assert.equal(result.uniqueStrictCandidates,(result.counts.alreadyPublishedElectroversePdc??0)+(result.counts.newVsPinnedElectroversePdc??0));
 if (process.env.PRICE_QUAL !== '1') console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:!!legacyCode,
   comparedOverlayTiles:tiles.length,actualMappingStations:historical.size,actualPilotStations:done.size,

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
+import {reviewHistoricalExactDraft,EVIDENCE_PATH} from './ev_fr_historical_exact_g5_draft.mjs';
 import { qualifyGrid, publishedCompiler } from './ev_fr_pricing_qualification.mjs';
 import { found, baseLineForQualification } from './ev_fr_historical_replay.mjs';
 
@@ -34,6 +35,9 @@ const increase=(map,k)=>map[k]=(map[k]??0)+1;
 const out={counts:{},control:{},qualifiedKnown:0,qualifiedNew:0,newStatus:{},newActiveExamples:[],allNewEngineCases:0,
   comparedKnownEngineCases:0,scenarioEquivalent:0,scenarioChanged:0,failedEngineKnown:0};
 const additions=new Map(), baselineOfferSet=new Set(), heldRuntime={};
+const historicalDraft=process.env.TCC_HISTORICAL_G5_DRAFT==='1';
+const {p,tiles,overlay,pinned,dataManifest,verifiedOrigin}=baseLineForQualification();
+const draftCounts={};
 assert.equal(engine.evaluateOffer({id:'local-control-missing-tariff',pricing:{}},cases[0]).complete,false);
 const exactPrice=(pricing)=>JSON.stringify(pricing,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const equivalentGridFingerprint=[], differingExisting=[];
@@ -42,7 +46,15 @@ for(const x of found){
  const target=x.previous?'known':'new';
  const disposition=qualifyGrid(x,{compiler,now});
  if(!disposition.ok){increase(out.counts,target+':'+disposition.reason);continue;}
- const v=disposition.offer;
+ let v=disposition.offer;
+ if(historicalDraft){
+   const check=reviewHistoricalExactDraft(x,{configuration:{path:EVIDENCE_PATH,mode:'draft_rehearsal',promotion:false,requireReview:true},
+     provenance:{...verifiedOrigin,lotReceipt:x.source.lotReceipt,sourceRawSha256:x.source.sourceRawSha256},compiler,now});
+   if(check.admitted!==false||check.publishable!==false)throw Error('draft yielded forbidden release state');
+   increase(draftCounts,target+':'+check.disposition+(check.why?':'+check.why:''));
+   if(check.disposition==='hold'){increase(out.counts,target+':draft_gate_held');continue;}
+   v=check.tariff;
+ }
  const after=cases.map(s=>engine.evaluateOffer(v,s));
  if(after.some(r=>r.complete!==true||!Number.isFinite(r.totalEur)||r.totalEur<=0)){
    increase(out.counts,target+':engine_preview_incomplete');
@@ -71,7 +83,6 @@ for(const x of found){
  if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.point.lat,lon:x.point.lon,previewId:row.id,station:x.example.station,id:x.example.pdc,
   profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur});
 }
-const {p,tiles,overlay,pinned,dataManifest}=baseLineForQualification();
 const browserRun=process.env.TCC_BROWSER_REVIEW==='1';
 const reviewDir='candidate-browser-review';
 if(browserRun)mkdirSync(reviewDir+'/tiles',{recursive:true});
@@ -137,4 +148,4 @@ console.log(JSON.stringify({scope:'non-promotable local qualification',parserBlo
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
-  g5ExplicitProviderOperatorProof:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,...out},null,2));
+  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,...out},null,2));
