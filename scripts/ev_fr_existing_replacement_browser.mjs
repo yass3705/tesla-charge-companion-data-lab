@@ -39,6 +39,7 @@ try{
    assert.equal((await page.goto(site,{waitUntil:'domcontentloaded',timeout:45000})).status(),200);
    await page.waitForFunction(()=>window.__TCC_V9_SHELL__?.ready||window.__TCC_V9_SHELL__?.error,null,{timeout:100000});
    assert(await page.evaluate(()=>window.__TCC_V9_SHELL__?.ready&&!window.__TCC_V9_SHELL__?.error));
+   await page.evaluate(()=>{document.querySelector('nav button[data-tab="compare"]')?.click();document.getElementById('compare')?.classList.add('active');document.querySelectorAll('details.v9-filter-group').forEach(g=>g.open=true);});
    const combined=[];
    for(const [country,lat,lon,rad] of [['FR',focus.lat,focus.lon,'2'],['CH',47.3769,8.5417,'5']]){
      await page.locator('#simOrigin').fill(lat+', '+lon);await page.locator('#simMaxDistance').fill(rad);
