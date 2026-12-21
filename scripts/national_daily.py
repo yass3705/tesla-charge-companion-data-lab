@@ -19,6 +19,17 @@ def select(e):
     return "active" if compact_row({"evses": [e]})[8] else "connector_or_power"
 
 
+def retry_missing(records, ids, request, limit):
+    missing = set(ids) - {str(r.get("evse_id") or "").strip() for r in records}
+    retry = sorted(missing)[:limit]
+    if retry:
+        extra = request(retry)
+        if any(r.get("evse_id") not in retry for r in extra):
+            raise ValueError("unexpected recovery identity")
+        records.extend(extra)
+    return len(retry)
+
+
 def italy():
     import pun_italy_national as pun
     expected = set()
@@ -26,7 +37,11 @@ def italy():
 
     def fetch(auth, ids, workers):
         expected.update(ids)
-        return original(auth, ids, workers)
+        records, meta = original(auth, ids, workers)
+        if not meta["failedBatchCount"]:
+            meta["retriedIds"] = retry_missing(records, ids,
+                lambda batch: pun.fetch_group(auth, batch), pun.GROUP_BATCH_SIZE)
+        return records, meta
 
     pun.fetch_details = fetch
     raw = out / "national.json.gz"
@@ -39,7 +54,8 @@ def italy():
     data = json.load(gzip.open(raw))
     rows = data["evses"]
     keys = [e["evseId"] for e in rows]
-    if not expected or len(keys) != len(expected) or set(keys) != expected:
+    missing = sorted(expected - set(keys))
+    if not expected or len(keys) != len(set(keys)) or set(keys) - expected:
         raise ValueError("incomplete identities")
     report = json.loads((out / "quality.json").read_bytes())
     if report["deduplication"]["duplicateConflictRows"]:
@@ -50,7 +66,14 @@ def italy():
         raise ValueError("no eligible EVSE")
     # Index into original source. Never copy an aggregate AVAILABLE flag onto an EVSE.
     (out / "active.json").write_text(json.dumps(active, sort_keys=True))
-    return dict(sourceSha=sha(raw.read_bytes()), dispositions=reasons,
+    (out / "missing.json").write_text(json.dumps(missing))
+    mode = "partial" if missing else "complete"
+    if "GITHUB_OUTPUT" in os.environ:
+        with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+            print("mode="+mode, file=f)
+    return dict(sourceSha=sha(raw.read_bytes()), dispositions=reasons, mode=mode,
+                expected=len(expected), missing=len(missing), retried=report["fetch"]["retriedIds"],
+                removalsAllowed=False,
                 activeStatuses=collections.Counter(active.values()), total=len(rows))
 
 
@@ -112,6 +135,11 @@ if __name__ == "__main__":
         e.update(sourceStatus="CHARGING")
         assert select(dict(e,connectors=[])) != "active"
         assert select(dict(e,publicationStatus="WAITING_VALIDATION_DATA")) != "active"
+        rows = [{"evse_id":"A"}]
+        assert retry_missing(rows, ["A","B"], lambda ids:[{"evse_id":ids[0]}], 100)==1
+        assert retry_missing(rows, ["A","B"], None, 100)==0
+        assert retry_missing(rows, ["A","B","C"], lambda ids:[], 100)==1
+        assert len(rows)==2
         sys.exit()
     result = {"IT":italy,"DE":germany}[country]()
     result.update(country=country, run=os.getenv("GITHUB_RUN_ID"), code=os.getenv("GITHUB_SHA"),
