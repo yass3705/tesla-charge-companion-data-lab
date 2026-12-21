@@ -44,6 +44,13 @@ jobs:
           ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
           persist-credentials: false
           sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-data-lab
+          ref: 2d23abf31114259707dc9f7007ccf3fb468e8400
+          path: delta
+          persist-credentials: false
+          sparse-checkout: scripts
       - name: Recompute and bind official receipt to fresh native prices and exact candidate
         shell: bash
         run: |
@@ -51,6 +58,7 @@ jobs:
           work="$RUNNER_TEMP/ev"
           mkdir "$work"
           cp scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas,existing_replacement_browser}.mjs "$work/"
+          cp "$GITHUB_WORKSPACE"/delta/scripts/ev_fr_{incremental_rehearsal,existing_replacement,existing_replacement_cas}.mjs "$work/"
           cd "$work"
           lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
           prod=https://github.com/yass3705/tesla-charge-companion-production.git
@@ -69,26 +77,26 @@ jobs:
           curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
           node ev_fr_incremental_rehearsal.mjs journal production old-map.json > qualification.json
           node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
-          jq -e --arg sha "$CANDIDATE_SHA" '.candidateSha==$sha and .publication==false and .replacements==2' staged-report.json
+          jq -e --arg sha "$CANDIDATE_SHA" '.candidateSha==$sha and .publication==false and (.replacements+.additions>0) and .afterCount==(.baselineCount+.additions)' staged-report.json
           node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
           if [[ "$EV_ADMIT" == true ]]; then
             jq -en --slurpfile e staged-report.json --slurpfile x verified-replacement-inputs-local.json --slurpfile d ev-fr-native-dossier-non-promotable.json \
               --arg head "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --arg parent "$TCC_TIP" '
-              $e[0] as $e | $x[0] as $x | $d[0] as $d |
-              {schema:"data-lab/ev-fr-exact-existing-admission/v1",decision:"admit-for-protected-publication",
+              $e[0] as $e | $x[0] as $inputs | ($inputs|.rows=(.rows+.additions)) as $x | $d[0] as $d |
+              {schema:"data-lab/ev-fr-exact-existing-admission/v2",decision:"admit-for-protected-publication",
               historicalClock:false,publication:false,evidence:"historical-exact-verified",country:"FR",provider:"Electroverse",
               run:$run,issuerHead:$head,parent:$parent,candidateSha:$e.candidateSha,generation:"fr-live-20261221-02",
               lot:$e.lot,lotReceipt:$e.lotReceipt,journal:$d.origin.journalCommit,nativeChainSha:$d.origin.nativeChainSha,
               irveRevision:$d.productionRevision,irveSha:$d.origin.irveVersion,
               evidenceByPdc:[$x.rows[]|{pdc:.id,observedAt,rawSha256:.sourceRawSha256}],
               earliestObservedAt:([$x.rows[].observedAt]|min),latestObservedAt:([$x.rows[].observedAt]|max),
-              issuedAt:(now|floor|todateiso8601),count:$e.replacements}' > "$RUNNER_TEMP/admission.json"
+              issuedAt:(now|floor|todateiso8601),count:($e.replacements+$e.additions),additions:$e.additions,replacements:$e.replacements}' > "$RUNNER_TEMP/admission.json"
           fi
       - name: Seal native receipt without publishing prices
         if: inputs.approve
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ev-fr-native-existing-admission-v1
+          name: ev-fr-native-existing-admission-v2
           path: ${{ runner.temp }}/admission.json
           if-no-files-found: error
           retention-days: 7
