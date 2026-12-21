@@ -11,7 +11,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: italy-pun-v9-national-candidate
+  group: ${{ github.event_name == 'pull_request' && 'national-pr-check' || 'italy-pun-v9-national-candidate' }}
   cancel-in-progress: false
 jobs:
   national:
@@ -24,7 +24,18 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /scripts/national_daily.py
+          sparse-checkout: |
+            /scripts/national_daily.py
+            /scripts/public_safety_check.py
+            /.github/workflows/national-*.yml
+            /memory/CURRENT.md
+            /memory/HISTORY.md
+      - if: github.event_name == 'pull_request'
+        run: |
+          mkdir audit
+          cp scripts/national_daily.py memory/*.md .github/workflows/national-*.yml audit/
+          python scripts/public_safety_check.py audit
+          ruby -ryaml -e 'ARGV.each { |path| YAML.load_file(path) }' audit/*.yml
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 11617312b85d655c0dcef49ec54378613dccbcaa
