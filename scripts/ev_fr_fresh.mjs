@@ -1,4 +1,6 @@
-// Fresh-generation bridge. No credentials, HTTP client, dispatch or production destination.
+// Inject a reviewed transport into the pinned historical collector.
+import {openProfile} from './ev_fr_access.mjs';
+export {supplierGate} from './ev_fr_access.mjs';
 import {execFileSync} from 'node:child_process';
 import {mkdir,readFile,rename,rmdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -14,15 +16,24 @@ const put=async (file,value)=>{
   await rename(file+'.new',file);
 };
 
-export function supplierGate(){
-  // Only a separately reviewed supplier configuration may register a transport.
-  throw Error('NO_VERIFIED_ACCESS');
+export function exerciseFresh(options){
+  check(process.env.GIT_ALLOW_PROTOCOL==='file'&&options.remote.startsWith('file:///')&&
+    /^fr-synthetic-[0-9]+$/.test(options.generation));
+  return bridge({...options,synthetic:true,reservation:async()=>{}});
 }
 
-export async function exerciseFresh({source,remote,root,generation,tileReply,detailReply,
-                                     clock=Date.now,limit=3,quotaUntil=0}){
-  check(process.env.GIT_ALLOW_PROTOCOL==='file'&&remote.startsWith('file:///')&&
-    /^fr-synthetic-[0-9]+$/.test(generation)&&typeof tileReply==='function'&&typeof detailReply==='function');
+export async function collectProfile({kind,id,source,root,remote,run,reservation}){
+  const {profile,tileReply,detailReply}=await openProfile(kind,id);
+  const synthetic=kind==='fixture';
+  check(/^\d+$/.test(run)&&typeof reservation==='function');
+  check(remote==='https://github.com/yass3705/tesla-charge-companion-data-lab.git'||
+        (synthetic&&process.env.GIT_ALLOW_PROTOCOL==='file'&&remote.startsWith('file:///')));
+  const generation=synthetic?'fr-synthetic-'+run:profile.generation;
+  return bridge({source,root,remote,generation,tileReply,detailReply,synthetic,reservation,limit:3});
+}
+
+async function bridge({source,remote,root,generation,tileReply,detailReply,synthetic,reservation,
+                       clock=Date.now,limit=3,quotaUntil=0}){
   check(execFileSync('git',['-C',source,'rev-parse','HEAD'],{encoding:'utf8'}).trim()===SOURCE);
   const {tiles,collect}=await import(join(source,'scripts/ev_provider_inventory.mjs'));
   const {collectMixed}=await import(join(source,'scripts/ev_provider_mixed_segment.mjs'));
@@ -43,6 +54,7 @@ export async function exerciseFresh({source,remote,root,generation,tileReply,det
     const record=async()=>put(control,{generation,remote,due,stop});
     // An interrupted request must never cause an automatic duplicate.
     const produce=async (request,number)=>{
+      await reservation({generation,number,stage:'in-flight'});
       stop='uncertain';
       trace=[];
       await record();
@@ -63,7 +75,7 @@ export async function exerciseFresh({source,remote,root,generation,tileReply,det
         if([401,403].includes(response.status))stop='access';
         return response;
       };
-      const noDelay=async()=>{}; // injected fixture responses only
+      const pace=synthetic?async()=>{}:undefined; // preserve historical pacing
       if(request.inventory){
         check(number===0&&!previous);
         const out=join(root,'new-inventory');
@@ -75,17 +87,18 @@ export async function exerciseFresh({source,remote,root,generation,tileReply,det
           trace.push({tile:[t.z,t.x,t.y],start,end:iso(clock()),http:reply.status,
                       received:reply.tile?.ids??[],waitUntil});
           return {...reply,tile:business(reply.tile)};
-        },noDelay);
+        },pace);
         due=Math.max(waitUntil,proof.resumeNotBeforeUtc?Date.parse(proof.resumeNotBeforeUtc):0);
         check(Number.isFinite(due));
         if(proof.status!=='tiles_verified'){
           if(stop!=='access')stop=proof.halt||'incomplete';
           await record();
           await persist();
+          await reservation({generation,number,stage:'blocked',stop,due});
           throw Error('inventory stopped');
         }
         check(!due||clock()>=due);
-        return {synthetic:true,diagnostics:summarize(trace),inventory:await load(join(out,'inventory-v2.json')),proof};
+        return {synthetic,diagnostics:summarize(trace),inventory:await load(join(out,'inventory-v2.json')),proof};
       }
       const startedAt=iso(clock());
       let offset=0;
@@ -98,7 +111,7 @@ export async function exerciseFresh({source,remote,root,generation,tileReply,det
         const attempt={targets,page:trace.filter(t=>t.targets[0]===targets[0]).length+1,start:iso(clock()),http:null};
         trace.push(attempt);
         await persist();
-        const reply=observe(await detailReply(...args));
+        const reply=observe(await detailReply(...args,targets));
         const data=business(reply.json?.data??{});
         fragments.push({sequence:trace.length,sites:Object.values(data).filter(Boolean)});
         Object.assign(attempt,{end:iso(clock()),http:reply.status,waitUntil,
@@ -107,15 +120,18 @@ export async function exerciseFresh({source,remote,root,generation,tileReply,det
           reply.status!==200?'transport':reply.json?.errors?.length?'partial':'response'});
         await persist();
         return {...reply,json:{data,errors:reply.json?.errors?.map(e=>({path:e.path?.slice(0,1)}))}};
-      },noDelay,clock);
+      },pace,clock);
       due=Math.max(waitUntil,result.proof.resumeNotBeforeUtc?Date.parse(result.proof.resumeNotBeforeUtc):0);
       check(Number.isFinite(due));
       const retained=new Set(result.checkpoint.verified.map(x=>x.id));
       const incomplete=fragments.map(x=>({...x,sites:x.sites.filter(site=>
         !retained.has(String(site.chargingLocationPk)))})).filter(x=>x.sites.length);
-      return {synthetic:true,request,result,incomplete,diagnostics:summarize(trace,result.checkpoint),startedAt,endedAt:iso(clock()),quotaUntil:iso(due)};
+      return {synthetic,request,result,incomplete,diagnostics:summarize(trace,result.checkpoint),startedAt,endedAt:iso(clock()),quotaUntil:iso(due)};
     };
-    const summary=await runJournal({remote,generation,expected,produce,clock,limit});
+    const summary=await runJournal({remote,generation,expected,produce,clock,limit,
+      onRead:async ({count,state,base})=>{
+        await reservation({generation,number:count-1,stage:'verified',stop:state.stop,due:Math.max(state.due,due),base});
+      }});
     stop=summary.stop;
     await record();
     return {...summary,due};
