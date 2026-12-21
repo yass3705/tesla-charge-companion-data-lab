@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {recommend} from '../scripts/ev_fr_deferred_offline.mjs';
+import {recommend,archivedCursor} from '../scripts/ev_fr_deferred_offline.mjs';
 const a={generation:'fr-live-20261221-01',origin:'a'.repeat(64),now:Date.parse('2026-12-21T20:00:00Z')};
 const x={id:'123',reason:'page_budget'};
 test('only same-site same-generation receipt-bound cursor resumes',()=>{
@@ -19,4 +19,11 @@ test('unknown GraphQL error is not a deletion',()=>{
  assert.equal(recommend({...g,errorCode:'SITE_NOT_FOUND'},a),'unclassified_requires_proof');
  assert.equal(recommend({...g,errorCode:'SITE_NOT_FOUND',explicitSiteError:true},a),'terminal_confirmed');
  assert.equal(recommend({...g,errorCode:'TIMEOUT',explicitSiteError:true},a),'transient_bounded_retry');
+});
+test('archived cursor needs an unbroken deduplicated chain from page one',()=>{
+ const make=(after,end,pk)=>({after,observedAt:'2026-12-21T18:00:00Z',detail:{chargingLocationPk:'123',
+   evses:{pageInfo:{hasNextPage:true,endCursor:end},edges:[{node:{pk}}]}}});
+ assert.equal(archivedCursor('123',[make(null,'first',1),make('first','next',2)],a.origin).cursor,'next');
+ assert.equal(archivedCursor('123',[make(null,'first',1),make('incorrect','next',2)],a.origin),null);
+ assert.equal(archivedCursor('123',[make(null,'first',1),make('first','next',1)],a.origin),null);
 });
