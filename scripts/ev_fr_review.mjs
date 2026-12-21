@@ -257,7 +257,7 @@ export async function reviewJournal({root,generation,expected,pin,versions,proof
           const ref=unit.physicalReference??null;
           evidence.push({station:id,evse:unit.pk,connector:c.pk,reference:ref,physicalReference:ref,observedAt,
             country:detail.countryCode??extra.country,operatorId:detail.operatorId??extra.operatorId,
-            site:extra.site,lat:detail.latitude??extra.lat,lon:detail.longitude??extra.lon,
+            site:extra.site,lat:detail.latitude??detail.coordinates?.latitude??extra.lat,lon:detail.longitude??detail.coordinates?.longitude??extra.lon,
             address:detail.address??extra.address,current:c.powerType??extra.current,
             standard:c.standard?.name,power:c.kilowatts,priceEvidence:prices?'present':'missing-in-response',
             tariff:extra.tariff,tariffProof:extra.tariffProof,completeTariff:extra.completeTariff,

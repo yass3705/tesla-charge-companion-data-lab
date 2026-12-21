@@ -1,7 +1,7 @@
 name: FR historical collector output contract (synthetic only)
 on:
   push:
-    branches: [fr/transport21]
+    branches: [fr/coordinates21]
     paths:
       - .github/workflows/ev-fr-history-offline.yml
       - scripts/ev_fr_after.mjs
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/fr/transport21'
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/fr/coordinates21'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:

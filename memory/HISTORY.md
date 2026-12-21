@@ -496,3 +496,6 @@ Autorisation de collecte automatisée confirmée par le propriétaire. Profil hi
 
 ### Reprise du 21 décembre — run 50778345136
 Inventaire neuf relu, 568 tuiles. Segment 1 interrompu après 71 détails complets, 9 paginations et 5 sites sans réponse après 20 secondes. Reprise manuelle limitée au parent Git et reçu vérifiés. Délai réseau historique des détails rétabli à 45 secondes. Aucun redémarrage de l’inventaire ni levée d’un arrêt HTTP. Le départ exige la branche historique admise par l’environnement, avec main épinglé.
+
+### 21 décembre — reprises et coordonnées
+Runs 50780739957 et 50781367254. Journal bb524fb5427b25bb29ea5a9576b7f8e6df640825, 282 emplacements distincts, 1 293 EVSE et 1 650 connecteurs. Les coordonnées imbriquées sont des indices de site uniquement. Revue indépendante sur IRVE 50764863898, aucune attribution automatique. Quand un départ commence sur des paginations en attente, il termine ces reprises sans ouvrir une nouvelle tranche de sites. Trois sites à reprendre après le lot 7.
