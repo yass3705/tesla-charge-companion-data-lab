@@ -47,7 +47,7 @@ export async function open(){
   if(!process.env.ELECTROVERSE_API_KEY)throw Error('MISSING_HISTORICAL_CONFIGURATION');
   const {decodeInventoryTile}=await import(resolve('historical/scripts/lib/electroverse_inventory_tile.mjs'));
   return transport(decodeInventoryTile,(url,body)=>fetch(url,{
-    redirect:'error',signal:AbortSignal.timeout(20000),headers:{
+    redirect:'error',signal:AbortSignal.timeout(body?45000:20000),headers:{
       'Api-Key':process.env.ELECTROVERSE_API_KEY,'User-Agent':'TCC-Data-Lab/1.0',
       ...(body?{'Content-Type':'application/json'}:{})},
     ...(body?{method:'POST',body}:{})

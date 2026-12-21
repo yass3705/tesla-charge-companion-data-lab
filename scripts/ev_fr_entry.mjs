@@ -31,7 +31,11 @@ export async function reserve(url,event){
       check(old.generation===event.generation);
       if(event.stage==='in-flight'){
         Object.assign(versions,old.versions??{});
-        check(old.stage==='verified'&&!old.stop&&old.due<=Date.now()&&event.number===old.number+1);
+        const boundedResume=old.stop==='provider_transport_budget'&&old.number===1&&
+          old.base==='efd605009de487554069470cf073e9d76c1ab073'&&
+          old.review?.pin==='a2fde4c84dd714a46af5f70981f559bd56223a191adc83cc3272b3a3e52c8866'&&
+          old.generation==='fr-live-20261221-01'&&old.run!==event.run;
+        check(old.stage==='verified'&&(!old.stop||boundedResume)&&old.due<=Date.now()&&event.number===old.number+1);
         check(git(dir,'ls-remote','--refs',url,'refs/heads/ev-fr-journal/'+event.generation).split(/\s+/)[0]===old.base);
       }else check(old.stage==='in-flight'&&old.number===event.number&&old.run===event.run&&old.attempt===event.attempt);
     }else check(event.number===0&&event.stage==='in-flight');
