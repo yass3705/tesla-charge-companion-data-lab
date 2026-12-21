@@ -868,4 +868,4 @@ Vérifier les runs et les références exactes après chaque fusion, en conserva
 - Prochaine opération : transférer la construction REVE complète (stations, offres, sorties et checkpoint de reprise) de l'ancien pipeline vers Data Lab, puis raccorder un build ES Production au dernier snapshot validé sans dépendre d'une API courante. Vérifier l'absence de données privées avant toute publication Data Lab.
 
 ## 21 décembre 2026 — Sortie historique Electroverse FR
-Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. En attente de preuve d’accès et de destination durable non publique.
+Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. Journal Git dans Data Lab. Mode collect fermé en attente de preuve d’accès fournisseur. Mode verify-storage réservé aux données fictives.

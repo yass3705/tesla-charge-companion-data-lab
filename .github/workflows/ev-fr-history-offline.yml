@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/ev-fr-history-offline.yml
       - scripts/ev_fr_after.mjs
+      - scripts/ev_fr_store.mjs
+      - .github/workflows/ev-fr-production.yml
       - tests/ev_fr_after.test.mjs
 permissions:
   contents: read
@@ -23,6 +25,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/ev_fr_after.mjs
+            /scripts/ev_fr_store.mjs
             /tests/ev_fr_after.test.mjs
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

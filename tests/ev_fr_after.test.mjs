@@ -99,3 +99,10 @@ test('partial inventory, concurrent lane, inconsistent identity',async()=>{
   await mkdir(join(root,'.writer'));
   await assert.rejects(append(root,gen,expected,pin,a),{code:'EEXIST'});
 });
+
+test('durable Git partitions, independent reader, resume and no-op replay',async()=>{
+  const {storageCheck}=await import('../scripts/ev_fr_store.mjs');
+  const bare=await mkdtemp(join(tmp,'bare-'));
+  execFileSync('git',['init','--bare','-q',bare]);
+  await storageCheck('file://'+bare,src,'fr-synthetic-12345678');
+});

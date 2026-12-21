@@ -1,6 +1,6 @@
 # Electroverse France — sortie du collecteur historique
 
-Ce brouillon Data Lab conserve le collecteur du run 49132387695 au commit b9a620d2510b77088d507e34518e44027da2397a. Aucun ancien inventaire, lot de détail ni filtre IRVE ne sert de point de départ. Le workflow principal, les appels historiques et les autres sources restent intacts.
+Le traitement Data Lab conserve le collecteur du run 49132387695 au commit b9a620d2510b77088d507e34518e44027da2397a. Aucun ancien inventaire, lot de détail ni filtre IRVE ne sert de point de départ. Les appels historiques et les autres sources restent intacts.
 
 ## Reproduction isolée
 
@@ -14,6 +14,8 @@ Avec un checkout du commit historique, exécuter `HISTORY_DIR=/chemin/du/checkou
 - plan ne rajoute pas de pause après succès. Fournir les bornes absolues UTC quotaUntil et retryAfterUntil si prescrites. Les attentes historiques sont conservées et le maximum est appliqué, dont quinze minutes sur 429. Pas de relance après 401/403. Les demandes incomplètes restent en attente ou en quarantaine après deux reprises. Une page de connecteurs incomplète ne permet aucune attribution.
 - pendingReviews liste les références des lots complets non consommés. Rejouer après incident en fournissant les reçus effectivement appliqués en aval. Il ne transmet aucun prix, ne modifie aucune offre et n’autorise pas de remplacement national. Les lots partiels restent disponibles pour revue et ne sont pas promus automatiquement. L’admission tarifaire par prise, les contrôles de contrat et la conservation des offres historiques restent indépendants.
 
-## Avant exploitation
+## Exploitation sur main
 
-Le dépôt est public. Les releases le sont aussi et les artefacts Actions ne fournissent ni conservation permanente ni confidentialité vis-à-vis des lecteurs. Le test utilise un dossier privé temporaire, sans prouver la durabilité entre runners. Il faut une destination persistante non publique déjà autorisée pour Data Lab, permettant la création exclusive, la lecture indépendante et la conservation de l’empreinte de tête. Vérifier séparément l’autorisation de collecte historique. Ne pas activer un appel fournisseur ou un relais avant ces deux preuves et la validation de la reprise sur le stockage retenu.
+Le workflow ev-fr-production.yml est manuel. Le mode collect exige un profil fournisseur documenté. Le registre ne reconnaît encore aucun profil. Une variable seule ne peut pas autoriser le fournisseur. Le refus volontaire avant checkout est un échec visible, sans droit de dépôt. Le futur branchement nécessitera un profil effectivement autorisé, le contrôle du quota, la sérialisation avec v9-verified-electroverse et un adaptateur de réponse limité aux champs de recharge. Ne jamais transmettre d’identifiants, en-têtes, données personnelles ou valeurs de transport au journal.
+
+Le mode verify-storage utilise exclusivement des réponses synthétiques internes au programme et le code historique épinglé. Le job d’écriture est limité au propriétaire sur main. Le journal Git est distinct du code et des anciens lots. Sous ev-fr-journal/fr-synthetic-<run>, chaque commit ajoute un répertoire lot-NNNNNN (raw.json et receipt.json) et déplace head.json par comparaison du parent exact. Les commits Git restent consultables après expiration des artefacts. Un nouveau checkout vérifie les empreintes et la filiation avant le prochain lot. Un rejeu sur la même référence déjà complète ne fait aucune requête et n’écrit rien. Les deux événements review-only sont des références à contrôler en aval. Aucun changement du site TCC.
