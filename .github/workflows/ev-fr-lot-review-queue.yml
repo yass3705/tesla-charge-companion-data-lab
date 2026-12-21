@@ -1,8 +1,8 @@
 name: Electroverse France completed-lot review queue
 on:
   push:
-    branches: [review/ev-fr-lot-queue]
-    paths: [.github/workflows/ev-fr-lot-review-queue.yml, scripts/ev_fr_lot_review_queue.mjs]
+    branches: [review/ev-fr-queue-admission]
+    paths: [scripts/ev_fr_incremental_rehearsal.mjs, scripts/ev_fr_existing_replacement.mjs, scripts/ev_fr_existing_replacement_cas.mjs, .github/workflows/ev-fr-lot-review-queue.yml, scripts/ev_fr_lot_review_queue.mjs]
   workflow_dispatch:
   schedule:
     - cron: '7,27,47 * * * *'
@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   qualify:
-    if: github.repository_id == '1339783323' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/review/ev-fr-lot-queue' && github.event_name == 'push'))
+    if: github.repository_id == '1339783323' && (github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/review/ev-fr-queue-admission' && github.event_name == 'push'))
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     env:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          sparse-checkout: scripts/ev_fr_lot_review_queue.mjs
+          sparse-checkout: scripts
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
@@ -39,6 +39,7 @@ jobs:
           mkdir "$work"
           cp scripts/ev_fr_lot_review_queue.mjs "$work/"
           cp checked/scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas}.mjs "$work/"
+          cp scripts/ev_fr_{incremental_rehearsal,existing_replacement,existing_replacement_cas}.mjs "$work/"
           cd "$work"
           lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
           prod=https://github.com/yass3705/tesla-charge-companion-production.git
@@ -89,7 +90,9 @@ jobs:
           node ev_fr_lot_review_queue.mjs "$MODE" journal "$JOURNAL_SHA" "$TCC_TIP" previous/queue.json plan.json
           jq -c '.qualify[]' plan.json > selected.ndjson
           : > decisions.ndjson
-          while IFS= read -r entry; do
+          cat > single.sh <<'STEP'
+          set -euo pipefail
+          entry="$1"
             export JOURNAL_LOT=$(jq -er .lot <<< "$entry")
             receipt=$(jq -er .receipt <<< "$entry")
             rm -f verified-replacement-inputs-local.json
@@ -98,10 +101,10 @@ jobs:
             existing=$(jq -er '.rows|length' verified-replacement-inputs-local.json)
             added=$(jq -er .stagedCount qualification.json)
             candidate=''
-            if (( existing > 0 )); then
+            if (( existing + added > 0 )); then
               node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
               candidate=$(jq -er .candidateSha staged-report.json)
-              if [[ "$MODE" == live-review && "$existing" == 2 ]]; then
+              if [[ "$MODE" == live-review ]]; then
                 node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
                 git -C production update-ref -d refs/tcc-local/ev-fr-lot-update "$TCC_TIP"
               fi
@@ -109,9 +112,18 @@ jobs:
             fi
             decision=no-change
             if (( existing + added > 0 )); then decision=requires-review; fi
-            jq -cn --argjson entry "$entry" --arg decision "$decision" --argjson added "$added" --argjson existing "$existing" --arg candidate "$candidate" '$entry+{decision:$decision,additionsForReview:$added,existingUpdatesForReview:$existing,candidateSha:$candidate,protectedWriterScope:($existing==2 and $added==0),publication:false}' >> decisions.ndjson
+            jq -cn --argjson entry "$entry" --arg decision "$decision" --argjson added "$added" --argjson existing "$existing" --arg candidate "$candidate" '$entry+{decision:$decision,additionsForReview:$added,existingUpdatesForReview:$existing,candidateSha:$candidate,protectedWriterScope:false,publication:false}' >> decisions.ndjson
+          STEP
+          : > held-errors
+          while IFS= read -r entry; do
+            if ! bash single.sh "$entry"; then
+              echo "::warning::Lot held for re-evaluation"
+              jq -r .lot <<< "$entry" >> held-errors
+            fi
+            rm -rf staged-update candidate-browser-review
           done < selected.ndjson
-          jq --slurpfile d decisions.ndjson '.decisions=(.decisions+$d|sort_by(.lot)) | del(.qualify)' plan.json > published-review/queue.json
+          jq -s . held-errors > published-review/retry.json
+          jq --slurpfile d decisions.ndjson --slurpfile errors published-review/retry.json '.retry=$errors[0] | .decisions=(.decisions+$d|sort_by(.lot)) | del(.qualify)' plan.json > published-review/queue.json
           if [[ "$MODE" == live-review ]]; then
             current=$(git ls-remote --exit-code https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cut -f1)
             [[ "$current" == "$TCC_TIP" ]] || { echo 'TCC pointer moved; next run recomputes from new parent'; exit 1; }
@@ -120,7 +132,7 @@ jobs:
             node ev_fr_lot_review_queue.mjs "$MODE" journal "$JOURNAL_SHA" "$TCC_TIP" published-review/queue.json retry.json
             jq -e '(.qualify|length)==0 and (.decisions|length)==3' retry.json >/dev/null
           fi
-          jq -c '{parent,journal,generation,publication,decisions,held,backlog}' published-review/queue.json
+          jq -c '{parent,journal,generation,publication,decisions,held,backlog,retry}' published-review/queue.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ev-fr-review-queue
