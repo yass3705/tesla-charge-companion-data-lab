@@ -42,11 +42,13 @@ export async function runJournal({remote,generation,expected,produce,clock=Date.
     check(paths.length===1+2*restored.count&&restored.count===head.count);
     return restored;
   }
-  let base=await scratch(d=>tip(d)),writes=0;
+  let base=await scratch(d=>tip(d)),writes=0,recoveryOnly=false;
   for(;writes<limit;writes++){
     const next=await scratch(async dir=>{
       const {state,parent,count}=await checkout(dir,base);
-      if(writes&&state?.stop)return null;
+      // A new dispatch starting on outstanding pages drains only those pages.
+      if(!writes)recoveryOnly=!!state?.retry.length;
+      if((writes&&state?.stop)||(recoveryOnly&&!state.retry.length))return null;
       const request=state?plan(state,clock()):{inventory:true};
       if(!request)return null;
       check(tip(dir)===base);
