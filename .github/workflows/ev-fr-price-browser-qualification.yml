@@ -50,3 +50,10 @@ jobs:
           cd "$RUNNER_TEMP/tcc-ev-browser"
           npm install --no-save --ignore-scripts playwright@1.56.1
           node ev_fr_browser_qualification.mjs
+      - name: Recompute whole package with real UTC and refuse release output
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/tcc-ev-browser"
+          EV_PUBLICATION=false TCC_NATIVE_ISSUER_MODE=qualification-live-clock TCC_HISTORICAL_G5_DRAFT=1 PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json > native-dossier-summary.json
+          node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs";const d=JSON.parse(fs.readFileSync("ev-fr-native-dossier-non-promotable.json"));assert.equal(d.schema,"data-lab/ev-fr-native-dossier/v1");assert.equal(d.decision,"qualification-only");assert(!d.admitted&&!d.publication&&!d.historicalClock);assert(Math.abs(Date.now()-Date.parse(d.checkedAt))<120000);assert(d.count>0&&d.count<=87);console.log(JSON.stringify(d));'
