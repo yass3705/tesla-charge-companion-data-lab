@@ -83,12 +83,19 @@ dg={norm(row[2]):coords(row[3]) for row in rawrows}
 og,tg={},{}
 
 prefix='runtime/data/v9/switzerland-'
+from collections import defaultdict
+operator={}
+rawold=set()
+forms=defaultdict(set)
 old=Counter()
 for tile in load(prefix+'static/manifest.json')['tiles']:
     for s in load(prefix+'static/'+tile['file']):
         for group in s[8] or []:
             for ev in group[6] or []:
                 old[norm(ev)]+=1
+                operator[norm(ev)]=s[5]
+                rawold.add(ev)
+                forms[norm(ev)].add(ev)
                 tg[norm(ev)]=s[3:5]
 offers=load(prefix+'offers.json')
 loc,lp=pages('locations',get)
@@ -175,13 +182,44 @@ for state in ('single','missing'):
     except urllib.error.HTTPError as err:
         if err.code!=404:raise
         checks[state]=dict(http=404)
-report=dict(checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
+grid=defaultdict(list)
+def cell(a,b):return int(a*1000),int(b*1000)
+rawnew=set()
+uids=set()
+for l in loc:
+    for e in l.get('evses') or []:
+        if e.get('evse_id'):rawnew.add(e['evse_id'])
+        if e.get('uid'):uids.add(norm(e['uid']))
+    try:a,b=[float(l['coordinates'][z]) for z in ('latitude','longitude')]
+    except (TypeError,KeyError,ValueError):continue
+    grid[cell(a,b)].append((a,b,l))
+gap=Counter()
+operators=defaultdict(Counter)
+examples={}
+for k in sorted(old.keys()-seen.keys()):
+    op=str(operator[k])
+    try:
+        a,b=map(float,tg[k])
+        i,j=cell(a,b)
+        near=[l for x in range(i-1,i+2) for y in range(j-1,j+2) for c,d,l in grid[x,y] if math.hypot((a-c)*111320,(b-d)*111320*math.cos(math.radians(a)))<=20]
+        es=[e for l in near for e in l.get('evses') or []]
+        cat='far' if not near else 'empty' if not es else 'missingId' if any(not norm(e.get('evse_id')) for e in es) else 'other'
+    except (TypeError,ValueError):cat='badGPS'
+    for field in ['total',cat,'DIEMO' if k in diemo else 'noDIEMO']:
+        gap[field]+=1
+        operators[op][field]+=1
+    gap['duplicate']+=old[k]>1
+    gap['uidHint']+=k in uids
+    examples.setdefault(cat,(op,k))
+print('BREAKDOWN',gap,examples,'rawShared',len(rawold&rawnew),'blank',old[''],'collisions',sum(len(v)>1 for v in forms.values()))
+for op in sorted(operators,key=lambda o:-operators[o]['total'])[:12]:print('DELTA',op,dict(operators[op]))
+report=dict(gapByOperator=operators,checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
     checkedAt=now.isoformat(),pages=dict(locations=lp,tariffs=tp),countries=countries,totals=totals,operators=stats,
     updated={k:{n:[min(v),max(v)] for n,v in m.items()} for k,m in dates.items()},samples=samples,
     uniqueTariffsUsed=len(used),unresolvedTariffKeys=len(missing),diemo=diff(diemo),diemoAt=receipt['sourceRetrievedAt'],
     tcc=diff(old),base=os.environ['PIN'],unchangedOffers={k:len(offers.get(k,[])) for k in ('directOffers','subscriptionOffers','emspOffers')},
     offerSha=hashes[prefix+'offers.json'],removed=[],priceUpdates=[])
-print('REPORT',json.dumps({k:v for k,v in report.items() if k not in ('operators','updated','pages')}))
+print('REPORT',json.dumps({k:v for k,v in report.items() if k not in ('operators','updated','pages','gapByOperator')}))
 for k in sorted(stats):
     print('CPO',k,stats[k]['locations'],stats[k]['connectors'],stats[k]['single'],stats[k]['missing'],stats[k]['site_older'],stats[k]['price_older'])
 (root/'ofen-report.json').write_text(json.dumps(report,indent=2))
