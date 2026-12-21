@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -22,6 +23,23 @@ export function recommend(row,{generation,origin,now}){
  }
  return 'unknown_no_action';
 }
+// Establish structural continuity only; no assertion that a stored provider cursor is still valid.
+export function archivedCursor(id,pages,origin){
+ if(!Array.isArray(pages)||!pages.length||!hash(origin))return null;
+ const seen=new Set(),cursors=new Set();let after=null,utc=0;
+ for(const p of pages){
+   const d=p.detail, e=d?.evses, info=e?.pageInfo, t=Date.parse(p.observedAt);
+   if(p.after!==after||String(d?.chargingLocationPk)!==id||!Number.isFinite(t)||t<utc||
+     info?.hasNextPage!==true||typeof info.endCursor!=='string'||!info.endCursor||cursors.has(info.endCursor)||
+     !Array.isArray(e.edges)||!e.edges.length)return null;
+   for(const edge of e.edges){
+     if(edge.node?.pk==null||seen.has(String(edge.node.pk)))return null;seen.add(String(edge.node.pk));
+   }
+   after=info.endCursor;cursors.add(after);utc=t;
+ }
+ return {locationId:id,generation:gen,sourceReceipt:origin,savedPagesHash:createHash('sha256').update(JSON.stringify(pages)).digest('hex'),
+   hasNext:true,cursor:after};
+}
 export async function inspect(root,now=Date.now()){
  const readJson=async(path)=>JSON.parse(await readFile(join(root,path)));
  const first=await readJson('lot-000000/raw.json');
@@ -35,7 +53,10 @@ export async function inspect(root,now=Date.now()){
    assert.equal(raw.synthetic,false);
    for(const p of raw.result.checkpoint.pending) if(deferred.has(p.id)){
      // Raw pilot pending rows carry reasons. Never infer identity, status or cursor from a neighboring site's evidence.
-     assert(!done.has(p.id));last.set(p.id,{id:p.id,reason:p.reason});
+     assert(!done.has(p.id));
+     const evidence=raw.result.checkpoint.pageEvidence.filter(e=>e.id===p.id);
+     const provenCursor=p.reason==='page_budget'&&evidence.length===1?archivedCursor(p.id,evidence[0].pages,parent):null;
+     last.set(p.id,{id:p.id,reason:p.reason,provenCursor});
    }
  }
  assert.equal(last.size,174);
@@ -47,6 +68,6 @@ export async function inspect(root,now=Date.now()){
  }
  assert.equal(reasons.page_budget,15);assert.equal(reasons.provider_site_graphql_error,159);
  return {scope:'offline-only',providerCalls:0,published:false,admissibleRecovered:0,originalCounters:{verified:5520,deferred:174,remaining:0},
-  noVerifiedSiteRescheduled:true,notAnExecutionQueue:true,reasons,actions:counts};
+  noVerifiedSiteRescheduled:true,notAnExecutionQueue:true,cursorCurrentValidityVerified:false,reasons,actions:counts};
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)console.log(JSON.stringify(await inspect(process.argv[2])));
