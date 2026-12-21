@@ -1,0 +1,72 @@
+name: DIEMO CH replay
+on:
+  push:
+    branches: [audit/diemo-only-17-dec]
+    paths: ['scripts/replay_diemo.py','.github/workflows/replay-diemo.yml','scripts/swiss_national_input.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  swiss:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: 155db22065f52eef36ac221125438dbd1069122a
+          path: production
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: DIEMO input guard
+        shell: python
+        run: |
+          import json
+          from scripts.swiss_national_input import validate
+          for b in [b'{"EVSEData":[]}',b'{"EVSEData":[',b'{}']:
+              try:validate(b)
+              except ValueError:continue
+              raise AssertionError("bad data accepted")
+          validate(b'{"EVSEData":[{"OperatorID":"CH","EVSEDataRecord":[{"EvseID":"test"}]}]}')
+      - name: One bounded public GET
+        shell: python
+        run: |
+          from scripts.swiss_national_input import acquire
+          from pathlib import Path
+          try:print(acquire(Path("check")))
+          except Exception as e:print("HELD",type(e).__name__,str(e)[:140])
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTRY: CH
+        working-directory: production
+        run: |
+          set -euo pipefail
+          pin=5aafa7662f030679eb005a9d58b662ed0f0453c7
+          test "$(git ls-remote origin refs/heads/v9-public-data | cut -f1)" = "$pin"
+          git fetch --depth=2 origin "$pin"
+          curl -fsS --retry 2 https://yass3705.github.io/tesla-charge-companion-production/v9-production-shell/bridge.js -o "$RUNNER_TEMP/bridge.js"
+          grep -F 'v9-public-data/current.json' "$RUNNER_TEMP/bridge.js"
+          curl -fsS https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/v9-public-data/current.json -o "$RUNNER_TEMP/public.json"
+          git show "$pin:current.json" | cmp - "$RUNNER_TEMP/public.json"
+          export PIN=$pin
+          export PARENT=$(git rev-parse FETCH_HEAD^)
+          git archive FETCH_HEAD current.json data-manifest.json runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -xf - -C "$RUNNER_TEMP"
+          ids=""
+          case "$COUNTRY" in
+            CH) ids="17422231771 17355128090 17299766639 17207827776 17095146676 17005385939" ;;
+          esac
+          for id in $ids; do
+            gh api "repos/yass3705/tesla-charge-companion-data-lab/actions/artifacts/$id" > "$RUNNER_TEMP/$id.json"
+            gh api "repos/yass3705/tesla-charge-companion-data-lab/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+          done
+          echo "PIN=$pin" >> "$GITHUB_ENV"
+      - run: PYTHONPATH=production/scripts python scripts/replay_diemo.py
+      - run: test "$(git -C production ls-remote origin refs/heads/v9-public-data | cut -f1)" = "$PIN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diemo-identity
+          path: ${{ runner.temp }}/candidate
+          if-no-files-found: error
