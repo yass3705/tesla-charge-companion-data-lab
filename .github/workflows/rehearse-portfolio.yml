@@ -52,10 +52,15 @@ jobs:
               for v in s['sourceStationIds']:cross[v.split(':')[-1]]=s['operator']
           print('CPO',sum(cross[r[col]]==r[op] for r in rows if r[col] in old),len(set(ops)&set(before)))
           detail=collections.defaultdict(collections.Counter)
-          for r in rows:
+          for k,r in unique.items():
+              if k in conflicts:continue
               detail[hashlib.sha256(r[op].encode()).hexdigest()].update(dict(stations=1,points=int(r[plugs] or 0),existing=int(r[col] in old)))
           import re,unicodedata
           def normal(v):return ' '.join(unicodedata.normalize('NFKC',v).casefold().split())
+          unique={r[col]:r for r in rows}
+          conflicts={r[col] for r in rows if unique[r[col]]!=r}
+          print('UNIQUE',len(conflicts),sum(int(r[plugs]) for k,r in unique.items() if k not in conflicts),sum(int(r[plugs]) for r in rows if r[col] in conflicts))
+          print('PRICE_SCOPE',[(k,sum(v for name,v in ops.items() if k in name.casefold())) for k in ('aral','fastned','enbw','allego','e.on','totalenergies','shell','mer','tesla')])
           refs={r[col]:r for r in rows if ids[r[col]]==1}
           assessed=counts()
           plans=counts()
@@ -68,10 +73,11 @@ jobs:
           print('MATCH',assessed,plans)
           print('REGISTER',counts(r['Status'] for r in rows),sum('tesla' in r[op].lower() for r in rows))
           print('DUPLICATES',sum(len(set(tuple(r.values()) for r in rows if r[col]==k))==1 for k in list(k for k in ids if ids[k]>1)))
+          print('RATES',counts((r['Art der Ladeeinrichtung'],r['Nennleistung Ladeeinrichtung [kW]']) for r in unique.values() if 'aral pulse' in r[op].casefold()).most_common(5))
           with gzip.open('inventory.json.gz','wt') as out:
-              json.dump(dict(source='Bundesnetzagentur 2026-12-08',sha256=hashlib.sha256(raw).hexdigest(),rows=[dict(id=r[col],operatorHash=hashlib.sha256(r[op].encode()).hexdigest(),status=r['Status'],points=r[plugs],connectors={k:v for k,v in r.items() if k and k.startswith(('Steckertypen','Nennleistung Stecker','EVSE-ID')) and v}) for r in rows]),out)
+              json.dump(dict(source='Bundesnetzagentur 2026-12-08',sha256=hashlib.sha256(raw).hexdigest(),conflicts=sorted(conflicts),rows=[dict(id=r[col],operatorHash=hashlib.sha256(r[op].encode()).hexdigest(),status=r['Status'],points=r[plugs],connectors={k:v for k,v in r.items() if k and k.startswith(('Steckertypen','Nennleistung Stecker','EVSE-ID')) and v}) for k,r in unique.items() if k not in conflicts]),out)
           with open('delta.json','w') as f:
-              json.dump(dict(perOperator=detail,added=sorted(ids.keys()-old),unseen=sorted(old-ids.keys()),publication=False),f)
+              json.dump(dict(perOperator=detail,added=sorted(ids.keys()-old-conflicts),unseen=sorted(old-ids.keys()),publication=False),f)
       - uses: actions/upload-artifact@v4
         with:
           name: de-delta
