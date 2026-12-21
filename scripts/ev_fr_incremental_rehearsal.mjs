@@ -44,7 +44,7 @@ const {p,tiles,overlay,pinned,dataManifest,verifiedOrigin}=baseLineForQualificat
 const draftCounts={};
 assert.equal(engine.evaluateOffer({id:'local-control-missing-tariff',pricing:{}},cases[0]).complete,false);
 const exactPrice=(pricing)=>JSON.stringify(pricing,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-const equivalentGridFingerprint=[], differingExisting=[];
+const equivalentGridFingerprint=[], differingExisting=[], verifiedReplacementInputs=[];
 for(const x of found){
  const status=x.source.status;
  const target=x.previous?'known':'new';
@@ -71,6 +71,12 @@ for(const x of found){
    out.comparedKnownEngineCases+=cases.length;
    const exact=exactPrice(v.pricing)===exactPrice(x.previousOffers[0].pricing);
    if(exact)equivalentGridFingerprint.push(x.id);
+   else if(status==='AVAILABLE'||status==='CHARGING') verifiedReplacementInputs.push({
+     id:x.id,prior:x.previousOffers[0],fresh:v,lotReceipt:targetReceipt,
+     observedAt:x.source.observedAt,sourceRawSha256:x.source.sourceRawSha256,
+     expectedSimulation:after[0].totalEur,
+     latitude:x.point.lat,longitude:x.point.lon
+   });
    if(before.every((r,i)=>Math.abs(r.totalEur-after[i].totalEur)<1e-6))out.scenarioEquivalent++;
    else {out.scenarioChanged++;if(differingExisting.length<8)differingExisting.push({id:x.point.id,station:x.example.station,exactWholeGrid:exact,before:before.map(r=>r.totalEur),after:after.map(r=>r.totalEur)});}
    continue;
@@ -149,6 +155,7 @@ if(browserRun){
 const browserFixtures={source:'pinned-deployed-pricing-engine',previewOnly:true,sessions:cases,
   positive:previewSamples.map(o=>({offer:o,expect:cases.map(s=>engine.evaluateOffer(o,s).totalEur)})),
   control:[{offer:{id:'local-control-missing-tariff',pricing:{}},complete:false}]};
+writeFileSync('verified-replacement-inputs-local.json',JSON.stringify({publication:false,lot:offset,lotReceipt:targetReceipt,rows:verifiedReplacementInputs}));
 writeFileSync('local-tcc-engine-fixtures.json',JSON.stringify(browserFixtures,null,2));
 if(liveClock){
  const rows=localRows.map(o=>liveEvidence.get(n(o.evseIds[0]))??liveEvidence.get(o.evseIds[0]));
