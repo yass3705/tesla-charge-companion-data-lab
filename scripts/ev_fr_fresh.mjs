@@ -148,7 +148,7 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
           }
           console.log('IRVE_REVIEW',JSON.stringify(review));
         }
-        await reservation({generation,number:count-1,stage:'verified',review,versions:Object.fromEntries(versions??[]),stop:state.stop,due:Math.max(state.due,due),base});
+        await reservation({generation,number:count-1,stage:'verified',review,retryable:state.stop==='provider_transport_budget'&&state.retry.length>0,versions:Object.fromEntries(versions??[]),stop:state.stop,due:Math.max(state.due,due),base});
       }});
     stop=summary.stop;
     await record();

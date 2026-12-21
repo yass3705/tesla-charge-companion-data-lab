@@ -22,6 +22,7 @@ export async function reserve(url,event){
     git(dir,'init','-q');
     const tip=()=>git(dir,'ls-remote','--refs',url,ref).split(/\s+/)[0];
     const base=tip();
+    if(event.expected!==undefined)check(base===event.expected);
     const versions=event.versions??{};
     if(base){
       git(dir,'fetch','-q','--depth=1',url,ref);
@@ -31,7 +32,8 @@ export async function reserve(url,event){
       check(old.generation===event.generation);
       if(event.stage==='in-flight'){
         Object.assign(versions,old.versions??{});
-        const boundedResume=old.stop==='provider_transport_budget'&&old.number===1&&
+        const boundedResume=(old.number>=9&&old.generation==='fr-live-20261221-01'&&old.retryable===true&&
+          old.stop==='provider_transport_budget'&&old.run!==event.run&&event.expected===base)||old.stop==='provider_transport_budget'&&old.number===1&&
           old.base==='efd605009de487554069470cf073e9d76c1ab073'&&
           old.review?.pin==='a2fde4c84dd714a46af5f70981f559bd56223a191adc83cc3272b3a3e52c8866'&&
           old.generation==='fr-live-20261221-01'&&old.run!==event.run;
@@ -49,9 +51,14 @@ export async function reserve(url,event){
   });
 }
 
-export async function dispatch({kind,id,source,run,attempt,url=remote,revision}){
+export async function dispatch({kind,id,source,run,attempt,url=remote,revision,parent}){
   supplierGate(kind,id);
-  const reservation=event=>reserve(url,{...event,run,attempt,revision});
+  let first=true;
+  const reservation=event=>{
+    const expected=first?parent:undefined;
+    first=false;
+    return reserve(url,{...event,run,attempt,revision,expected});
+  };
   const summary=await temp(root=>collectProfile({kind,id,source,root,remote:url,run,reservation}));
   if(kind==='fixture')check(summary.verified===201&&!summary.remaining&&!summary.stop&&summary.reviews===2);
   console.log(kind==='fixture'?'SYNTHETIC ONLY':'FR provider journal',JSON.stringify(summary));
