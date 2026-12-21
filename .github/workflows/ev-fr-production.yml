@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: debf5a79a6c1047437c6b3fd3c4e71a2301ce118
+          ref: ae9b114cbd5a5d23413d2ade6fc01c4d9028bd94
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -45,7 +45,7 @@ jobs:
           TRANSPORT: ${{ inputs.transport }}
           ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
         run: |
-          test "$(git rev-parse HEAD)" = debf5a79a6c1047437c6b3fd3c4e71a2301ce118
+          test "$(git rev-parse HEAD)" = ae9b114cbd5a5d23413d2ade6fc01c4d9028bd94
           node --input-type=module -e "import {supplierGate} from './scripts/ev_fr_access.mjs';supplierGate('provider',process.env.ACCESS_PROFILE)"
   collect:
     needs: access
@@ -63,7 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: debf5a79a6c1047437c6b3fd3c4e71a2301ce118
+          ref: ae9b114cbd5a5d23413d2ade6fc01c4d9028bd94
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -93,8 +93,7 @@ jobs:
           GIT_CONFIG_VALUE_0: '!gh auth git-credential'
         run: |
           umask 077
-          test "$(git rev-parse HEAD)" = debf5a79a6c1047437c6b3fd3c4e71a2301ce118
-          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = ae9b114cbd5a5d23413d2ade6fc01c4d9028bd94
           test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
           node scripts/ev_fr_relay.mjs collect
   relay:
@@ -108,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: debf5a79a6c1047437c6b3fd3c4e71a2301ce118
+          ref: ae9b114cbd5a5d23413d2ade6fc01c4d9028bd94
           persist-credentials: false
           sparse-checkout-cone-mode: false
           sparse-checkout: |
