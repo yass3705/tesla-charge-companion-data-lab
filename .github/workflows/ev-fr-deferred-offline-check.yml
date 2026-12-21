@@ -1,0 +1,27 @@
+name: Electroverse deferred offline plan only
+on:
+  push:
+    branches: [review/ev-fr-deferred-offline-20261221]
+    paths: [.github/workflows/ev-fr-deferred-offline-check.yml, scripts/ev_fr_deferred_offline.mjs, tests/ev_fr_deferred_offline.test.mjs]
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/review/ev-fr-deferred-offline-20261221'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tests
+      - name: Test rules and reconstruct exact deferred group offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/ev_fr_deferred_offline.test.mjs
+          git -c credential.helper= clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git "$RUNNER_TEMP/journal"
+          git -C "$RUNNER_TEMP/journal" checkout -q --detach 313b109b2b68558766de941fa3c567b33e959670
+          node scripts/ev_fr_deferred_offline.mjs "$RUNNER_TEMP/journal"
