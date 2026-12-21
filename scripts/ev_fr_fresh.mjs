@@ -95,7 +95,7 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
           if(stop!=='access')stop=proof.halt||'incomplete';
           await record();
           await persist();
-          await reservation({generation,number,stage:'blocked',stop,due});
+          await reservation({generation,number,stage:'blocked',stop,due,inventory:{attempts:proof.attempts,verified:proof.verifiedTiles,failed:proof.failed,halt:proof.halt,startedAt:proof.startedAt,endedAt:proof.endedAt}});
           throw Error('inventory stopped');
         }
         check(!due||clock()>=due);
