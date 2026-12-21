@@ -6,7 +6,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import {reviewHistoricalExactDraft,EVIDENCE_PATH} from './ev_fr_historical_exact_g5_draft.mjs';
 import { qualifyGrid, publishedCompiler } from './ev_fr_pricing_qualification.mjs';
-import { found, baseLineForQualification,offset,targetReceipt,targetIds } from './ev_fr_incremental_replay.mjs';
+import { found, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay.mjs';
 
 const fileRequire=createRequire(import.meta.url);
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -166,7 +166,7 @@ if(liveClock){
   overlayManifestSha256:sha(readFileSync(reviewDir+'/inner.json'))
  }));
 }
-console.log(JSON.stringify({liveClock,lot:offset,lotReceipt:targetReceipt,lotSites:targetIds.size,scope:'non-promotable local qualification',parserBlob:sha(establishedSource),
+console.log(JSON.stringify({identityCensus:result.counts,strictIdentityCensus:result.strictCounts,liveClock,lot:offset,lotReceipt:targetReceipt,lotSites:targetIds.size,scope:'non-promotable local qualification',parserBlob:sha(establishedSource),
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
