@@ -68,7 +68,7 @@ async function main(){
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   main().catch(error=>{
-    const reason=['NO_VERIFIED_ACCESS','UNREVIEWED_PROFILE','EXPIRED_PROFILE','PROFILE_CALL_LIMIT',
+    const reason=['MISSING_HISTORICAL_CONFIGURATION','NO_VERIFIED_ACCESS','UNREVIEWED_PROFILE','EXPIRED_PROFILE','PROFILE_CALL_LIMIT',
       'QUOTA_NOT_CONFIRMED','GUARD_MISMATCH'].includes(error.message)?error.message:'DISPATCH_REFUSED';
     console.error('::error::'+reason);
     process.exitCode=1;

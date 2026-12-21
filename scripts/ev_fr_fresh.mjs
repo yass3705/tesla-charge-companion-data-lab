@@ -99,7 +99,7 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
           throw Error('inventory stopped');
         }
         check(!due||clock()>=due);
-        return {synthetic,diagnostics:summarize(trace),inventory:await load(join(out,'inventory-v2.json')),proof};
+        return {synthetic,...(synthetic?{}:{selection:'interior-v1'}),diagnostics:summarize(trace),inventory:await load(join(out,'inventory-v2.json')),proof};
       }
       const startedAt=iso(clock());
       let offset=0;
@@ -125,6 +125,11 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
       due=Math.max(waitUntil,result.proof.resumeNotBeforeUtc?Date.parse(result.proof.resumeNotBeforeUtc):0);
       check(Number.isFinite(due));
       const retained=new Set(result.checkpoint.verified.map(x=>x.id));
+      for(const row of result.checkpoint.verified){
+        if(!request.paged.includes(row.id))continue;
+        const site=fragments.flatMap(f=>f.sites).find(x=>String(x.chargingLocationPk)===row.id);
+        if(site)row.detail={...site,...row.detail};
+      }
       const incomplete=fragments.map(x=>({...x,sites:x.sites.filter(site=>
         !retained.has(String(site.chargingLocationPk)))})).filter(x=>x.sites.length);
       return {synthetic,request,result,incomplete,diagnostics:summarize(trace,result.checkpoint),startedAt,endedAt:iso(clock()),quotaUntil:iso(due)};

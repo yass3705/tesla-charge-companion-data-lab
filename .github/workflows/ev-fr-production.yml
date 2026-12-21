@@ -39,10 +39,11 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           TRANSPORT: ${{ inputs.transport }}
-          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
         run: node scripts/ev_fr_entry.mjs check
   collect:
     needs: access
+    environment: electroverse-private-restore
     if: needs.access.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 55
@@ -74,7 +75,8 @@ jobs:
         env:
           MODE: ${{ inputs.mode }}
           TRANSPORT: ${{ inputs.transport }}
-          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
+          ELECTROVERSE_API_KEY: ${{ inputs.transport == 'provider' && secrets.ELECTROVERSE_API_KEY || '' }}
           GH_TOKEN: ${{ github.token }}
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: credential.helper
