@@ -25,14 +25,18 @@ export function replaceOffer(e,incoming,{now,lotReceipt}){
   assert.equal(incoming.lotReceipt,lotReceipt);assert(hex(lotReceipt)&&hex(incoming.sourceRawSha256));
   assert.equal(v.metadata.checkedAt,incoming.observedAt);
   assert(['AVAILABLE','CHARGING'].includes(v.metadata.sourceStatus));
-  const checkedAt=e.metadata?.checkedAt;
+  const checkedAt=e.metadata?.checkedAt??e.metadata?.fetchedAt;
+  // This is the source observation in the old production tariff, not the snapshot date.
+  assert.equal(String(e.metadata.electroverseLocationPk),String(incoming.locationPk));
+  assert.equal(String(e.metadata.electroverseEvsePk),String(incoming.unitPk));
   // Do not infer the timestamp of an older price from job execution or publication time.
   const old=Date.parse(checkedAt??''), next=Date.parse(incoming.observedAt);
   assert(Number.isFinite(old)&&old<next&&next<=now&&now-next<=7*864e5,'missing or nonmonotone tariff observation timestamp');
   assert(changedPricing(e.pricing,v.pricing));
   assert(v.pricing?.rules?.length>0&&v.pricing.rules.every(rule=>rule.currency==='EUR'&&rule.billing==='kwh'&&rule.pricePerKwh>0));
   return {...e,pricing:v.pricing,metadata:{...e.metadata,checkedAt:incoming.observedAt,
-    tariffUpdateEvidence:{kind:'historical-exact-verified',lotReceipt,sourceRawSha256:incoming.sourceRawSha256}}};
+    tariffUpdateEvidence:{kind:'historical-exact-verified',lotReceipt,sourceRawSha256:incoming.sourceRawSha256,
+      previousObservedAt:checkedAt,normalizedGridSha256:sha(encode(v.pricing))}}};
 }
 export function stageExisting(base,proposal,dest,now=Date.now()){
  assert.equal(proposal.publication,false);assert(Number.isSafeInteger(proposal.lot)&&proposal.lot>0);
