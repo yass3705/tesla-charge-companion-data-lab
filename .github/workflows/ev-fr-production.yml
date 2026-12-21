@@ -1,0 +1,104 @@
+name: Electroverse France — acquisition et journal Data Lab
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'collect exige un accès fournisseur vérifié. verify-storage écrit uniquement des données fictives.'
+        type: choice
+        options: [collect, verify-storage]
+        default: collect
+        required: true
+      transport:
+        description: 'provider exige une autorisation vérifiée. fixture utilise des réponses fictives.'
+        type: choice
+        options: [provider, fixture]
+        default: provider
+        required: true
+permissions: {}
+jobs:
+  access:
+    if: >-
+      inputs.transport == 'provider' && inputs.mode == 'collect' && github.repository_id == '1339783323' &&
+      github.ref == 'refs/heads/qualify/v9-ev-provider-first-20261206' && github.actor == 'yass3705' &&
+      github.triggering_actor == 'yass3705'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - name: Vérifier le profil avant ouverture du transport
+        env:
+          MODE: ${{ inputs.mode }}
+          TRANSPORT: ${{ inputs.transport }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
+        run: |
+          test "$(git rev-parse HEAD)" = 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          node --input-type=module -e "import {supplierGate} from './scripts/ev_fr_access.mjs';supplierGate('provider',process.env.ACCESS_PROFILE)"
+  collect:
+    needs: access
+    environment: electroverse-private-restore
+    if: needs.access.result == 'success' && github.ref == 'refs/heads/qualify/v9-ev-provider-first-20261206'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    concurrency:
+      group: ${{ inputs.transport == 'provider' && 'v9-verified-electroverse' || 'ev-fr-collect-fixture' }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/ev_provider_*.mjs
+            /scripts/lib/electroverse_*.mjs
+      - name: Inventaire France neuf et deux lots avec relecture
+        env:
+          MODE: ${{ inputs.mode }}
+          TRANSPORT: ${{ inputs.transport }}
+          ACCESS_PROFILE: ${{ vars.EV_FR_ACCESS_PROFILE || 'historical' }}
+          ELECTROVERSE_API_KEY: ${{ inputs.transport == 'provider' && secrets.ELECTROVERSE_API_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          umask 077
+          test "$(git rev-parse HEAD)" = 1c172b3ec12b314613a0d8ad2836a47d225ecd07
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          node --input-type=module <<'JS'
+          import {dispatch} from './scripts/ev_fr_entry.mjs';
+          import {resolve} from 'node:path';
+          const e=process.env;
+          try {
+            const result=await dispatch({kind:'provider',id:e.ACCESS_PROFILE,source:resolve('historical'),
+              run:e.GITHUB_RUN_ID,attempt:e.GITHUB_RUN_ATTEMPT,revision:'1c172b3ec12b314613a0d8ad2836a47d225ecd07'});
+            if(result.stop||!result.verified||result.reviews<2)throw Error('INCOMPLETE');
+          }catch(err){
+            const known=['MISSING_HISTORICAL_CONFIGURATION','INCOMPLETE','inventory stopped','QUOTA_NOT_CONFIRMED','DISPATCH_REFUSED','unverified FR checkpoint'];
+            console.error('::error::'+(known.includes(err.message)?err.message:'FR_COLLECTION_STOPPED'));
+            process.exitCode=1;
+          }
+          JS
