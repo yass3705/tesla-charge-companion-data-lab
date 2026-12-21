@@ -869,3 +869,6 @@ Vérifier les runs et les références exactes après chaque fusion, en conserva
 
 ## 21 décembre 2026 — Sortie historique Electroverse FR
 Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. Journal Git dans Data Lab. Mode collect fermé en attente de preuve d’accès fournisseur. Mode verify-storage réservé aux données fictives.
+
+## 21 décembre 2026 — Raccordement FR hors réseau
+Voir FR_HISTORY_OUTPUT.md, branche draft/fr-fresh-bridge. Inventaire neuf simulé uniquement. Aucun import ou appel réel.

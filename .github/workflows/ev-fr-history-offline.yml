@@ -1,10 +1,12 @@
 name: FR historical collector output contract (synthetic only)
 on:
   push:
-    branches: [draft/fr-history-journal]
+    branches: [draft/fr-fresh-bridge]
     paths:
       - .github/workflows/ev-fr-history-offline.yml
       - scripts/ev_fr_after.mjs
+      - scripts/ev_fr_fresh.mjs
+      - scripts/ev_fr_diagnostics.mjs
       - scripts/ev_fr_store.mjs
       - .github/workflows/ev-fr-production.yml
       - tests/ev_fr_after.test.mjs
@@ -15,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/fr-history-journal'
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/fr-fresh-bridge'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -25,6 +27,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/ev_fr_after.mjs
+            /scripts/ev_fr_fresh.mjs
+            /scripts/ev_fr_diagnostics.mjs
             /scripts/ev_fr_store.mjs
             /tests/ev_fr_after.test.mjs
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -39,6 +43,7 @@ jobs:
       - name: Run historical inventory and batches with injected synthetic responses
         env:
           HISTORY_DIR: historical
+          GIT_ALLOW_PROTOCOL: file
         run: |
           umask 077
           node --test tests/ev_fr_after.test.mjs

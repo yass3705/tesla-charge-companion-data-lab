@@ -83,8 +83,11 @@ function apply(s,data){
   check(unique([...s.done,...s.queue,...s.deferred]));
 }
 
-function receipt(generation,i,previous,raw,s){
-  return {schema:'fr-history/v1',generation,number:i,source:SOURCE,previous,
+function receipt(generation,i,previous,raw,s,diagnostics){
+  const event=JSON.parse(raw);
+  const audit=diagnostics?{diagnostics,startedAt:event.startedAt??event.proof.startedAt,
+    endedAt:event.endedAt??event.proof.endedAt,pause:s.stop??(s.due>s.at?'wait':'none')}: {};
+  return {...audit,schema:'fr-history/v1',generation,number:i,source:SOURCE,previous,
           rawSha256:sha(raw),stateSha256:sha(encode(s)),verified:s.done.length,
           remaining:s.queue.length,deferred:s.deferred.length,stop:s.stop,due:s.due,
           publication:false,imported:false};
@@ -101,7 +104,7 @@ export async function read(root,generation,expected,pin){
     const raw=await readFile(join(dir,'raw.json')),data=JSON.parse(raw);
     if(i===0)state=inventory(data,expected);else apply(state,data);
     const b=await readFile(join(dir,'receipt.json'));
-    check(b.equals(encode(receipt(generation,i,parent,raw,state))));
+    check(b.equals(encode(receipt(generation,i,parent,raw,state,JSON.parse(b).diagnostics))));
     parent=sha(b);
   }
   check(parent===pin);
@@ -115,10 +118,11 @@ export async function append(root,generation,expected,pin,data){
   await mkdir(lock,{mode:0o700});
   try{
     const {state,count}=await read(root,generation,expected,pin);
-    const raw=encode(data);
+    const {diagnostics,...payload}=data;
+    const raw=encode(payload);
     if(count)apply(state,data);
     const next=count?state:inventory(data,expected);
-    const b=encode(receipt(generation,count,pin,raw,next));
+    const b=encode(receipt(generation,count,pin,raw,next,diagnostics));
     const tmp=await mkdtemp(join(root,'.draft-'));
     for(const [file,bytes] of [['raw.json',raw],['receipt.json',b]]){
       await writeFile(join(tmp,file),bytes,{flag:'wx',mode:0o600,flush:true});
