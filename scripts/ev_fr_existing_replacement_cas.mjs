@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFileSync as read,writeFileSync as write,copyFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+const [base,stage,witness]=process.argv.slice(2);
+const e=JSON.parse(read(witness));const expected=process.env.TCC_TIP;
+assert.equal(e.publication,false);assert(Number.isInteger(e.additions)&&Number.isInteger(e.replacements)&&e.additions>=0&&e.replacements>=0&&e.additions+e.replacements>0&&e.afterCount===e.baselineCount+e.additions);
+assert(/^[a-f0-9]{40}$/.test(expected));
+const git=(...args)=>execFileSync('git',['-C',base,...args],{encoding:'utf8'}).trim();
+const ref='refs/tcc-local/ev-fr-lot-update';
+const live=()=>git('ls-remote','--exit-code','origin','refs/heads/v9-public-data').split(/\s/)[0];
+assert.equal(git('rev-parse','HEAD'),expected);assert.equal(live(),expected);
+assert.equal(git('status','--porcelain'),'');
+for(const p of e.files){
+ assert(/^(data-manifest\.json|snapshot-inputs\/FR\/irve-source-review\.json\.gz|snapshot-inputs\/FR\/platforms\/electroverse\/(manifest\.json|t_\d+_-?\d+\.json\.gz))$/.test(p));
+ copyFileSync(stage+'/'+p,base+'/'+p);
+}
+const p=JSON.parse(read(base+'/current.json'));
+write(stage+'/baseline-current.json',JSON.stringify(p));
+git('add','--',...e.files);
+assert.deepEqual(git('diff','--cached','--name-only').split('\n').sort(),e.files);
+const commit=(parent,label)=>git('-c','user.name=TCC qualification','-c','user.email=qualification@example.invalid','commit-tree',git('write-tree'),'-p',parent,'-m',label);
+const content=commit(expected,'Compile exact Electroverse FR native lot variations');
+const candidatePointer=JSON.stringify({...p,revision:content,manifestSha256:e.candidateSha});
+write(base+'/current.json',candidatePointer);write(stage+'/current.json',candidatePointer);
+git('add','current.json');
+const pointer=commit(content,'Select exact Electroverse FR reviewed lot');
+assert.equal(git('diff','--name-only',pointer+'^',pointer),'current.json');
+git('update-ref',ref,expected,'0000000000000000000000000000000000000000');
+git('update-ref',ref,pointer,expected);
+assert.throws(()=>git('update-ref',ref,expected,expected));
+assert.equal(git('rev-parse',ref),pointer);
+assert.deepEqual(JSON.parse(git('show',ref+':current.json')),JSON.parse(candidatePointer));
+git('update-ref',ref,expected,pointer);
+assert.equal(git('rev-parse',ref+'^{tree}'),git('rev-parse',expected+'^{tree}'));
+assert.equal(live(),expected);
+git('reset','--hard','HEAD');
+console.log(JSON.stringify({parent:expected,pointer,content,publication:false,rollback:'exact_git_tree',replacements:e.replacements,candidateSha:e.candidateSha}));
