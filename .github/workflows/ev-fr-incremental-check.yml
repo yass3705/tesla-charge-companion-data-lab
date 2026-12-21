@@ -1,0 +1,50 @@
+name: Electroverse France completed-lot replay
+on:
+  push:
+    branches: [draft/ev-fr-incremental-admission-20261221]
+    paths: [.github/workflows/ev-fr-incremental-check.yml, scripts/ev_fr_incremental_replay.mjs, scripts/ev_fr_incremental_rehearsal.mjs]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/ev-fr-incremental-admission-20261221'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      EV_PUBLICATION: 'false'
+      PRICE_QUAL: '1'
+      TCC_BROWSER_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Replay completed native lot and deny incomplete neighbor
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ev"
+          mkdir "$work"
+          cp scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification}.mjs "$work/"
+          cd "$work"
+          lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          prod=https://github.com/yass3705/tesla-charge-companion-production.git
+          export JOURNAL_SHA=1294040b567ebf258e5eea8c2aeca4a163097514 TCC_TIP=d593276b7a42c69472198f80b45dd8a5b62f562c
+          export JOURNAL_CHAIN_SHA=a451ba11add3d711276948c535248979ace71af8cf68b9bb944ce39a6df87dad
+          git -c credential.helper= clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b ev-fr-journal/fr-live-20261221-02 "$lab" journal
+          git -C journal checkout -q --detach "$JOURNAL_SHA"
+          git -c credential.helper= clone -q --depth=2 --no-checkout --no-tags --filter=blob:none --single-branch -b v9-public-data "$prod" production
+          git -C production fetch --depth=2 origin "$TCC_TIP"
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          JOURNAL_LOT=24 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > good.json
+          jq -e '.lot==24 and .lotSites>0 and .liveClock and .publication==false and .changedExistingOffers==0' good.json
+          jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication}' good.json
+          if JOURNAL_LOT=25 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > bad.log 2>&1; then echo 'partial lot incorrectly accepted'; exit 1; fi
+          grep -q 'not deeply equal\|deep-equal\|strictEqual' bad.log
+          cp good.json first.json
+          JOURNAL_LOT=24 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > good.json
+          cmp first.json good.json
