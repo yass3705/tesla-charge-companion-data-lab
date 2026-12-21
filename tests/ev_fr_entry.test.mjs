@@ -61,3 +61,30 @@ test('admission IRVE requires pinned tip, accepted source and both file digests'
   assert.throws(()=>run('accepted','other'));
   assert.throws(()=>run('accepted','base','bad'));
 });
+
+test('pinned historical profile, no network, stop and quota',async()=>{
+  const {transport}=await import('../scripts/ev_fr_profiles/historical.mjs');
+  assert.equal(supplierGate('provider','historical',Date.UTC(2026,11,21)).country,'FR');
+  for(const status of [401,403,429]){
+    const client=transport(null,async()=>new Response(null,{status,headers:{
+      'Retry-After':'1000','RateLimit-Reset':'1300','RateLimit-Remaining':'0'}}),()=>1000);
+    assert.ok(client.reserve());
+    const r=await client.tileReply({z:9,x:1,y:2});
+    assert.equal(r.status,status);
+    assert.equal(r.quotaUntil,1301000);
+    assert.equal(r.retryAfter,'1000');
+    assert.equal(client.reserve(),false);
+  }
+  const client=transport(null,async(url,payload)=>{
+    assert.match(JSON.parse(payload).query,/operator\{name\}/);
+    return Response.json({data:{s0:{chargingLocationPk:'1',cookie:'unsafe',operator:{name:'Example'}}}});
+  });
+  const result=await client.detailReply('chargingLocationPk evses', {});
+  assert.deepEqual(result.json.data.s0,{chargingLocationPk:'1',operator:{name:'Example'}});
+});
+test('pilot skips conflicting, exterior and missing inventory positions',async()=>{
+  const {interior}=await import('../scripts/ev_fr_after.mjs');
+  const ids=['1','2','3','4'];
+  assert.deepEqual(interior({allIds:ids,tiles:{a:{ids,pointFeatures:[
+    ['1',49,2],['2',49,2],['3',51,3]]},b:{ids:['2'],pointFeatures:[['2',48,2]]}}}),['1']);
+});

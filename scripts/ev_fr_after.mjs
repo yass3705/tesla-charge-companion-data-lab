@@ -13,6 +13,23 @@ const time=x=>{check(typeof x==='string'&&/(Z|[+-]\d\d:\d\d)$/.test(x)&&Number.i
 const unique=ids=>new Set(ids).size===ids.length;
 const digit=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
 const name=i=>'lot-'+String(i).padStart(6,'0');
+// First interior segments only. Preserve every other inventory observation
+// for the national geometry pass, never request a cross-border detail by guess.
+export function interior(v){
+  const pos=new Map(),bad=new Set();
+  for(const tile of Object.values(v.tiles)){
+    const seen=new Set();
+    for(const [id,lat,lon] of tile.pointFeatures){
+      const xy=JSON.stringify([lat,lon]);
+      if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat<48.4||lat>49.3||lon<1.5||lon>3.1||
+        (pos.has(id)&&pos.get(id)!==xy))bad.add(id);
+      seen.add(id);
+      pos.set(id,xy);
+    }
+    for(const id of tile.ids)if(!seen.has(id))bad.add(id);
+  }
+  return v.allIds.filter(id=>pos.has(id)&&!bad.has(id));
+}
 function inventory(data,expected){
   const {inventory:v,proof:p}=data;
   check(p.phase==='provider_inventory'&&p.status==='tiles_verified'&&!p.halt&&!p.failed.length&&
@@ -28,7 +45,8 @@ function inventory(data,expected){
     for(const id of t.ids)ids.add(id);
   }
   check(ids.size&&ids.size===p.rawCandidateIds&&same([...ids].sort(),v.allIds));
-  return {queue:v.allIds,done:[],attempts:{},deferred:[],retry:[],stop:null,due:0,at:time(p.endedAt)};
+  const queue=data.selection==='interior-v1'?interior(v):v.allIds;
+  return {queue,...(data.selection?{outsidePilot:v.allIds.length-queue.length}:{}),done:[],attempts:{},deferred:[],retry:[],stop:null,due:0,at:time(p.endedAt)};
 }
 
 export function plan(s,now){

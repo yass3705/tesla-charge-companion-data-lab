@@ -881,3 +881,6 @@ PR #415. Le profil fixture exerce la chaîne de collecte avec réponses synthét
 
 ### 21 décembre 2026 — draft/fr-review-hook
 Après relecture Git de chaque lot de détails, revue G5 cumulative sur le dernier pointeur v9-public-data vérifié, reçu IRVE accepté et empreintes concordantes. Le contrôle Git conserve version par reçu, provenance, compteurs et empreinte des décisions. Une revue indisponible reste en attente et les lots sont réexaminés au passage suivant. Aucune offre chargée ou écrite par cette revue, aucun alias ou groupe auto-certifié. Les preuves de groupe, contrats et opérateurs restent à fournir pour attribuer un tarif. Profil fournisseur non enregistré, aucun démarrage réel.
+
+### 21 décembre — accès historique France
+Autorisation de collecte automatisée confirmée par le propriétaire. Profil historique épinglé, environnement existant, identification Data Lab sans imitation mobile. Inventaire neuf sur les 568 tuiles historiques. Détails pilotes uniquement à l’intérieur du rectangle 48,4–49,3 N et 1,5–3,1 E avec position unique. Autres observations conservées pour contrôle géographique ultérieur. Deux segments maximum après inventaire, 60 requêtes maximum chacun. Une revue ne vaut ni admission de prix ni publication. Aucune couverture nationale présumée.

@@ -1,7 +1,7 @@
 name: FR historical collector output contract (synthetic only)
 on:
   push:
-    branches: [draft/fr-review-hook]
+    branches: [fr/profile21]
     paths:
       - .github/workflows/ev-fr-history-offline.yml
       - scripts/ev_fr_after.mjs
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   replay:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/draft/fr-review-hook'
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/fr/profile21'
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
