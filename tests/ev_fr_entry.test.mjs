@@ -88,3 +88,12 @@ test('pilot skips conflicting, exterior and missing inventory positions',async()
   assert.deepEqual(interior({allIds:ids,tiles:{a:{ids,pointFeatures:[
     ['1',49,2],['2',49,2],['3',51,3]]},b:{ids:['2'],pointFeatures:[['2',48,2]]}}}),['1']);
 });
+
+test('transport budget resumes pending pages only, never access, never before due',async()=>{
+  const {plan}=await import('../scripts/ev_fr_after.mjs');
+  const state={stop:'provider_transport_budget',at:10,due:20,retry:['5'],queue:['5','8']};
+  assert.equal(plan(state,19),null);
+  assert.deepEqual(plan(state,20),{paged:['5'],group:[]});
+  assert.equal(plan({...state,retry:[]},20),null);
+  assert.equal(plan({...state,stop:'access'},30),null);
+});

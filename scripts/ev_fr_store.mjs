@@ -46,6 +46,7 @@ export async function runJournal({remote,generation,expected,produce,clock=Date.
   for(;writes<limit;writes++){
     const next=await scratch(async dir=>{
       const {state,parent,count}=await checkout(dir,base);
+      if(writes&&state?.stop)return null;
       const request=state?plan(state,clock()):{inventory:true};
       if(!request)return null;
       check(tip(dir)===base);

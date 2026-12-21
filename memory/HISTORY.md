@@ -493,3 +493,6 @@ Après relecture Git de chaque lot de détails, revue G5 cumulative sur le derni
 
 ### 21 décembre — accès historique France
 Autorisation de collecte automatisée confirmée par le propriétaire. Profil historique épinglé, environnement existant, identification Data Lab sans imitation mobile. Inventaire neuf sur les 568 tuiles historiques. Détails pilotes uniquement à l’intérieur du rectangle 48,4–49,3 N et 1,5–3,1 E avec position unique. Autres observations conservées pour contrôle géographique ultérieur. Deux segments maximum après inventaire, 60 requêtes maximum chacun. Une revue ne vaut ni admission de prix ni publication. Aucune couverture nationale présumée.
+
+### Reprise du 21 décembre — run 50778345136
+Inventaire neuf relu, 568 tuiles. Segment 1 interrompu après 71 détails complets, 9 paginations et 5 sites sans réponse après 20 secondes. Reprise manuelle limitée au parent Git et reçu vérifiés. Délai réseau historique des détails rétabli à 45 secondes. Aucun redémarrage de l’inventaire ni levée d’un arrêt HTTP. Le départ exige la branche historique admise par l’environnement, avec main épinglé.

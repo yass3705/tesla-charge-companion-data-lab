@@ -50,7 +50,7 @@ function inventory(data,expected){
 }
 
 export function plan(s,now){
-  if(s.stop||now<s.due||now<s.at||!s.queue.length)return null;
+  if((s.stop&&!(s.stop==="provider_transport_budget"&&s.retry.length))||now<s.due||now<s.at||!s.queue.length)return null;
   if(s.retry.length)return {paged:s.retry.slice(0,5),group:[]};
   return {paged:[],group:s.queue.slice(0,200)};
 }
@@ -82,6 +82,10 @@ function apply(s,data){
   check(codes.length>0&&codes.every(Number.isInteger));
   const forbidden=codes.findIndex(code=>[401,403,429].includes(code));
   check(forbidden<0||forbidden===codes.length-1);
+  if(s.stop==='provider_transport_budget'){
+    check(!request.group.length&&request.paged.length>0&&request.paged.every(id=>s.retry.includes(id)));
+    s.stop=null;
+  }
   s.at=end;
   s.due=Math.max(0,...[quotaUntil,retryAfterUntil,c.resumeNotBeforeUtc].filter(x=>x!=null).map(time));
   if(codes.some(x=>x===401||x===403))s.stop='access';
