@@ -1,6 +1,4 @@
 // Diagnostic contract for the synthetic transport. Never log response objects.
-import {createHash} from 'node:crypto';
-const digest=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const duplicates=values=>{
   const seen=new Set(),repeat=new Set();
   for(const v of values)if(seen.has(v))repeat.add(v);else seen.add(v);
@@ -33,21 +31,4 @@ export function summarize(trace,checkpoint){
     next:missing[0]?.id??null,unknownConnectors:missing.map(x=>x.id)};
 }
 
-// No matching by proximity. Only externally verified identity evidence can be reviewed.
-// No admission of tariffs. Baseline prices remain unchanged, including on partial input.
-export function joinReview({evidence,version,points,baseline,receipt}){
-  if(!version||!receipt)throw Error('missing provenance');
-  const decisions=evidence.map(e=>{
-    const candidates=points.filter(p=>p.id===e.reference||p.verifiedAliases?.includes(e.reference));
-    const target=candidates.length===1?candidates[0]:null;
-    let reason=!candidates.length?'absent':!target?'ambiguous':'confirmed';
-    if(!e.reference||!e.station||!e.evse||!e.connector||!e.observedAt)reason='insufficient-evidence';
-    else if(target&&(!target.identityVerified||target.country!=='FR'||
-      ['operator','site','standard','power'].some(k=>!e[k]||e[k]!==target[k])))reason='incompatible';
-    return {station:e.station,evse:e.evse,connector:e.connector,observedAt:e.observedAt,
-      reference:e.reference,reason,matched:reason==='confirmed'?target.id:null,
-      alias:reason==='confirmed'&&target.id!==e.reference?e.reference:null,sourceReceipt:receipt};
-  });
-  return {version,decisions,totals:count(decisions.map(x=>x.reason)),baseline:digest(baseline),
-    after:digest(baseline),added:0,removed:0,priceChanges:0,imported:false,tccReceipt:null};
-}
+export {joinReview,reconcileLots} from './ev_fr_review.mjs';

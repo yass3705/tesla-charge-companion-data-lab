@@ -63,6 +63,17 @@ test('fresh inventory and 200+1, second process, replay, unchanged input, progre
   const last=await append(root,gen,expected,first,two);
   assert.deepEqual(independent(root,last),{lots:2,verified:201,pending:0,deferred:0,stop:null});
   assert.deepEqual((await pendingReviews(root,gen,expected,last,new Set([event.id]))).map(x=>x.number),[2]);
+  const {reviewJournal}=await import('../scripts/ev_fr_review.mjs');
+  const versions=new Map([[first,'version-a'],[last,'version-b']]);
+  const args={root,generation:gen,expected,pin:last,versions,version:'version-b',points:[],baseline:[]};
+  const reviewed=await reviewJournal(args);
+  assert.equal(reviewed.lots,2);
+  assert.equal(reviewed.decisions.length,201);
+  assert.equal(reviewed.decisions[0].observedVersion,'version-a');
+  assert.equal(reviewed.decisions[200].sourceReceipt,last);
+  assert.equal(reviewed.decisions[200].priceEvidence,'present');
+  assert.equal(reviewed.proposedGroupPrices,0);
+  await assert.rejects(reviewJournal({...args,versions:new Map()}),/unversioned/);
   const path=join(root,'lot-000001/raw.json');
   assert.deepEqual(await load(path),one);
   await writeFile(path,'{}');
@@ -191,17 +202,4 @@ test('interrupted detail lot: exact impact, sanitized evidence, pause and target
   assert.equal(recovered.remaining,0);
   assert.equal(calls,7);
   assert.equal(tilesSeen,568);
-});
-
-test('isolated IRVE decisions preserve earlier offers and never invent a TCC receipt',async()=>{
-  const {joinReview}=await import('../scripts/ev_fr_diagnostics.mjs');
-  const base={station:'s',evse:'e',connector:'p',operator:'op',site:'site',power:22,standard:'T2',observedAt:iso(now)};
-  const p={...base,id:'FR1',country:'FR',identityVerified:true,verifiedAliases:['FR2','FR3']};
-  const result=joinReview({version:'synthetic',receipt:'synthetic',baseline:[{id:'keep',price:1}],
-    points:[p,{...p,id:'FR3',verifiedAliases:[]},{...p,id:'FR4',standard:'CCS',verifiedAliases:[]}],
-    evidence:['FR1','FR2','FR3','FR4','FR5'].map(reference=>({...base,reference}))});
-  assert.deepEqual(result.totals,{confirmed:2,ambiguous:1,incompatible:1,absent:1});
-  assert.equal(result.decisions[1].alias,'FR2');
-  assert.equal(result.after,result.baseline);
-  assert.equal(result.tccReceipt,null);
 });

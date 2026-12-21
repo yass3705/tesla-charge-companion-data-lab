@@ -872,3 +872,6 @@ Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-jo
 
 ## 21 décembre 2026 — Raccordement FR hors réseau
 Voir FR_HISTORY_OUTPUT.md, branche draft/fr-fresh-bridge. Inventaire neuf simulé uniquement. Aucun import ou appel réel.
+
+## 21 décembre 2026 — Revue G5 et tarif par groupe
+PR #415, FR_HISTORY_OUTPUT.md. Les prises sans code peuvent partager une politique intégralement prouvée dans un groupe exhaustif sans hériter d’identité ou de statut. Tests isolés uniquement.

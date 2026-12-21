@@ -9,6 +9,10 @@ on:
       - scripts/ev_fr_diagnostics.mjs
       - scripts/ev_fr_store.mjs
       - .github/workflows/ev-fr-production.yml
+      - scripts/ev_fr_review.mjs
+      - scripts/lib/electroverse_g5_matching_hierarchy.mjs
+      - tests/ev_fr_review.test.mjs
+      - tests/electroverse_g5_matching_hierarchy.test.mjs
       - tests/ev_fr_after.test.mjs
 permissions:
   contents: read
@@ -30,6 +34,10 @@ jobs:
             /scripts/ev_fr_fresh.mjs
             /scripts/ev_fr_diagnostics.mjs
             /scripts/ev_fr_store.mjs
+            /scripts/ev_fr_review.mjs
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+            /tests/ev_fr_review.test.mjs
+            /tests/electroverse_g5_matching_hierarchy.test.mjs
             /tests/ev_fr_after.test.mjs
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -46,4 +54,4 @@ jobs:
           GIT_ALLOW_PROTOCOL: file
         run: |
           umask 077
-          node --test tests/ev_fr_after.test.mjs
+          node --test tests/ev_fr_after.test.mjs tests/ev_fr_review.test.mjs tests/electroverse_g5_matching_hierarchy.test.mjs
