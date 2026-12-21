@@ -4,7 +4,7 @@ import {readFileSync as read} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const [repo,journal,control,knownBranch,observedBranch,before,after,reader]=process.argv.slice(2);
+const [repo,journal,control,knownBranch,observedBranch,before,after,queuedRef,reader]=process.argv.slice(2);
 const git=(cwd,...args)=>execFileSync('git',['--no-replace-objects','-C',cwd,...args],{encoding:'utf8'}).trim();
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const gen='fr-live-20261221-02';
@@ -29,6 +29,7 @@ function reviewMovement(base,current,branchPin,branchHead){
 }
 assert.equal(reviewMovement(before,before,knownBranch,observedBranch),0);
 assert.equal(reviewMovement(before,after,knownBranch,observedBranch),1);
+assert.equal(reviewMovement(before,queuedRef,knownBranch,observedBranch),2);
 assert.throws(()=>reviewMovement(before,after,knownBranch,after),/workflow\/ref changed/);
 // A locally constructed commit on an existing access path must not count as an unrelated change.
 git(repo,'read-tree',after);
