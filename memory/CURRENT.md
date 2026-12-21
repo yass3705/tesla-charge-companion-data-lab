@@ -898,3 +898,6 @@ Sur la branche historique uniquement, transmettre le SHA du contrôle fr-live-20
 ### 21 décembre 2026 — Cadences nationales isolées
 
 IT 04:17 UTC PUN, DE 05:43 UTC BNetzA. Dispatch main ou schedule. Conserver le dernier artefact réussi, sans publication ni prix réattribués. Index IT PUBLISHED, AVAILABLE/CHARGING/RESERVED, connecteur TCC et puissance positive. Le fichier national PUN complet du collecteur reste distinct. Le registre DE est comparé par empreinte à la précédente réussite ou au CSV certifié du 8 décembre. Aucune suppression implicite.
+
+
+PUN #50846708452 — Un détail de moins que les clés énumérées malgré 832 groupes réussis. Reprise ciblée sur un groupe maximum. Une sortie partial conserve missing.json sans remplacer le dernier complet. Aucun retrait automatique.
