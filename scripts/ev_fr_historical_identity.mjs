@@ -63,7 +63,7 @@ export function classifyStrict({source,point,oldRoute,sourceOwners,sourceConnect
   if(eligible.length!==1) return {state:'connector-profile-not-unique'};
   return {state:'exact-identity-review-candidate',connector:eligible[0]};
 }
-export function replay({stations,locations,verified,published,historic,onCandidate=()=>{}}){
+export function replay({stations,locations,verified,published,historic,onCandidate=()=>{},includeUnit=()=>true}){
   const owners=new Map(), units=[];
   for(const site of stations)for(const p of site.points){
     const k=token(p.id);if(!k)continue;
@@ -89,6 +89,7 @@ export function replay({stations,locations,verified,published,historic,onCandida
   const sourceStations=new Set(verified.filter(x=>route.has(String(x.id))).map(x=>String(x.id)));
   const candidates=[], seenCandidates=new Set();
   for(const u of units){
+    if(!includeUnit(u))continue;
     inc(counts,'sourceUnits');
     const station=route.get(String(u.station)), k=token(u.reference);
     if(!station){inc(counts,'noSpatialBinding');continue;}
