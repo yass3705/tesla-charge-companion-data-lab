@@ -101,7 +101,10 @@ jobs:
             if (( existing > 0 )); then
               node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
               candidate=$(jq -er .candidateSha staged-report.json)
-              node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
+              if [[ "$MODE" == live-review ]]; then
+                node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json
+              fi
+              rm -rf staged-update
             fi
             decision=no-change
             if (( existing + added > 0 )); then decision=requires-review; fi
