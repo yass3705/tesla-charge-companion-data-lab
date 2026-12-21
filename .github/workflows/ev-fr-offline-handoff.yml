@@ -24,7 +24,8 @@ jobs:
           after=7ef2ea5800fbca4800f8fade30cff5cc27066cfa
           git init -q repo
           git -C repo remote add origin "$url"
-          git -C repo fetch -q --filter=blob:none --depth=2 origin "$after"
+          queue=42d03c867c42d1d3d9bb8e7f43359603be105077
+          git -C repo fetch -q --filter=blob:none --depth=3 origin "$queue"
           git -C repo show "$before:scripts/ev_fr_after.mjs" > reader.mjs
           git clone -q --depth=1 --no-checkout --no-tags --single-branch -b ev-fr-journal/fr-live-20261221-02 "$url" journal
           git -C journal fetch -q --depth=1 origin 65712885e14362ad122f4ee1c0f9a3f821febe46
@@ -33,4 +34,4 @@ jobs:
           git -C control fetch -q --depth=1 origin 526094c5b6cf2d1aa4ab6f5b66359a31ad8552f2
           git -C control checkout -q --detach FETCH_HEAD
           pin=$(git ls-remote --exit-code "$url" refs/heads/qualify/v9-ev-provider-first-20261206 | cut -f1)
-          node audit_stale_handoff.mjs repo journal control "$pin" "$pin" "$before" "$after" "$RUNNER_TEMP/reader.mjs"
+          node audit_stale_handoff.mjs repo journal control "$pin" "$pin" "$before" "$after" "$queue" "$RUNNER_TEMP/reader.mjs"
