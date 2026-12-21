@@ -34,7 +34,8 @@ jobs:
           cp scripts/ev_fr_{historical_identity,historical_replay,pricing_qualification,pricing_rehearsal,browser_qualification,historical_exact_g5_draft}.mjs "$work/"
           cd "$work"
           export GIT_TERMINAL_PROMPT=0
-          git -c credential.helper= clone -q --depth=1 --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          git -c credential.helper= clone -q --no-checkout --filter=blob:none --single-branch --no-tags -b ev-fr-journal/fr-live-20261221-01 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          git -C journal checkout -q --detach 313b109b2b68558766de941fa3c567b33e959670
           git -c credential.helper= clone -q --depth=2 --single-branch --no-tags --filter=blob:none --no-checkout -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git production
           git -C production fetch --depth=2 origin e8943fc3e317b649aea4b99d937b2f73101c08ee
           git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
@@ -55,5 +56,11 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/tcc-ev-browser"
+          expected=e8943fc3e317b649aea4b99d937b2f73101c08ee
+          test "$(git -C production ls-remote --exit-code origin refs/heads/v9-public-data | cut -f1)" = "$expected"
+          if EV_PUBLICATION=true TCC_NATIVE_ISSUER_MODE=qualification-live-clock TCC_HISTORICAL_G5_DRAFT=1 PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json > reject-native-publish.log 2>&1; then exit 1; fi
+          grep -q "issuer draft cannot admit or publish" reject-native-publish.log
+          test ! -f ev-fr-native-dossier-non-promotable.json
           EV_PUBLICATION=false TCC_NATIVE_ISSUER_MODE=qualification-live-clock TCC_HISTORICAL_G5_DRAFT=1 PRICE_QUAL=1 TCC_BROWSER_REVIEW=1 node ev_fr_pricing_rehearsal.mjs journal production old-map.json > native-dossier-summary.json
           node --input-type=module -e 'import assert from "node:assert/strict"; import fs from "node:fs";const d=JSON.parse(fs.readFileSync("ev-fr-native-dossier-non-promotable.json"));assert.equal(d.schema,"data-lab/ev-fr-native-dossier/v1");assert.equal(d.decision,"qualification-only");assert(!d.admitted&&!d.publication&&!d.historicalClock);assert(Math.abs(Date.now()-Date.parse(d.checkedAt))<120000);assert(d.count>0&&d.count<=87);console.log(JSON.stringify(d));'
+          test "$(git -C production ls-remote --exit-code origin refs/heads/v9-public-data | cut -f1)" = "$expected"
