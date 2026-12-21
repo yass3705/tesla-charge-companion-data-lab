@@ -1,0 +1,51 @@
+name: OFEN OCPI Suisse - recette seule
+on:
+  push:
+    branches: [audit/ofen-ocpi-20261221]
+    paths: ['.github/workflows/qualify-ofen.yml', 'scripts/qualify_ofen_ocpi.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ofen-ocpi-readonly
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PIN: 5aafa7662f030679eb005a9d58b662ed0f0453c7
+      PYTHONPATH: production/scripts
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /scripts/qualify_ofen_ocpi.py
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: df84d8957081e97a67755c71dc5430cbcdca8998
+          persist-credentials: false
+          path: production
+          sparse-checkout: scripts
+      - run: python scripts/qualify_ofen_ocpi.py --test
+      - name: Vérifier les entrées GitHub existantes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git -C production fetch --depth=2 origin refs/heads/v9-public-data
+          test "$(git -C production rev-parse FETCH_HEAD)" = "$PIN"
+          git -C production archive "$PIN" current.json data-manifest.json runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -xf - -C "$RUNNER_TEMP"
+          test "$(jq -r .revision "$RUNNER_TEMP/current.json")" = "$(git -C production rev-parse FETCH_HEAD^)"
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/17095146676"
+          gh api "$api" > "$RUNNER_TEMP/artifact.json"
+          gh api "$api/zip" > "$RUNNER_TEMP/archive.zip"
+      - name: OFEN - inventaire et tarifs publics sans écriture
+        run: python scripts/qualify_ofen_ocpi.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ofen-ocpi-audit
+          path: ${{ runner.temp }}/ofen-report.json
+          if-no-files-found: error
