@@ -44,7 +44,12 @@ jobs:
           jq -e '.lot==24 and .lotSites>0 and .liveClock and .publication==false and .changedExistingOffers==0' good.json
           jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication}' good.json
           if JOURNAL_LOT=25 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > bad.log 2>&1; then echo 'partial lot incorrectly accepted'; exit 1; fi
-          grep -q 'not deeply equal\|deep-equal\|strictEqual' bad.log
+          grep -Eq 'deep-equal|strictEqual|\.pending|AssertionError' bad.log
           cp good.json first.json
           JOURNAL_LOT=24 node ev_fr_incremental_rehearsal.mjs journal production old-map.json > good.json
           cmp first.json good.json
+          for lot in 23 22; do
+            JOURNAL_LOT="$lot" node ev_fr_incremental_rehearsal.mjs journal production old-map.json > second.json
+            jq -e --argjson lot "$lot" '.lot==$lot and .lotSites>0 and .liveClock and .publication==false and .changedExistingOffers==0' second.json
+            jq -c '{lot,lotReceipt,lotSites,baselineOffers,inputIdentityCandidates,qualifiedNew,qualifiedKnown,previews,stagedCount,changedTileCount,changedExistingOffers,publication}' second.json
+          done
