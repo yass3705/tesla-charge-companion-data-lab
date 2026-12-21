@@ -18,11 +18,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            tests
       - name: Replay completed native lot and deny incomplete neighbor
         shell: bash
         run: |
           set -euo pipefail
+          node --test tests/ev_fr_lot_checkpoint.test.mjs
           work="$RUNNER_TEMP/ev"
           mkdir "$work"
           cp scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification}.mjs "$work/"
