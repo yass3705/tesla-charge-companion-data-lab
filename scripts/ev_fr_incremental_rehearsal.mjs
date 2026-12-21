@@ -73,7 +73,7 @@ for(const x of found){
    if(exact)equivalentGridFingerprint.push(x.id);
    else if(status==='AVAILABLE'||status==='CHARGING') verifiedReplacementInputs.push({
      id:x.id,prior:x.previousOffers[0],fresh:v,lotReceipt:targetReceipt,
-     observedAt:x.source.observedAt,sourceRawSha256:x.source.sourceRawSha256,
+     observedAt:x.source.observedAt,sourceRawSha256:x.source.sourceRawSha256,locationPk:x.source.station,unitPk:x.source.unit,
      expectedSimulation:after[0].totalEur,
      latitude:x.point.lat,longitude:x.point.lon
    });
