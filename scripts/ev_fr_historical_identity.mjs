@@ -63,7 +63,7 @@ export function classifyStrict({source,point,oldRoute,sourceOwners,sourceConnect
   if(eligible.length!==1) return {state:'connector-profile-not-unique'};
   return {state:'exact-identity-review-candidate',connector:eligible[0]};
 }
-export function replay({stations,locations,verified,published,historic}){
+export function replay({stations,locations,verified,published,historic,onCandidate=()=>{}}){
   const owners=new Map(), units=[];
   for(const site of stations)for(const p of site.points){
     const k=token(p.id);if(!k)continue;
@@ -72,10 +72,11 @@ export function replay({stations,locations,verified,published,historic}){
   }
   const route=spatialPairs(stations,locations);
   const claims=new Map();
-  for(const {id,detail} of verified){
+  for(const entry of verified){
+    const {id,detail}=entry;
     for(const {node:u} of detail.evses.edges){
       const k=token(u.physicalReference);
-      const ix={station:id,unit:u.pk,reference:u.physicalReference,operator:detail.operator?.name,
+      const ix={station:id,unit:u.pk,reference:u.physicalReference,operator:detail.operator?.name, observedAt:entry.observedAt,
         lat:detail.coordinates?.latitude,lon:detail.coordinates?.longitude,
         status:u.status,connectors:u.connectors.edges.map(x=>x.node),siteName:detail.name};
       units.push(ix);
@@ -119,6 +120,7 @@ export function replay({stations,locations,verified,published,historic}){
     if(previous&&knownExamples.length<5)knownExamples.push(example);
     if(!previous&&examples.length<5)examples.push(example);
     candidates.push(k);
+    onCandidate({id:k,point:p,source:u,connector:d.connector,previous,example});
   }
   return {scope:'identity-review-only',stationPairs:route.size,pilotStationPairs:sourceStations.size,
     publishedBaselinePdcCount:published.size,counts,strictCounts,states,newStates,knownStates,examples,knownExamples,

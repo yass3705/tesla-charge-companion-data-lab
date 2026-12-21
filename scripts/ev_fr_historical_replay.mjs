@@ -55,7 +55,7 @@ for(let i=0;i<h.count;i++){
       if(!all.has(id)&&Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=41&&lat<=51.2&&lon>=-5.6&&lon<=9.8)
         all.set(id,{pk:String(id),lat,lon});
     }
-    locations.push(...all.values());
+    for(const it of all.values())locations.push(it);
     continue;
   }
   for(const entry of source.result.checkpoint.verified){
@@ -84,11 +84,11 @@ for(const [id,name,address,lat,lon,operator,,,groups] of JSON.parse(gunzipSync(i
 const overlay='snapshot-inputs/FR/platforms/electroverse/';
 const tiles=Object.keys(mf).filter(x=>x.startsWith(overlay)&&x.endsWith('.json.gz'));
 assert(tiles.length>300);
-const published=new Set();
+const published=new Set(),baseline=new Map();
 for(const f of tiles){
   const raw=JSON.parse(gunzipSync(pinned(f)));
   assert(raw.country==='FR'&&Array.isArray(raw.emspOffers));
-  for (const offer of raw.emspOffers) for(const id of offer.evseIds??[])published.add(owner(id));
+  for (const offer of raw.emspOffers) for(const id of offer.evseIds??[]){const k=owner(id);published.add(k);const arr=baseline.get(k)??[];arr.push(offer);baseline.set(k,arr);}
 }
 assert(published.size>50_000);
 // Run the original pure historical matching section verbatim. Exclude all
@@ -114,8 +114,11 @@ for(const row of actualPairs){
  assert(now&&now.site===row.irveStationId&&Number(now.distance.toFixed(2))===row.evidence.distanceM,
   'historic pair parity disagreement');
 }
-const result=replay({stations:stationPoints,locations,verified,published,historic:historical});
+const found=[];
+const result=replay({stations:stationPoints,locations,verified,published,historic:historical,onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
+export {found,baseLineForQualification};
+function baseLineForQualification(){return {p,tiles,overlay,pinned};}
 assert.equal(result.uniqueStrictCandidates,(result.counts.alreadyPublishedElectroversePdc??0)+(result.counts.newVsPinnedElectroversePdc??0));
-console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:true,
+if (process.env.PRICE_QUAL !== '1') console.log(JSON.stringify({journal:rev,prod:prodData,allHistoricSpatialPairsReproduced:true,
   comparedOverlayTiles:tiles.length,actualMappingStations:historical.size,actualPilotStations:done.size,
   ...result},null,2));
