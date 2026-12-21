@@ -51,17 +51,17 @@ jobs:
           for s in sites:
               for v in s['sourceStationIds']:cross[v.split(':')[-1]]=s['operator']
           print('CPO',sum(cross[r[col]]==r[op] for r in rows if r[col] in old),len(set(ops)&set(before)))
+          unique={r[col]:r for r in rows}
+          conflicts={r[col] for r in rows if unique[r[col]]!=r}
           detail=collections.defaultdict(collections.Counter)
           for k,r in unique.items():
               if k in conflicts:continue
               detail[hashlib.sha256(r[op].encode()).hexdigest()].update(dict(stations=1,points=int(r[plugs] or 0),existing=int(r[col] in old)))
           import re,unicodedata
           def normal(v):return ' '.join(unicodedata.normalize('NFKC',v).casefold().split())
-          unique={r[col]:r for r in rows}
-          conflicts={r[col] for r in rows if unique[r[col]]!=r}
           print('UNIQUE',len(conflicts),sum(int(r[plugs]) for k,r in unique.items() if k not in conflicts),sum(int(r[plugs]) for r in rows if r[col] in conflicts))
           print('PRICE_SCOPE',[(k,sum(v for name,v in ops.items() if k in name.casefold())) for k in ('aral','fastned','enbw','allego','e.on','totalenergies','shell','mer','tesla')])
-          refs={r[col]:r for r in rows if ids[r[col]]==1}
+          refs={r[col]:r for r in rows if r[col] not in conflicts}
           assessed=counts()
           plans=counts()
           for s in sites:
