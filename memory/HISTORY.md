@@ -512,3 +512,6 @@ IT 04:17 UTC PUN, DE 05:43 UTC BNetzA. Dispatch main ou schedule. Conserver le d
 PUN #50846708452 — Un détail de moins que les clés énumérées malgré 832 groupes réussis. Reprise ciblée sur un groupe maximum. Une sortie partial conserve missing.json sans remplacer le dernier complet. Aucun retrait automatique.
 
 PUN #50848160027 — HTTP 404 sur la seule reprise ciblée. Tracer ce cas en sortie partial, sans retrait. Maintenir les autres erreurs bloquantes.
+
+
+DIEMO principal, OCPI observation seulement. Voir docs/v9-rebuild/diemo-17.md. Dernier bon vérifié du 17 décembre, aucun retrait sur les quatre réponses vides suivantes. Recette seule.
