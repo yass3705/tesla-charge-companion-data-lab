@@ -2,7 +2,7 @@ name: Audit Electroverse stale handoff offline
 on:
   push:
     branches: [review/ev-fr-offline-handoff]
-    paths: [.github/workflows/ev-fr-offline-handoff.yml, docs/prototypes/electroverse/audit_stale_handoff.mjs]
+    paths: [scripts/ev_fr_handoff.mjs, scripts/ev_fr_relay.mjs, scripts/ev_fr_relay.yml.in, .github/workflows/ev-fr-offline-handoff.yml, docs/prototypes/electroverse/audit_stale_handoff.mjs]
 permissions:
   contents: read
 jobs:
@@ -14,9 +14,22 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          sparse-checkout: docs/prototypes/electroverse/audit_stale_handoff.mjs
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /docs/prototypes/electroverse/audit_stale_handoff.mjs
+            /scripts/ev_fr_*.mjs
+            /scripts/ev_fr_relay.yml.in
+            /scripts/ev_fr_profiles/
+            /scripts/lib/electroverse_g5_matching_hierarchy.mjs
+            /scripts/public_safety_check.py
       - run: |
           set -euo pipefail
+          node --check scripts/ev_fr_relay.mjs
+          node --check scripts/ev_fr_handoff.mjs
+          mkdir audit
+          cp scripts/ev_fr_{handoff,relay}.mjs scripts/ev_fr_relay.yml.in audit/
+          python scripts/public_safety_check.py audit
+          cp scripts/ev_fr_handoff.mjs scripts/ev_fr_relay.yml.in "$RUNNER_TEMP/"
           cp docs/prototypes/electroverse/audit_stale_handoff.mjs "$RUNNER_TEMP/"
           cd "$RUNNER_TEMP"
           url=https://github.com/yass3705/tesla-charge-companion-data-lab.git
@@ -34,4 +47,4 @@ jobs:
           git -C control fetch -q --depth=1 origin 526094c5b6cf2d1aa4ab6f5b66359a31ad8552f2
           git -C control checkout -q --detach FETCH_HEAD
           pin=$(git ls-remote --exit-code "$url" refs/heads/qualify/v9-ev-provider-first-20261206 | cut -f1)
-          node audit_stale_handoff.mjs repo journal control "$pin" "$pin" "$before" "$after" "$queue" "$RUNNER_TEMP/reader.mjs"
+          node audit_stale_handoff.mjs repo journal control df2e3b2210cedf4f8dcd11d5c1558bf2069aa8e0 "$pin" "$before" "$after" "$queue" "$RUNNER_TEMP/reader.mjs"
