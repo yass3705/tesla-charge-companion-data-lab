@@ -30,6 +30,16 @@ def retry_missing(records, ids, request, limit):
     return len(retry)
 
 
+def recovery_response(request, batch, meta):
+    try:
+        return request(batch)
+    except Exception as exc:
+        if getattr(getattr(exc, "response", None), "status_code", None) != 404:
+            raise
+        meta["retryStatus"] = 404
+        return []  # Only a missing detail group, never evidence of removal.
+
+
 def italy():
     import pun_italy_national as pun
     expected = set()
@@ -40,7 +50,7 @@ def italy():
         records, meta = original(auth, ids, workers)
         if not meta["failedBatchCount"]:
             meta["retriedIds"] = retry_missing(records, ids,
-                lambda batch: pun.fetch_group(auth, batch), pun.GROUP_BATCH_SIZE)
+                lambda batch: recovery_response(lambda group: pun.fetch_group(auth, group), batch, meta), pun.GROUP_BATCH_SIZE)
         return records, meta
 
     pun.fetch_details = fetch
@@ -73,7 +83,7 @@ def italy():
             print("mode="+mode, file=f)
     return dict(sourceSha=sha(raw.read_bytes()), dispositions=reasons, mode=mode,
                 expected=len(expected), missing=len(missing), retried=report["fetch"]["retriedIds"],
-                removalsAllowed=False,
+                removalsAllowed=False, retryStatus=report["fetch"].get("retryStatus"),
                 activeStatuses=collections.Counter(active.values()), total=len(rows))
 
 
@@ -140,6 +150,18 @@ if __name__ == "__main__":
         assert retry_missing(rows, ["A","B"], None, 100)==0
         assert retry_missing(rows, ["A","B","C"], lambda ids:[], 100)==1
         assert len(rows)==2
+        def fail(code):
+            err = RuntimeError()
+            err.response = type("Response", (), {"status_code":code})
+            raise err
+        meta = {}
+        assert recovery_response(fail, 404, meta)==[] and meta["retryStatus"]==404
+        for code in (401,403,429,500):
+            try:
+                recovery_response(fail, code, {})
+            except RuntimeError:
+                continue
+            raise AssertionError(code)
         sys.exit()
     result = {"IT":italy,"DE":germany}[country]()
     result.update(country=country, run=os.getenv("GITHUB_RUN_ID"), code=os.getenv("GITHUB_SHA"),
