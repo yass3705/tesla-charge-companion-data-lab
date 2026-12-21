@@ -1,4 +1,4 @@
-name: DIEMO candidate Zurich
+name: DIEMO candidate Zurich — verified overlay
 on:
   push:
     branches: [audit/diemo-only-17-dec]
@@ -34,6 +34,23 @@ jobs:
           git archive FETCH_HEAD data-manifest.json runtime/data/v9/switzerland-static runtime/data/v9/switzerland-offers.json | tar -xf -
           cp lab/scripts/diemo-qualification.mjs .
           node diemo-qualification.mjs
+          python - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          original=json.loads(Path('data-manifest.json').read_bytes())
+          revised=json.loads(Path('data-manifest.json').read_bytes())
+          for p in Path('tiles').glob('*.json.gz'):
+              key='runtime/data/v9/switzerland-static/'+p.name
+              assert key in original['files']
+              revised['files'][key]=hashlib.sha256(p.read_bytes()).hexdigest()
+          modified=[k for k in original['files'] if original['files'][k]!=revised['files'][k]]
+          assert modified and all(k.startswith('runtime/data/v9/switzerland-static/') for k in modified)
+          base='2ab279a555714d498f212b06ddc58b15c95f3dd8'
+          manifest=json.dumps(revised,separators=(',',':')).encode()
+          Path('candidate-manifest.json').write_bytes(manifest)
+          Path('candidate-current.json').write_text(json.dumps({'schemaVersion':1,'revision':base,'manifestSha256':hashlib.sha256(manifest).hexdigest()}))
+          print('CHANGED_TILE_COUNT',len(modified))
+          PY
       - run: npm install --prefix tests --no-save --ignore-scripts playwright@1.56.1
       - env:
           TCC_EXPECTED_DATA_REVISION: 2ab279a555714d498f212b06ddc58b15c95f3dd8
@@ -47,11 +64,17 @@ jobs:
           i=s.index('assert.ok(snapshot?')
           s=s[:i]+"assert.ok(snapshot);"+s[s.index(';',i)+1:]
           s="import fs from 'node:fs';\n"+s
+          s=s.replace("async function visit(width,height,touch)","async function visit(width,height,touch,candidate=false)")
+          s=s.replace("result.push(await visit(...viewport));","const baseline=await visit(...viewport,false); const after=await visit(...viewport,true); assert.deepEqual(after.results,baseline.results); result.push({...after,baselineParity:true});")
           s=s.replace("const dataFilesByRevision", """
               const hits=[];
               page.on('console',m=>{if(m.text()==='DIEMO_READ')hits.push(1)});
               await page.route('**/*',async route=>{
                 const u=new URL(route.request().url()),file=u.pathname.split('/').pop();
+                if(!candidate)return route.fallback();
+                const headers={'access-control-allow-origin':'*'};
+                if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/v9-public-data/current.json'))return route.fulfill({body:fs.readFileSync('../candidate-current.json'),contentType:'application/json',headers});
+                if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/2ab279a555714d498f212b06ddc58b15c95f3dd8/data-manifest.json'))return route.fulfill({body:fs.readFileSync('../candidate-manifest.json'),contentType:'application/json',headers});
                 if(u.pathname.includes('/switzerland-static/')&&fs.existsSync('../tiles/'+file)){
                   console.log('CANDIDATE_TILE',file);
                   return route.fulfill({body:fs.readFileSync('../tiles/'+file),contentType:'application/octet-stream',headers:{'access-control-allow-origin':'*'}});
@@ -63,7 +86,7 @@ jobs:
                 }
                 return route.fallback();
               });
-              const dataFilesByRevision""").replace("return {snapshot,width", "console.log('READ_COUNT',width,hits.length); assert(hits.length>0); return {snapshot,width")
+              const dataFilesByRevision""").replace("return {snapshot,width", "console.log('READ_COUNT',width,hits.length); assert(candidate?hits.length>0:hits.length===0); return {snapshot,width,identityReads:hits.length")
           Path('zurich.mjs').write_text(s)
           PY
           node zurich.mjs
@@ -71,6 +94,8 @@ jobs:
         with:
           name: diemo-candidate-overlay
           path: |
+            candidate-manifest.json
+            candidate-current.json
             after.cjs
             tiles/
             identity.json
