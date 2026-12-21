@@ -10,7 +10,10 @@ import { found, baseLineForQualification } from './ev_fr_historical_replay.mjs';
 
 const fileRequire=createRequire(import.meta.url);
 const sha=x=>createHash('sha256').update(x).digest('hex');
-const now=Date.parse('2026-12-21T17:00:00Z'), parserDate='2026-12-21';
+const liveClock=process.env.TCC_NATIVE_ISSUER_MODE==='qualification-live-clock';
+const now=liveClock?Date.now():Date.parse('2026-12-21T17:00:00Z');
+const parserDate=liveClock?new Date(now).toISOString().slice(0,10):'2026-12-21';
+if(liveClock)assert.equal(process.env.EV_PUBLICATION,'false','issuer draft cannot admit or publish');
 const engineFile=readFileSync('pricing-engine.js');
 assert.equal(sha(engineFile),'fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c');
 const engine=fileRequire('./pricing-engine.js');
@@ -34,8 +37,9 @@ const n=x=>String(x??'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
 const increase=(map,k)=>map[k]=(map[k]??0)+1;
 const out={counts:{},control:{},qualifiedKnown:0,qualifiedNew:0,newStatus:{},newActiveExamples:[],allNewEngineCases:0,
   comparedKnownEngineCases:0,scenarioEquivalent:0,scenarioChanged:0,failedEngineKnown:0};
-const additions=new Map(), baselineOfferSet=new Set(), heldRuntime={};
+const additions=new Map(), baselineOfferSet=new Set(), heldRuntime={}, liveEvidence=new Map();
 const historicalDraft=process.env.TCC_HISTORICAL_G5_DRAFT==='1';
+if(liveClock)assert(historicalDraft,'native review requires exact G5');
 const {p,tiles,overlay,pinned,dataManifest,verifiedOrigin}=baseLineForQualification();
 const draftCounts={};
 assert.equal(engine.evaluateOffer({id:'local-control-missing-tariff',pricing:{}},cases[0]).complete,false);
@@ -80,6 +84,8 @@ for(const x of found){
  const row={...v,metadata:{...v.metadata,station:x.example.station,technicalProfile:x.example.standard,
   power:x.example.power},previewSessionCents:Math.round(after[0].totalEur*100)};
  additions.get(t).push(row);
+ if(liveClock)liveEvidence.set(x.id,{id:x.id,lotReceipt:x.source.lotReceipt,rawSha256:x.source.sourceRawSha256,
+   observedAt:x.source.observedAt,offerSha256:sha(exactPrice(v)),validatedStatus:status});
  if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.point.lat,lon:x.point.lon,previewId:row.id,station:x.example.station,id:x.example.pdc,
   profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur});
 }
@@ -144,7 +150,25 @@ const browserFixtures={source:'pinned-deployed-pricing-engine',previewOnly:true,
   positive:previewSamples.map(o=>({offer:o,expect:cases.map(s=>engine.evaluateOffer(o,s).totalEur)})),
   control:[{offer:{id:'local-control-missing-tariff',pricing:{}},complete:false}]};
 writeFileSync('local-tcc-engine-fixtures.json',JSON.stringify(browserFixtures,null,2));
-console.log(JSON.stringify({scope:'non-promotable local qualification',parserBlob:sha(establishedSource),
+if(liveClock){
+ const rows=localRows.map(o=>liveEvidence.get(n(o.evseIds[0]))??liveEvidence.get(o.evseIds[0]));
+ assert(rows.every(Boolean));rows.sort((a,b)=>a.id.localeCompare(b.id));
+ assert(rows.length<=87&&stagedCount===rows.length,'unsafe expansion or missing local tile');
+ const observations=rows.map(o=>o.observedAt).sort();
+ const origin={...verifiedOrigin};
+ assert.equal(origin.journalCommit,'313b109b2b68558766de941fa3c567b33e959670');
+ assert.equal(origin.journalPin,'03b17526d3d6f5f51518d29717ded4f7cc302c84a12e522e65ac3cfad6fa340c');
+ // Keep this deliberately incompatible with the protected admission schema.
+ writeFileSync('ev-fr-native-dossier-non-promotable.json',JSON.stringify({
+  schema:'data-lab/ev-fr-native-dossier/v1',decision:'qualification-only',historicalClock:false,
+  admitted:false,publication:false,checkedAt:new Date(now).toISOString(),
+  evidence:EVIDENCE_PATH,country:'FR',provider:'Electroverse',count:rows.length,
+  earliestObservedAt:observations[0]??null,latestObservedAt:observations.at(-1)??null,
+  productionRevision:p.revision,origin,reviewRowsSha256:sha(exactPrice(rows)),
+  overlayManifestSha256:sha(readFileSync(reviewDir+'/inner.json'))
+ }));
+}
+console.log(JSON.stringify({liveClock,scope:'non-promotable local qualification',parserBlob:sha(establishedSource),
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
