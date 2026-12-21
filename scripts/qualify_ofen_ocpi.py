@@ -1,9 +1,9 @@
 """OFEN / ich-tanke-strom.ch, diagnostic only. Commercial use requires prior OFEN consent."""
-import json, hashlib, gzip, os, re, sys, zipfile, time, urllib.request, urllib.parse
+import math, urllib.error, collections, json, hashlib, gzip, os, re, sys, zipfile, time, urllib.request, urllib.parse
 from pathlib import Path
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
-from build_switzerland_v9 import collect_national
+from build_switzerland_v9 import collect_national, coords
 from refresh_swiss_national import prepare
 
 root=Path(os.environ['RUNNER_TEMP'])
@@ -77,12 +77,19 @@ manifest=(root/'data-manifest.json').read_bytes()
 assert sha(manifest)==json.loads((root/'current.json').read_bytes())['manifestSha256']
 hashes=json.loads(manifest)['files']
 files,receipt=prepare((root/'archive.zip').read_bytes(),json.loads((root/'artifact.json').read_bytes()))
-diemo=Counter(norm(row[2]) for row in collect_national(json.loads(files['national/national.json'])))
+rawrows=collect_national(json.loads(files['national/national.json']))
+diemo=Counter(norm(row[2]) for row in rawrows)
+dg={norm(row[2]):coords(row[3]) for row in rawrows}
+og,tg={},{}
+
 prefix='runtime/data/v9/switzerland-'
 old=Counter()
 for tile in load(prefix+'static/manifest.json')['tiles']:
     for s in load(prefix+'static/'+tile['file']):
-        for group in s[8] or []:old.update(norm(k) for k in group[6] or [])
+        for group in s[8] or []:
+            for ev in group[6] or []:
+                old[norm(ev)]+=1
+                tg[norm(ev)]=s[3:5]
 offers=load(prefix+'offers.json')
 loc,lp=pages('locations',get)
 rates,tp=pages('tariffs',get)
@@ -117,10 +124,13 @@ for l in loc:
         continue
     c['locations']+=1
     age(k,'site',l)
+    if not l.get('evses'):c['emptyLocations']+=1
     for e in l.get('evses') or []:
         c['evses']+=1
         age(k,'evse',e)
-        if norm(e.get('evse_id')):seen[norm(e['evse_id'])]+=1
+        if norm(e.get('evse_id')):
+            seen[norm(e['evse_id'])]+=1
+            og[norm(e['evse_id'])]=[l.get('coordinates',{}).get(z) for z in ('latitude','longitude')]
         else:c['noEvseId']+=1
         for p in e.get('connectors') or []:
             c['connectors']+=1
@@ -134,13 +144,38 @@ for l in loc:
                 samples[state]=[key(l),e.get('uid'),p['id'],sorted(refs)]
             if state=='single':
                 t=index[next(iter(found))]
+                if t.get('type')=='AD_HOC_PAYMENT' and t.get('currency')=='CHF':
+                    dims=tuple(sorted({b['type'] for el in t.get('elements',[]) for b in el.get('price_components',[])}))
+                    c['adhoc_dims_'+','.join(dims)]+=1
+                    if any(el.get('restrictions') for el in t.get('elements',[])):c['adhocRestricted']+=1
                 c['single_'+str(t.get('currency'))+'_'+str(t.get('type'))]+=1
 def diff(other):
     common=seen.keys()&other.keys()
-    return dict(shared=len(common),uniqueBoth=sum(seen[k]==other[k]==1 for k in common),onlyOCPI=len(seen.keys()-other.keys()),onlyOther=len(other.keys()-seen.keys()),otherUniqueKeys=len(other))
+    gps=Counter()
+    lookup=dg if other is diemo else tg
+    for i in common:
+        if seen[i]!=1 or other[i]!=1:continue
+        try:
+            a,b,c,d=map(lambda v:math.radians(float(v)),[*og[i],*lookup[i]])
+            dist=12742000*math.asin(math.sqrt(math.sin((a-c)/2)**2+math.cos(a)*math.cos(c)*math.sin((b-d)/2)**2))
+            gps['within20m' if dist<=20 else 'over20m']+=1
+        except (TypeError,ValueError):gps['unknown']+=1
+    return dict(gps=gps,shared=len(common),uniqueBoth=sum(seen[k]==other[k]==1 for k in common),onlyOCPI=len(seen.keys()-other.keys()),onlyOther=len(other.keys()-seen.keys()),otherUniqueKeys=len(other))
 totals=sum(stats.values(),Counter())
 assert sum(totals[k] for k in ('single','multiple','partial','missing','unreferenced'))==totals['connectors']
-report=dict(source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
+checks={}
+for state in ('single','missing'):
+    if state not in samples:continue
+    ref=samples[state][-1][0]
+    if not all(re.fullmatch(r'[a-zA-Z0-9_-]+',s) for s in ref):continue
+    try:
+        h,b=get(base+'tariffs/'+'/'.join(ref))
+        j=json.loads(b)
+        checks[state]=dict(http=200,code=j['status_code'],identity=key(j['data'])==tuple(ref) if j.get('data') else False)
+    except urllib.error.HTTPError as err:
+        if err.code!=404:raise
+        checks[state]=dict(http=404)
+report=dict(checks=checks,source='OFEN / ich-tanke-strom.ch',commercialUse='prior OFEN consent required',publication=False,
     checkedAt=now.isoformat(),pages=dict(locations=lp,tariffs=tp),countries=countries,totals=totals,operators=stats,
     updated={k:{n:[min(v),max(v)] for n,v in m.items()} for k,m in dates.items()},samples=samples,
     uniqueTariffsUsed=len(used),unresolvedTariffKeys=len(missing),diemo=diff(diemo),diemoAt=receipt['sourceRetrievedAt'],
