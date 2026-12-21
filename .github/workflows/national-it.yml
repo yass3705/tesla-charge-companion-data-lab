@@ -53,7 +53,7 @@ jobs:
       - if: steps.read.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
-          name: daily-IT-${{ github.run_id }}-${{ github.run_attempt }}
+          name: daily-IT-${{ steps.read.outputs.mode }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: result/
           if-no-files-found: error
           retention-days: 90
