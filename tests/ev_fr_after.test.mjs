@@ -63,6 +63,17 @@ test('fresh inventory and 200+1, second process, replay, unchanged input, progre
   const last=await append(root,gen,expected,first,two);
   assert.deepEqual(independent(root,last),{lots:2,verified:201,pending:0,deferred:0,stop:null});
   assert.deepEqual((await pendingReviews(root,gen,expected,last,new Set([event.id]))).map(x=>x.number),[2]);
+  const {reviewJournal}=await import('../scripts/ev_fr_review.mjs');
+  const versions=new Map([[first,'version-a'],[last,'version-b']]);
+  const args={root,generation:gen,expected,pin:last,versions,version:'version-b',points:[],baseline:[]};
+  const reviewed=await reviewJournal(args);
+  assert.equal(reviewed.lots,2);
+  assert.equal(reviewed.decisions.length,201);
+  assert.equal(reviewed.decisions[0].observedVersion,'version-a');
+  assert.equal(reviewed.decisions[200].sourceReceipt,last);
+  assert.equal(reviewed.decisions[200].priceEvidence,'present');
+  assert.equal(reviewed.proposedGroupPrices,0);
+  await assert.rejects(reviewJournal({...args,versions:new Map()}),/unversioned/);
   const path=join(root,'lot-000001/raw.json');
   assert.deepEqual(await load(path),one);
   await writeFile(path,'{}');
@@ -105,4 +116,90 @@ test('durable Git partitions, independent reader, resume and no-op replay',async
   const bare=await mkdtemp(join(tmp,'bare-'));
   execFileSync('git',['init','--bare','-q',bare]);
   await storageCheck('file://'+bare,src,'fr-synthetic-12345678');
+});
+
+test('fresh inventory bridge, first batch, process restart, no second inventory',async()=>{
+  const {exerciseFresh,supplierGate}=await import('../scripts/ev_fr_fresh.mjs');
+  assert.throws(supplierGate,/NO_VERIFIED_ACCESS/);
+  const root=await mkdtemp(join(tmp,'fresh-'));
+  const bare=join(root,'git');
+  execFileSync('git',['init','--bare','-q',bare]);
+  let n=0,i=0;
+  const config={source:src,root,remote:'file://'+bare,generation:'fr-synthetic-20261221',
+    tileReply:t=>{
+      const list=n++===0?ids:[];
+      return {status:200,tile:{...t,ids:list,pointFeatures:list.map(k=>[k,48,2]),positionConflictCount:0}};
+    },
+    detailReply:()=>{
+      const keys=ids.slice(i,i+5);
+      i+=keys.length;
+      return {status:200,ms:1,json:{data:Object.fromEntries(keys.map((k,j)=>['s'+j,site(k)]))}};
+    }};
+  const first=await exerciseFresh({...config,limit:2});
+  assert.equal(first.verified,200);
+  assert.equal(first.reviews,1);
+  const last=await exerciseFresh(config);
+  assert.equal(last.verified,201);
+  assert.equal(last.reviews,2);
+  assert.equal((await exerciseFresh(config)).writes,0);
+  assert.deepEqual([n,i],[568,201]);
+});
+
+for(const status of [401,403,429])test('fresh inventory stop retained '+status,async()=>{
+  const {exerciseFresh}=await import('../scripts/ev_fr_fresh.mjs');
+  const root=await mkdtemp(join(tmp,'halt-')),bare=join(root,'git');
+  execFileSync('git',['init','--bare','-q',bare]);
+  let calls=0;
+  const config={source:src,root,remote:'file://'+bare,generation:'fr-synthetic-20261221',
+    tileReply:()=>{calls++;return {status,retryAfter:'1200',quotaUntil:now+2400000}},
+    detailReply:()=>assert.fail('details forbidden')};
+  await assert.rejects(exerciseFresh(config),/inventory stopped/);
+  const state=await exerciseFresh(config);
+  assert.equal(calls,1);
+  assert.equal(state.stop,status===429?'provider_wait':'access');
+  if(status===429)assert.ok(state.due>=now+2400000);
+});
+
+test('interrupted detail lot: exact impact, sanitized evidence, pause and targeted resume',async()=>{
+  const {exerciseFresh}=await import('../scripts/ev_fr_fresh.mjs');
+  const root=await mkdtemp(join(tmp,'interrupt-')),bare=join(root,'git');
+  execFileSync('git',['init','--bare','-q',bare]);
+  const run='fr-synthetic-20261222';
+  let tilesSeen=0,calls=0,ms=Date.now()+5000;
+  const targets=ids.slice(0,10);
+  const config={source:src,root,remote:'file://'+bare,generation:run,clock:()=>ms,
+    tileReply:t=>{
+      const list=tilesSeen++===0?targets:[];
+      return {status:200,tile:{...t,ids:list,pointFeatures:list.map(k=>[k,48,2]),positionConflictCount:0}};
+    },
+    detailReply:(_,vars)=>{
+      calls++;
+      if(calls===2)return {status:429,ms:1,responseHeaders:{retryAfter:'1200'},quotaUntil:ms+2400000};
+      if(vars.pk){
+        assert.ok(targets.slice(5).includes(vars.pk));
+        return {status:200,ms:1,json:{data:{chargingLocation:site(vars.pk)}}};
+      }
+      const data=Object.fromEntries(targets.slice(0,5).map((k,i)=>['s'+i,{...site(k),contact:'excluded-marker'}]));
+      return {status:200,ms:1,json:{data},headers:{cookie:'excluded-marker'}};
+    }};
+  const partial=await exerciseFresh(config);
+  assert.equal(partial.verified,5);
+  assert.equal(partial.remaining,5);
+  const show=file=>execFileSync('git',['-C',bare,'show',partial.base+':lot-000001/'+file+'.json'],{encoding:'utf8'});
+  const info=JSON.parse(show('receipt'));
+  assert.equal(info.pause,'wait');
+  assert.equal(info.diagnostics.http[429],1);
+  assert.equal(info.diagnostics.plugs.length,5);
+  assert.deepEqual(info.diagnostics.unknownConnectors,targets.slice(5));
+  assert.equal(info.due,ms+2400000);
+  assert.ok(!show('raw').includes('excluded-marker'));
+  ms+=2399999;
+  await exerciseFresh(config);
+  assert.equal(calls,2);
+  ms++;
+  const recovered=await exerciseFresh(config);
+  assert.equal(recovered.verified,10);
+  assert.equal(recovered.remaining,0);
+  assert.equal(calls,7);
+  assert.equal(tilesSeen,568);
 });

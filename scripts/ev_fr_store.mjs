@@ -17,7 +17,7 @@ const scratch=async fn=>{
   try{return await fn(dir)}finally{await rm(dir,{recursive:true,force:true})}
 };
 
-export async function runJournal({remote,generation,expected,produce,clock=Date.now,limit=3}){
+export async function runJournal({remote,generation,expected,produce,clock=Date.now,limit=3,onRead=async()=>{}}){
   check(/^fr-[a-z0-9-]{8,60}$/.test(generation)&&Number.isInteger(limit)&&limit>0&&limit<=200);
   check(remote===url||remote.startsWith('file:///'));
   const ref='refs/heads/ev-fr-journal/'+generation;
@@ -66,6 +66,7 @@ export async function runJournal({remote,generation,expected,produce,clock=Date.
     await scratch(async d=>{
       const restored=await checkout(d,base);
       check(restored.parent===next.pin&&tip(d)===base);
+      await onRead({...restored,base});
       console.log('READBACK',restored.count-1,base,next.pin);
     });
   }

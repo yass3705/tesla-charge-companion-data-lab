@@ -478,3 +478,12 @@ Entrées append-only, datées, avec liens vers les documents et commits sources.
 
 ## 21 décembre 2026 — Sortie historique Electroverse FR
 Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. Journal Git dans Data Lab. Mode collect fermé en attente de preuve d’accès fournisseur. Mode verify-storage réservé aux données fictives.
+
+## 21 décembre 2026 — Raccordement FR hors réseau
+Voir FR_HISTORY_OUTPUT.md, branche draft/fr-fresh-bridge. Inventaire neuf simulé uniquement. Aucun import ou appel réel.
+
+## 21 décembre 2026 — Revue G5 et tarif par groupe
+PR #415, FR_HISTORY_OUTPUT.md. Les prises sans code peuvent partager une politique intégralement prouvée dans un groupe exhaustif sans hériter d’identité ou de statut. Tests isolés uniquement.
+
+## 21 décembre 2026 — Entrée Electroverse France
+PR #415. Le profil fixture exerce la chaîne de collecte avec réponses synthétiques. Aucun profil fournisseur vérifié enregistré. Voir FR_HISTORY_OUTPUT.md. Aucun changement de publication TCC.
