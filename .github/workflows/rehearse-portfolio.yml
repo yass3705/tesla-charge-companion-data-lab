@@ -1,0 +1,37 @@
+name: portfolio isolated audit
+on:
+  push:
+    branches: [audit/de-it-20261221]
+    paths: ['.github/workflows/rehearse-portfolio.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /data/national/germany_non_tesla_catalog_staging_direct_cpo.json.gz
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17449898580/zip > de.zip
+          unzip -q de.zip
+      - shell: python
+        run: |
+          import json, gzip, collections, csv, hashlib
+          raw=open('bnetza.csv','rb').read()
+          assert hashlib.sha256(raw).hexdigest()=='99a321c3ae6014b97be267282f8d15a98333d47d9bf373b8fefd4248135ae43d'
+          lines=raw.decode('cp1252',errors='replace').splitlines()
+          i=next(i for i,l in enumerate(lines[:30]) if l.count(';')>10 and 'Betreiber' in l)
+          rows=list(csv.DictReader(lines[i:],delimiter=';'))
+          print('FIELDS',list(rows[0])[:35])
+          print('COLUMNS',[(key,len(set(r.get(key) for r in rows))) for key in list(rows[0])[:20]])
+          sites=json.load(gzip.open('data/national/germany_non_tesla_catalog_staging_direct_cpo.json.gz'))['sites']
+          print('MODEL',list(sites[0]),sites[0]['sourceStationIds'],str(sites[0].get('pricing'))[:230])
+          print('BASE',len(sites),len(set(s['operator'] for s in sites)))
+          print('ROWS',len(rows))
