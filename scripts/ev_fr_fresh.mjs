@@ -1,3 +1,4 @@
+import {latest,inspectLot} from './ev_fr_irve.mjs';
 // Inject a reviewed transport into the pinned historical collector.
 import {openProfile} from './ev_fr_access.mjs';
 export {supplierGate} from './ev_fr_access.mjs';
@@ -48,13 +49,13 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
       if(previous.stop||clock()<previous.due)return previous;
     }
     if(clock()<quotaUntil)return {stop:null,due:quotaUntil};
-    let due=0,stop=null,trace=[];
+    let due=0,stop=null,trace=[],versions;
     const diagnostic=join(root,'attempts.json');
     const persist=async()=>put(diagnostic,{generation,trace,due,stop});
     const record=async()=>put(control,{generation,remote,due,stop});
     // An interrupted request must never cause an automatic duplicate.
     const produce=async (request,number)=>{
-      await reservation({generation,number,stage:'in-flight'});
+      versions=await reservation({generation,number,stage:'in-flight'});
       stop='uncertain';
       trace=[];
       await record();
@@ -129,8 +130,20 @@ async function bridge({source,remote,root,generation,tileReply,detailReply,synth
       return {synthetic,request,result,incomplete,diagnostics:summarize(trace,result.checkpoint),startedAt,endedAt:iso(clock()),quotaUntil:iso(due)};
     };
     const summary=await runJournal({remote,generation,expected,produce,clock,limit,
-      onRead:async ({count,state,base})=>{
-        await reservation({generation,number:count-1,stage:'verified',stop:state.stop,due:Math.max(state.due,due),base});
+      onRead:async ({count,state,base,root:journal,parent:pin})=>{
+        let review;
+        if(count>1&&versions){
+          try{
+            const reference=remote.startsWith('file:')?
+              {points:[],version:'synthetic',origin:null}:latest();
+            review=await inspectLot({root:journal,generation,expected,pin,versions,count},reference);
+          }catch{
+            review={pin,pending:true,imported:false};
+            console.log('::warning::IRVE review pending');
+          }
+          console.log('IRVE_REVIEW',JSON.stringify(review));
+        }
+        await reservation({generation,number:count-1,stage:'verified',review,versions:Object.fromEntries(versions??[]),stop:state.stop,due:Math.max(state.due,due),base});
       }});
     stop=summary.stop;
     await record();
