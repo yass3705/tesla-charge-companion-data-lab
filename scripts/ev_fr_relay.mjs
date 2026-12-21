@@ -1,3 +1,4 @@
+import {verifyCurrent} from './ev_fr_handoff.mjs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {appendFileSync} from 'node:fs';
@@ -45,7 +46,7 @@ function snapshot(parent,target=gen){
 async function run(e){
   assert(e.GITHUB_REPOSITORY===repo&&e.GITHUB_REF==='refs/heads/'+branch&&e.GITHUB_EVENT_NAME==='workflow_dispatch');
   const revision=git('rev-parse','HEAD');
-  const current=()=>assert(tip('main')===revision&&tip(branch)===e.GITHUB_SHA);
+  const current=()=>verifyCurrent({repo,revision,branch,branchSha:e.GITHUB_SHA,tip,get});
   current();
   const parent=e.PARENT;
   const fresh=parent==='82a2b66073e59d7ae44ce7be195373c03fefad56';
