@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: 88592d3ac5dc0b3f69287633f4331dde078cb206
+          ref: a2df79b48a39c39aff8ec1c09333bf53d23bc6c4
           persist-credentials: false
           path: production
           sparse-checkout: |
@@ -42,15 +42,31 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "archives/$country.json"
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "archives/$country.zip"
           }
-          fetch_archive IT 51047703259 17541608108 national-it.yml
-          fetch_archive DE 51063134420 17549535455 national-de.yml
-          python production/scripts/qualify_it_de_daily.py base archives output --it 51047703259 --de 51063134420
+          choose() {
+            local country="$1" workflow="$2" lower="$3" run id
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs" -f event=schedule -f branch=main -f status=success -f per_page=20 > "archives/$country-runs.json"
+            while IFS= read -r run; do
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" > "archives/$country-artifacts.json"
+              id=$(jq -er --arg prefix "daily-$country-" '[.artifacts[] | select(.expired==false and (.name|startswith($prefix))) ] | if length==1 then .[0].id else empty end' "archives/$country-artifacts.json") || continue
+              fetch_archive "$country" "$run" "$id" "$workflow" >&2 || continue
+              if python production/scripts/qualify_it_de_daily.py base archives "probe-$country" --"$lower" "$run" >&2; then
+                printf '%s\n' "$run"
+                return 0
+              fi
+            done < <(jq -r '.workflow_runs | sort_by(.created_at) | reverse | .[].id' "archives/$country-runs.json")
+            return 1
+          }
+          it=$(choose IT national-it.yml it)
+          de=$(choose DE national-de.yml de)
+          python production/scripts/qualify_it_de_daily.py base archives output --it "$it" --de "$de"
           python production/scripts/build_it_de_daily_candidate.py base output candidate
           echo "TCC_EXPECTED_DATA_REVISION=$revision" >> "$GITHUB_ENV"
           git -C production fetch --depth=1 origin refs/heads/v9-public-data
           test "$(git -C production rev-parse FETCH_HEAD)" = "$commit"
       - run: npm install --prefix production/tests --no-save --ignore-scripts playwright@1.56.1
-      - run: |
+      - env:
+          TCC_EXPECTED_PUBLISH_RUN: '0'
+        run: |
           set -euo pipefail
           python - <<'PY'
           from pathlib import Path
