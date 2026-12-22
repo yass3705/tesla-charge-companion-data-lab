@@ -5,6 +5,7 @@ import {readFileSync as read,writeFileSync as write,mkdirSync,existsSync} from '
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {join,dirname} from 'node:path';
 import {GROUP,proofDigest,findNationalGroups} from './ev_fr_national_group_qualification.mjs';
+import {ALIAS,findAliasExact} from './ev_fr_national_operator_alias.mjs';
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const norm=x=>String(x??'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -20,6 +21,7 @@ function groupEvidence(x,g,{view,target,irveHash,irveReceiptHash,now}){
  const e=x.groupEvidence,v=x.fresh;
  assert(e?.schema==='tcc/ev-fr-station-profile-tariff-equivalent/v2'&&e.country==='FR'&&e.physicalCorrespondence===false&&e.perPdcStatusInferred===false&&e.allSourceUnitsOperational===true);
  const {proofSha256,...proof}=e;assert(hex(proofSha256)&&proofDigest(proof)===proofSha256);
+ assert.deepEqual(e.operatorAlias??null,g.operatorAlias??null);
  assert.equal(e.stationId,String(g.site.id));assert.equal(e.sourceLocationPk,g.sourceLocationPk);
  assert.deepEqual(e.sourceUnits,sorted(g.members.map(m=>String(m.u.pk))));
  assert.deepEqual(e.targetPdcIds,sorted(g.targets.map(m=>norm(m.id))));
@@ -55,12 +57,44 @@ function replaceGroup(e,x){
    tariffUpdateEvidence:{kind:GROUP,lotReceipt:x.lotReceipt,sourceRawSha256:x.sourceRawSha256,previousObservedAt,groupProofSha256:x.groupEvidence.proofSha256,normalizedGridSha256:x.groupEvidence.pricingSha256}}};
 }
 function addGroup(x){const {previewOnly,...metadata}=x.fresh.metadata;return {...x.fresh,metadata:{...metadata,identityEvidence:GROUP,lotReceipt:x.lotReceipt,sourceRawSha256:x.sourceRawSha256}};}
+function aliasEvidence(x,a,{view,target,irveHash,irveReceiptHash,now}){
+ const e=x.aliasEvidence,v=x.fresh,p=a.point,u=a.source;
+ assert(e&&v&&e.schema==='tcc/ev-fr-registered-operator-alias-exact/v2'&&e.country==='FR');
+ const expected={schema:e.schema,country:'FR',operatorAlias:a.alias,stationId:String(p.site),targetPdcId:a.id,profile:{standard:p.standard,current:p.current,powerKw:String(p.power)},sourceLocationPk:u.station,sourceEvsePk:u.unit,physicalReference:u.reference,sourceStatus:u.status,observedAt:u.observedAt,lotReceipt:target.receipt,sourceRawSha256:target.receipt,rawGridSha256:proofDigest(a.connector),pricingSha256:proofDigest(v.pricing),geometryPin:view.geometryPin,inventoryPin:view.inventoryPin,selectionPin:view.selectionPin,irveReceiptSha256:irveReceiptHash,irveVersion:irveHash};
+ expected.proofSha256=proofDigest(expected);assert.deepEqual(e,expected);
+ assert.equal(x.id,a.id);assert.equal(x.lotReceipt,target.receipt);assert.equal(x.sourceRawSha256,target.receipt);assert.equal(x.observedAt,u.observedAt);assert.equal(u.lotReceipt,target.receipt);assert.equal(u.sourceRawSha256,target.receipt);
+ const at=Date.parse(u.observedAt);assert(Number.isFinite(at)&&at<=now&&now-at<=7*864e5&&active(u.status));
+ assert.equal(x.latitude,p.lat);assert.equal(x.longitude,p.lon);
+ assert(v.provider==='Electroverse'&&v.currency==='EUR'&&v.verifiedScope==='exact_evse'&&!v.subscriptionId&&v.metadata.previewOnly===true&&v.metadata.publication===false);
+ assert.deepEqual(v.countries,['FR']);assert(v.evseIds.length===1&&v.evseIds[0]===p.id&&norm(v.evseIds[0])===x.id);
+ assert.equal(v.metadata.checkedAt,u.observedAt);assert.equal(v.metadata.sourceStatus,u.status);assert.equal(String(v.metadata.electroverseLocationPk),u.station);assert.equal(String(v.metadata.electroverseEvsePk),u.unit);assert.equal(v.metadata.physicalReference,u.reference);
+ assert.equal(v.metadata.technicalProfile,p.standard);assert.equal(v.metadata.power,p.power);assert.deepEqual(v.metadata.operatorAliasEvidence,e);
+ assert(v.pricing?.rules?.length&&v.pricing.rules.every(r=>r.currency==='EUR'&&r.billing==='kwh'&&r.pricePerKwh>0));
+ assert(Number.isFinite(x.expectedSimulation)&&x.expectedSimulation>0);
+ if(x.prior){
+   assert(a.previousOffers.length===1);assert.deepEqual(x.prior,a.previousOffers[0]);
+   const old=x.prior;assert(old.provider==='Electroverse'&&old.verifiedScope==='exact_evse'&&old.currency==='EUR'&&!old.subscriptionId&&old.evseIds.length===1&&norm(old.evseIds[0])===x.id);
+   assert.deepEqual(old.countries,['FR']);assert.equal(String(old.metadata?.electroverseLocationPk),u.station);assert.equal(String(old.metadata?.electroverseEvsePk),u.unit);assert.equal(x.locationPk,u.station);assert.equal(x.unitPk,u.unit);
+   const prev=old.metadata.checkedAt??old.metadata.fetchedAt;assert(Number.isFinite(Date.parse(prev))&&Date.parse(prev)<at&&canon(old.pricing)!==canon(v.pricing));
+ }else{assert(a.previousOffers.length===0);assert.equal(v.id,'local-preview:'+x.id);assert.equal(x.tile,tileFor(x));}
+}
+function replaceAlias(e,x){
+ assert.deepEqual(e,x.prior,'Alias target preimage changed');
+ const previousObservedAt=e.metadata.checkedAt??e.metadata.fetchedAt;
+ const {groupTariffEvidence,previewOnly,...meta}=e.metadata;
+ const {previewOnly:discard,...fresh}=x.fresh.metadata;
+ return {...e,pricing:x.fresh.pricing,metadata:{...meta,...fresh,identityEvidence:ALIAS,operatorAliasEvidence:x.aliasEvidence,
+   tariffUpdateEvidence:{kind:ALIAS,lotReceipt:x.lotReceipt,sourceRawSha256:x.sourceRawSha256,previousObservedAt,aliasProofSha256:x.aliasEvidence.proofSha256,normalizedGridSha256:x.aliasEvidence.pricingSha256}}};
+}
+function addAlias(x){const {previewOnly,...meta}=x.fresh.metadata;return {...x.fresh,metadata:{...meta,identityEvidence:ALIAS,lotReceipt:x.lotReceipt,sourceRawSha256:x.sourceRawSha256}};}
 export function stageMixedGroup(base,proposal,dest,{now,view,target,exactStage}){
  assert(proposal.publication===false&&proposal.lot===target.lot&&proposal.lotReceipt===target.receipt);
  const all=[...proposal.rows,...proposal.additions];assert(all.length<=1000&&new Set(all.map(x=>x.id)).size===all.length);
- const rows=proposal.rows.filter(x=>x.groupEvidence),adds=proposal.additions.filter(x=>x.groupEvidence);
+ assert(all.every(x=>!(x.groupEvidence&&x.aliasEvidence)));
+ const special=x=>x.groupEvidence||x.aliasEvidence;
+ const rows=proposal.rows.filter(special),adds=proposal.additions.filter(special);
  assert(rows.length+adds.length>0);
- const exact={...proposal,rows:proposal.rows.filter(x=>!x.groupEvidence),additions:proposal.additions.filter(x=>!x.groupEvidence)};
+ const exact={...proposal,rows:proposal.rows.filter(x=>!special(x)),additions:proposal.additions.filter(x=>!special(x))};
  const baseManifest=read(join(base,'data-manifest.json')),pointer=JSON.parse(read(join(base,'current.json')));
  assert.equal(hash(baseManifest),pointer.manifestSha256);
  const original=JSON.parse(baseManifest),files=original.files;
@@ -81,7 +115,10 @@ export function stageMixedGroup(base,proposal,dest,{now,view,target,exactStage})
  const rawGroups=findNationalGroups({stations:[...stations.values()],locations:view.locations,verified:view.verified,targetIds:target.targetIds,baseline});
  const lookup=new Map(rawGroups.groups.map(g=>[groupKey(g.site.id,g.sourceLocationPk,g.targets[0]),g]));
  assert.equal(lookup.size,rawGroups.groups.length);
- for(const x of [...rows,...adds]){const e=x.groupEvidence,g=lookup.get(groupKey(e?.stationId,e?.sourceLocationPk,e?.profile??{}));assert(g,'No independently verified station/profile group');groupEvidence(x,g,{view,target,irveHash:hash(staticBytes),irveReceiptHash:files[irvePath],now});}
+ const aliasCandidates=findAliasExact({stations:[...stations.values()],locations:view.locations,verified:view.verified,targetIds:target.targetIds,baseline});
+ const aliasLookup=new Map(aliasCandidates.candidates.map(c=>[c.id,c]));
+ for(const x of [...rows,...adds]){if(x.aliasEvidence){const a=aliasLookup.get(x.id);assert(a,'No independently verified registered alias');aliasEvidence(x,a,{view,target,irveHash:hash(staticBytes),irveReceiptHash:files[irvePath],now});continue;}
+ const e=x.groupEvidence,g=lookup.get(groupKey(e?.stationId,e?.sourceLocationPk,e?.profile??{}));assert(g,'No independently verified station/profile group');groupEvidence(x,g,{view,target,irveHash:hash(staticBytes),irveReceiptHash:files[irvePath],now});}
  const exactReport=exact.rows.length+exact.additions.length?exactStage(base,exact,dest,now):null;
  if(exactReport)assert.equal(exactReport.baselineCount,originalCount);
  const outer=exactReport?JSON.parse(read(join(dest,'data-manifest.json'))):structuredClone(original);
@@ -98,10 +135,10 @@ export function stageMixedGroup(base,proposal,dest,{now,view,target,exactStage})
      assert(!newIds.has(e.id)&&!(e.evseIds??[]).some(id=>newPdc.has(norm(id))));
      if(!want.has(e.id))return e;
      const x=want.get(e.id);assert(!visited.has(e.id));assert.equal(tileFor(x),t.file);
-     const v=replaceGroup(e,x);visited.add(e.id);changed=true;samples.push({lat:x.latitude,lon:x.longitude,offerId:e.id,expected:x.expectedSimulation});return v;
+     const v=x.aliasEvidence?replaceAlias(e,x):replaceGroup(e,x);visited.add(e.id);changed=true;samples.push({lat:x.latitude,lon:x.longitude,offerId:e.id,expected:x.expectedSimulation});return v;
    });
    for(const x of adds.filter(x=>x.tile===t.file)){
-     assert(!applied.has(x.id));applied.add(x.id);amended.push(addGroup(x));samples.push({lat:x.latitude,lon:x.longitude,offerId:x.fresh.id,expected:x.expectedSimulation});changed=true;
+     assert(!applied.has(x.id));applied.add(x.id);amended.push(x.aliasEvidence?addAlias(x):addGroup(x));samples.push({lat:x.latitude,lon:x.longitude,offerId:x.fresh.id,expected:x.expectedSimulation});changed=true;
    }
    if(changed){
      const b=gzipSync(encode({...tile,emspOffers:amended}));patches.set(path,b);t.sha256=outer.files[path]=hash(b);t.count=amended.length;t.bytes=b.length;
@@ -120,5 +157,5 @@ export function stageMixedGroup(base,proposal,dest,{now,view,target,exactStage})
  const expected=[...new Set([...(exactReport?.files??[]),...patches.keys()])].filter(k=>k!=='data-manifest.json').sort();
  assert.deepEqual(modified,expected);assert(modified.every(k=>k===reviewPath||k.startsWith(prefix)));
  for(const [path,b] of patches){const dst=join(dest,path);mkdirSync(dirname(dst),{recursive:true});write(dst,b);}
- return {publication:false,lot:proposal.lot,lotReceipt:proposal.lotReceipt,parentRevision:pointer.revision,baselineCount:originalCount,afterCount,additions:added,replacements:replaced,groupAdditions:adds.length,groupReplacements:rows.length,candidateSha:hash(final),files:[...modified,'data-manifest.json'].sort(),samples:[...(exactReport?.samples??[]),...samples]};
+ return {publication:false,lot:proposal.lot,lotReceipt:proposal.lotReceipt,parentRevision:pointer.revision,baselineCount:originalCount,afterCount,additions:added,replacements:replaced,groupAdditions:adds.filter(x=>x.groupEvidence).length,groupReplacements:rows.filter(x=>x.groupEvidence).length,aliasAdditions:adds.filter(x=>x.aliasEvidence).length,aliasReplacements:rows.filter(x=>x.aliasEvidence).length,candidateSha:hash(final),files:[...modified,'data-manifest.json'].sort(),samples:[...(exactReport?.samples??[]),...samples]};
 }
