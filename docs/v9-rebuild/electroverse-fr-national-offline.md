@@ -18,3 +18,26 @@ Ce document **n'active aucun collecteur**. Pour le pilote 02, le journal est imm
 6. L'intégration TCC relève de #439 / Production #232. Chaque lot complet déclenche la qualification indépendante, et seulement un delta justifié et autorisé peut être promu, en conservant toutes les anciennes offres valides, le périmètre France et les contrôles de publication existants. Un lot sans changement est un no-op.
  
 **Non activé :** aucun appel fournisseur, aucune génération opérationnelle lancée, aucune publication. La recette hors ligne ne démontre pas la faisabilité d'un accès réel, ni le démarrage effectif du prochain cycle. La voie de production devra être raccordée avec les mécanismes de contrôle existants, pas en les désactivant.
+
+## Adaptateur national natif isolé (brouillon, non activé)
+
+Le reducer `scripts/ev_fr_national_v2.mjs`, l'adaptateur `scripts/ev_fr_national_entry.mjs` et le workflow `.github/workflows/ev-fr-national-v2-inactive.yml` remplacent la seule description de transition par une voie exécutable après admission. L'ancien workflow et le journal v1 ne sont pas modifiés. Le workflow n'a **aucun schedule**, aucune branche d'exécution n'est créée et le collecteur reste protégé par l'environnement `electroverse-private-restore` et la même concurrence `v9-verified-electroverse`.
+
+- `prepare` : crée atomiquement un journal v2 sur la référence exclusivement nationale à partir du terminal v1 exact, ou renouvelle à partir d'une génération v2 terminale et d'un inventaire neuf déjà vérifié. Le nouveau périmètre est celui de la sélection géographique évaluée; la sélection, la géométrie, le brut et la source sont épinglés. Une répétition avec la même preuve est idempotente et ne redispatche pas le premier lot.
+- `check` précède la collecte et vérifie le journal, le parent, le profil et l'admission **sans ouvrir le client**.
+- `collect` écrit la réservation atomique, relit la référence et les preuves, puis utilise uniquement l'interface `collectMixed` de la version historique épinglée et `openProfile` existant. Les données métier et fragments sont écrits avant validation du reçu; une coupure laisse une réservation en vol et interdit un rejeu automatique incertain. Un reçu v2 est rejoué intégralement, avec contrôle du parent Git et des événements.
+- `forward` relit le reçu exact produit par le même run, applique le quota, puis déclenche uniquement le successeur admissible. `forward-init` fait de même au point initial. Une attente supérieure à cinq heures est laissée en report explicite; ne jamais contourner la limite. Le terminal, les reports non classés et les refus d'accès ne déclenchent rien.
+- Le renouvellement nécessite une **nouvelle observation d'inventaire** avec reçu/source immuables, sélection géographique revue et profil légitime couvrant explicitement la nouvelle génération. Cette dernière preuve n'est pas fournie. Une autorisation couvrant de manière justifiée le renouvellement et l'émetteur de reçus d'inventaire devra être établie avant d'activer une chaîne autonome; il ne faut pas réutiliser artificiellement le profil du pilote.
+
+### Admission attendue (non créée)
+
+Le fichier `config/ev-fr-national-v2-admission.json` doit être issu d'une revue légitime sur main. Il est **absent** du brouillon; ne pas créer un exemple avec `approved:true`. Son contrat exige `schema: fr-national-admission/v2`, repository, génération `fr-live-national-…`, profil explicite, preuve de profil et de transport contrôlée par `supplierGate`, référence de revue réelle, SHA du code historique, SHA de géométrie, de l'inventaire et de la sélection normalisée, et SHA des scripts d'entrée, reducer, access, after, diagnostics, registre et workflow. Les preuves de revue du profil et de l'admission doivent être des ancêtres de main.
+
+Le `bootstrap` lie la génération au parent Git précédent, au périmètre national exact et au type de transition : `pilot` depuis la référence connue et son reçu; `renewal` depuis un terminal v2 contrôlé et un inventaire neuf, pin immuable, date de départ compatible et sélection prouvée. Le code n'admet ni source URL configurable, ni transport arbitraire, ni profil historique d'une autre génération. Les données et profils effectivement autorisés ne sont pas inventés ou exposés par cette recette.
+
+### Recettes
+
+- #51064168927 : reducer 5 tests dont initialisation depuis le journal réel (41 280/5 369/35 588/323), continuation simulée, quota, accès, CAS, reprise bornée et renouvellement.
+- #51064837513 : interface native du collecteur historique réel avec le **transport fictif existant uniquement** et Git local isolé : 200 + 1 sites, terminal, renouvellement natif idempotent et réservation durable lors d'une coupure. 8 tests, aucun skip.
+
+Ces tests ne prouvent pas l'accès fournisseur du futur cycle ni un déploiement TCC. Le profil, l'émetteur des inventaires renouvelés, la branche d'exécution et le writer TCC doivent être admis et activés par les mécanismes légitimes existants avant tout appel réel.
