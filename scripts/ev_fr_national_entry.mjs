@@ -149,7 +149,7 @@ export async function renewNativeFixture(url,priorGeneration,priorTip,now,args){
 
 // Provider adapter remains inaccessible from draft refs and requires separately reviewed admission.
 // No operator-supplied URL, transport module, key or proof bypass.
-async function executeProvider({generation,expected,run,profileId,source}){
+async function executeProvider({generation,expected,run,profileId,source,mode='collect'}){
   assert(process.env.GITHUB_REPOSITORY===repo&&process.env.GITHUB_REPOSITORY_ID==='1339783323'&&
     process.env.GITHUB_REF==='refs/heads/qualify/ev-fr-national-v2'&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'&&
     ['yass3705','github-actions[bot]'].includes(process.env.GITHUB_ACTOR)&&process.env.GITHUB_TRIGGERING_ACTOR===process.env.GITHUB_ACTOR&&process.env.GITHUB_RUN_ATTEMPT==='1','NATIONAL_WORKFLOW_REFUSED');
@@ -175,12 +175,33 @@ async function executeProvider({generation,expected,run,profileId,source}){
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
   };
+  if(mode==='forward'){
+    checkRemote(remote,generation,false);assert(sha(expected));
+    return temporary(async dir=>{
+      const ref=refFor(generation,false),before=checkout(dir,remote,ref,expected);
+      assert(before.state.generation===generation);
+      authorize(before.state);
+      const event=read(dir,before.head.eventFile);
+      assert(event.kind==='verified'&&event.run===run&&before.state.stage==='verified','UNVERIFIED_SUCCESSOR');
+      const action=next(before.state,Date.now());
+      if(action.kind==='wait'){
+        const delay=action.until-Date.now();assert(delay<=5*3600000,'LONG_QUOTA_HOLD');
+        await new Promise(r=>setTimeout(r,Math.max(0,delay)+1000));
+      }else assert(action.kind==='collect','NO_SUCCESSOR');
+      authorize(before.state);
+      assert(tip(dir,remote,ref)===expected&&next(before.state,Date.now()).kind==='collect','STALE_HANDOFF');
+      execFileSync('gh',['api','--method','POST','repos/'+repo+'/actions/workflows/ev-fr-national-v2-inactive.yml/dispatches','--input','-'],
+        {input:JSON.stringify({ref:'qualify/ev-fr-national-v2',inputs:{generation,parent:expected,profile:profileId}}),stdio:['pipe','ignore','pipe']});
+      return {action:{kind:'forwarded'},tip:expected};
+    });
+  }
+  assert(mode==='collect','NATIONAL_INVALID_MODE');
   return execute({url:remote,generation,expected,run,fixture:false,source,
     opener:()=>openProfile('provider',profileId),authorize});
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const result=await executeProvider({generation:process.env.NATIONAL_GENERATION,expected:process.env.NATIONAL_PARENT,
-    run:process.env.GITHUB_RUN_ID,profileId:process.env.NATIONAL_ACCESS_PROFILE,source:resolve('historical')});
+    run:process.env.GITHUB_RUN_ID,profileId:process.env.NATIONAL_ACCESS_PROFILE,source:resolve('historical'),mode:process.argv[2]??'collect'});
   // No raw records printed. Dispatch only a validated collect successor; waiting/terminal/review is explicit.
   const a=result.action;console.log(JSON.stringify({kind:a.kind,until:a.until??null,tip:result.tip,verified:result.verified,remaining:result.remaining,reports:result.reports}));
   if(process.env.GITHUB_OUTPUT&&['collect','wait'].includes(a.kind)){
