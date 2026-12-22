@@ -10,7 +10,7 @@ import {createHash} from 'node:crypto';
 import {SOURCE} from './ev_fr_after.mjs';
 import {business} from './ev_fr_diagnostics.mjs';
 import {openProfile,supplierGate} from './ev_fr_access.mjs';
-import {parent,digest,next,reserve,verify,renew} from './ev_fr_national_v2.mjs';
+import {parent,digest,next,reserve,verify,renew,initializeFromPilot} from './ev_fr_national_v2.mjs';
 const repo='yass3705/tesla-charge-companion-data-lab',remote='https://github.com/'+repo+'.git';
 const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
@@ -154,12 +154,15 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     process.env.GITHUB_REF==='refs/heads/qualify/ev-fr-national-v2'&&process.env.GITHUB_EVENT_NAME==='workflow_dispatch'&&
     ['yass3705','github-actions[bot]'].includes(process.env.GITHUB_ACTOR)&&process.env.GITHUB_TRIGGERING_ACTOR===process.env.GITHUB_ACTOR&&process.env.GITHUB_RUN_ATTEMPT==='1','NATIONAL_WORKFLOW_REFUSED');
   const cwd=process.cwd(),revision=git(cwd,'rev-parse','HEAD');
-  const authorize=state=>{
+  const readAdmission=()=>{
     // A standard authorized review must supply this manifest in main; it is deliberately absent in this draft.
     const main=tip(cwd,remote,'refs/heads/main');assert(sha(main));
     git(cwd,'fetch','-q','--depth=1',remote,'refs/heads/main');
     assert(git(cwd,'rev-parse','FETCH_HEAD')===main);
-    const manifest=JSON.parse(git(cwd,'show',main+':config/ev-fr-national-v2-admission.json'));
+    return {main,manifest:JSON.parse(git(cwd,'show',main+':config/ev-fr-national-v2-admission.json'))};
+  };
+  const authorize=state=>{
+    const {main,manifest}=readAdmission();
     const profile=supplierGate('provider',profileId);
     const branchHead=tip(cwd,remote,process.env.GITHUB_REF);
     const workflow=gitBytes(cwd,'show',process.env.GITHUB_SHA+':.github/workflows/ev-fr-national-v2-inactive.yml');
@@ -176,6 +179,49 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
   };
+  if(mode==='prepare'){
+    checkRemote(remote,generation,false);assert(sha(expected));
+    const {manifest}=readAdmission(),b=manifest.bootstrap;
+    // Preparation never opens a supplier transport. Profile and geometry proof still required.
+    assert(b&&b.parent===expected&&Array.isArray(b.selected)&&digest(b.selected)===manifest.selectionPin,'UNREVIEWED_NATIONAL_BOOTSTRAP');
+    const profile=supplierGate('provider',profileId);
+    assert(profile.generation===generation&&manifest.generation===generation,'NATIONAL_PROFILE_SCOPE');
+    let fresh;
+    if(b.kind==='pilot'){
+      assert(expected==='ae60a5d9342c374d827f838575d59135eed1830b'&&hex(b.journalPin),'PILOT_LINEAGE');
+      fresh=await temporary(async dir=>{
+        git(dir,'init','-q');
+        const ref='refs/heads/ev-fr-journal/fr-live-20261221-02';
+        assert(tip(dir,remote,ref)===expected);git(dir,'fetch','-q','--depth=1',remote,ref);
+        assert(git(dir,'rev-parse','FETCH_HEAD')===expected);git(dir,'checkout','--detach','-q',expected);
+        return initializeFromPilot({root:dir,generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin,journalPin:b.journalPin});
+      });
+    }else if(b.kind==='renewal'){
+      assert(generationPattern.test(b.priorGeneration)&&sha(b.inventoryCommit)&&typeof b.inventoryPath==='string'&&/^lot-000000\/raw\.json$/.test(b.inventoryPath),'FRESH_INVENTORY_REQUIRED');
+      // The new inventory issuer must be separately reviewed and bind its raw bytes, generation, selection and geometry.
+      fresh=await temporary(async dir=>{
+        const prior=checkout(dir,remote,refFor(b.priorGeneration,false),expected);
+        assert(sha(b.inventoryCommit));git(dir,'fetch','-q','--depth=1',remote,b.inventoryCommit);
+        assert(git(dir,'rev-parse','FETCH_HEAD')===b.inventoryCommit);
+        const bytes=gitBytes(dir,'show',b.inventoryCommit+':'+b.inventoryPath);
+        assert(hashBytes(bytes)===manifest.inventoryPin,'INVENTORY_PIN');
+        const raw=JSON.parse(bytes),v=raw.inventory,p=raw.proof;
+        assert(v.scope==='provider_inventory_before_irve'&&v.version===2&&v.tileCount===568&&p.status==='tiles_verified'&&!p.halt&&p.failed.length===0&&p.verifiedTiles===568&&p.expectedTiles===568);
+        assert(v.generatedAt===p.endedAt&&Date.parse(p.startedAt)>=b.notBefore&&Number.isSafeInteger(b.notBefore)&&new Set(v.allIds).size===v.allIds.length&&v.allIds.length===p.rawCandidateIds);
+        const ids=new Set(v.allIds);assert(b.selected.every(id=>ids.has(id)));
+        assert(b.notBefore>=prior.state.due&&tip(dir,remote,refFor(b.priorGeneration,false))===expected,'STALE_HANDOFF');
+        return renew(prior.state,parent(prior.state),Date.now(),{generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin});
+      });
+    }else throw Error('UNKNOWN_BOOTSTRAP');
+    authorize(fresh);
+    return temporary(async dir=>{
+      const ref=refFor(generation,false),existing=tip(dir,remote,ref);
+      if(existing){const e=checkout(dir,remote,ref,existing);assert(parent(e.state)===parent(fresh),'INITIALIZATION_CONFLICT');return {action:{kind:'already-prepared'},tip:existing}}
+      checkout(dir,remote,ref,'');authorize(fresh);
+      const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',sourceParent:expected,published:false,providerCalls:0});
+      return {action:{kind:'prepared'},tip:commit};
+    });
+  }
   if(mode==='check'){
     checkRemote(remote,generation,false);assert(sha(expected));
     return temporary(async dir=>{
