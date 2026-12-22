@@ -1,0 +1,43 @@
+name: FR terminal journal audit
+on:
+  push:
+    branches: [review/ev-fr-queue-admission]
+    paths: [.github/workflows/ev-fr-terminal-audit.yml]
+permissions: {contents: read}
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: |
+          set -euo pipefail
+          git clone -q --depth=1 --single-branch -b ev-fr-journal/fr-live-20261221-02 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          test "$(git -C journal rev-parse HEAD)" = ae60a5d9342c374d827f838575d59135eed1830b
+          node scripts/ev_fr_lot_review_queue.mjs live-review journal ae60a5d9342c374d827f838575d59135eed1830b ac44eeff0dbf53ed04dde22d632dd38caea5fa20 missing plan.json
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {interior} from './scripts/ev_fr_after.mjs';
+          const raw=i=>JSON.parse(readFileSync('journal/lot-'+String(i).padStart(6,'0')+'/raw.json'));
+          const v=raw(0).inventory, pilot=interior(v), done=new Set(),pending=new Map(),tries=new Map();
+          for(let i=1;i<=111;i++){
+            const c=raw(i).result.checkpoint;
+            for(const x of c.verified){assert(!done.has(x.id));done.add(x.id);pending.delete(x.id)}
+            for(const x of c.pending)if(x.reason!=='not_attempted'){
+              assert(!done.has(x.id));pending.set(x.id,x.reason);tries.set(x.id,(tries.get(x.id)||0)+1)
+            }
+          }
+          const missing=pilot.filter(id=>!done.has(id)),counts={};
+          for(const id of missing){const k=(pending.get(id)||'unknown')+'@'+(tries.get(id)||0);counts[k]=(counts[k]||0)+1}
+          assert.equal(done.size,5369);assert.equal(missing.length,323);assert.equal(pending.size,323);
+          console.log(JSON.stringify({inventory:v.allIds.length,tiles:Object.keys(v.tiles).length,pilot:pilot.length,done:done.size,missing:missing.length,counts,fields:Object.keys(Object.values(v.tiles)[0])}))
+          NODE
+          for url in 'https://geo.api.gouv.fr/regions?format=geojson&geometry=contour' 'https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2024/geojson/regions-100m.geojson' 'https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/regions-avec-outre-mer.geojson'; do
+            echo "$url"
+            curl -fsSL --max-time 45 "$url" -o regions.json || continue
+            jq -ce 'select(.type=="FeatureCollection")|[.features[].properties.code]' regions.json || continue
+            sha256sum regions.json
+          done
