@@ -31,9 +31,19 @@ const Q=`query Rich($limit:Int,$offset:Int){locations(limit:$limit,offset:$offse
  }
 }}}`;
 
+let providerStop=null;
 async function page(offset,attempt=1){
+  if(providerStop)return providerStop;
   try{
     const r=await fetch(URL,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'tcc-v9-electra-france-platform/1.0'},body:JSON.stringify({query:Q,variables:{limit:PAGE_SIZE,offset}}),signal:AbortSignal.timeout(30000)});
+    if([401,403,429].includes(r.status)){
+      const retry=String(r.headers?.get('Retry-After')??'').trim();
+      const delay=/^\d+$/.test(retry)?Number(retry):Date.parse(retry)-Date.now();
+      const seconds=/^\d+$/.test(retry)?delay:Math.ceil(delay/1000);
+      providerStop??={offset,status:r.status,data:null,retryAfterSeconds:Number.isSafeInteger(seconds)&&seconds>=0?seconds:null};
+      return providerStop;
+    }
+    if(providerStop)return providerStop;
     const text=await r.text();let json=null;try{json=JSON.parse(text)}catch{}
     if(r.status!==200||json?.errors?.length||!json?.data?.locations){
       if(attempt<MAX_RETRIES){await sleep(700*2**(attempt-1));return page(offset,attempt+1);}
@@ -216,6 +226,11 @@ function matchPowerdotAcDcFamily(loc,tariffs,compiled,associatedIds,identityMode
  return {assignments,statusExcluded};
 }
 
+function failProviderStop(){
+  if(!providerStop)return;
+  if(providerStop.retryAfterSeconds!==null)console.error('TCC_ELECTRA_RETRY_AFTER_SECONDS='+providerStop.retryAfterSeconds);
+  failureCode(pageFailure(providerStop));
+}
 function failureCode(code){
   const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape']);
   if(!allowed.has(code))throw new Error('Unexpected collector failure category');
@@ -225,7 +240,7 @@ function failureCode(code){
 function pageFailure(result){
   return result.status===429?'electra_rate_limited':[401,403].includes(result.status)?'electra_access_denied':result.status===0?'electra_transport_error':result.status===200?'electra_source_shape':'electra_page_failed';
 }
-const first=await page(0);if(!first.data)failureCode(pageFailure(first));
+const first=await page(0);failProviderStop();if(!first.data)failureCode(pageFailure(first));
 const total=first.data.totalCount;
 if(!Number.isSafeInteger(total)||total<0)failureCode('electra_pagination_total');
 const totalPages=Math.ceil(total/PAGE_SIZE),locations=[];
@@ -236,8 +251,9 @@ function acceptItems(items,offset){
 }
 acceptItems(first.data.items,0);
 let next=1;
-async function worker(){while(true){const i=next++;if(i>=totalPages)return;const r=await page(i*PAGE_SIZE);if(!r.data||r.data.totalCount!==total)failures.push({page:i,...r});else acceptItems(r.data.items,i*PAGE_SIZE);if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);}}
+async function worker(){while(!providerStop){const i=next++;if(i>=totalPages)return;const r=await page(i*PAGE_SIZE);if(!r.data||r.data.totalCount!==total)failures.push({page:i,...r});else acceptItems(r.data.items,i*PAGE_SIZE);if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);}}
 await Promise.all(Array.from({length:CONCURRENCY},worker));
+failProviderStop();
 if(failures.length){
   const codes=failures.map(r=>r.data?'electra_pagination_total':pageFailure(r));
   failureCode(['electra_access_denied','electra_rate_limited','electra_transport_error','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
