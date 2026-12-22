@@ -1,0 +1,91 @@
+name: Native national group tariff contract actual lot
+on:
+  push:
+    branches: [review/ev-fr-native-group-tariff]
+permissions: {contents: read, actions: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Re-derive actual same-station profile price group on current TCC data, no publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIONAL_ADMISSION_ISSUER: 283ae9ff731ae995f277eaa129c710487e2e67ed
+          NATIONAL_INVENTORY_SHA: ae60a5d9342c374d827f838575d59135eed1830b
+          JOURNAL_GENERATION: fr-live-national-20261222-01
+          JOURNAL_SHA: 6ea8e031790231e76ddc1b3dcc3cd181cbe3f857
+          JOURNAL_LOT: '1'
+          EV_PUBLICATION: 'false'
+          PRICE_QUAL: '1'
+          TCC_BROWSER_REVIEW: '1'
+        run: |
+          set -euo pipefail
+          lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          prod=https://github.com/yass3705/tesla-charge-companion-production.git
+          export NATIONAL_ADMISSION_ROOT="$PWD/native-issuer"
+          export NATIONAL_INVENTORY_ROOT="$PWD/inventory"
+          for pair in foundation:8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0 issuer:dc125c99e59d47f8fdfce11110932ee9ec94c57b native-issuer:"$NATIONAL_ADMISSION_ISSUER"; do
+            dir=${pair%:*}; sha=${pair#*:}
+            git clone -q --no-checkout --depth=2 --no-tags --filter=blob:none -b main "$lab" "$dir"
+            git -C "$dir" fetch -q --depth=1 origin "$sha"
+            git -C "$dir" sparse-checkout set --no-cone /scripts/ /config/
+            git -C "$dir" checkout -q --detach FETCH_HEAD
+          done
+          git clone -q --depth=1 --no-tags -b ev-fr-journal/fr-live-20261221-02 "$lab" inventory
+          git clone -q --no-checkout --no-tags --single-branch -b ev-fr-national-v2/fr-live-national-20261222-01 "$lab" national
+          git -C national checkout -q --detach "$JOURNAL_SHA"
+          export JOURNAL_CHAIN_SHA=$(jq -er .statePin national/head.json)
+          export TCC_TIP=$(git ls-remote --exit-code "$prod" refs/heads/v9-public-data | cut -f1)
+          git clone -q --depth=2 --no-checkout --no-tags --filter=blob:none -b v9-public-data "$prod" production
+          git -C production fetch -q --depth=2 origin "$TCC_TIP"
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /snapshot-inputs/FR/irve-source-review.json.gz /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q --detach FETCH_HEAD
+          mkdir code
+          cp foundation/scripts/ev_fr_{historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement_cas}.mjs code/
+          cp scripts/ev_fr_{after,national_v2,national_tcc_source,national_tcc_stage,national_exact_g5,incremental_replay_v2,incremental_rehearsal_v2,national_group_qualification,native_mixed_group_writer}.mjs code/
+          cd code
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          node ev_fr_incremental_rehearsal_v2.mjs ../national ../production old-map.json > qualification.json
+          jq -c '{lot,lotSites,identityCensus,groupStats,publication}' qualification.json
+          jq -e '.lot==1 and .lotSites==174 and .publication==false and .groupStats.newTargets>0' qualification.json >/dev/null
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'; import assert from 'node:assert/strict'; import {execFileSync} from 'node:child_process';
+          import {inspectNational} from './ev_fr_national_tcc_source.mjs';
+          import {stageNational} from './ev_fr_national_tcc_stage.mjs';
+          const e=process.env,a=JSON.parse(fs.readFileSync(e.NATIONAL_ADMISSION_ROOT+'/config/ev-fr-national-tcc-admission-v2.json'));
+          const api=id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'}));
+          const jobs=id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id+'/jobs?per_page=100'],{encoding:'utf8'}));
+          const view=await inspectNational({root:'../national',commit:e.JOURNAL_SHA,inventoryRoot:e.NATIONAL_INVENTORY_ROOT,inventoryCommit:e.NATIONAL_INVENTORY_SHA,admission:a,fetchOfficialRun:api,fetchOfficialJobs:jobs});
+          const proposal=JSON.parse(fs.readFileSync('verified-replacement-inputs-local.json'));
+          const groupRows=proposal.rows.filter(x=>x.groupEvidence),groupAdds=proposal.additions.filter(x=>x.groupEvidence);
+          assert(groupAdds.length>0&&[...groupRows,...groupAdds].every(x=>!('sourceStatus' in x.fresh.metadata)&&!('electroverseEvsePk' in x.fresh.metadata)&&x.groupEvidence.physicalCorrespondence===false&&x.groupEvidence.perPdcStatusInferred===false));
+          const args={view,proposal,parent:e.TCC_TIP,base:'../production',dest:'staged-group',issuerRoot:'../issuer'};
+          const staged=await stageNational(args);
+          assert(staged.groupAdditions===groupAdds.length&&staged.groupReplacements===groupRows.length&&staged.afterCount===staged.baselineCount+staged.additions);
+          const again=await stageNational({...args,dest:'staged-group-again'});
+          assert.deepEqual(staged,again);
+          for(const [i,mutation] of ['false status','wrong source code','changed group count','changed target','wrong group pricing','wrong source receipt'].entries()){
+            const bad=structuredClone(proposal),x=bad.additions.find(x=>x.groupEvidence);
+            switch(mutation){
+              case 'false status':x.fresh.metadata.sourceStatus='AVAILABLE';break;
+              case 'wrong source code':x.fresh.metadata.electroverseEvsePk='12345';break;
+              case 'changed group count':x.groupEvidence.sourceUnits.pop();break;
+              case 'changed target':x.groupEvidence.targetPdcIds[0]='FRUNKNOWN';break;
+              case 'wrong group pricing':x.fresh.pricing.rules[0].pricePerKwh+=1;break;
+              case 'wrong source receipt':x.sourceRawSha256='a'.repeat(64);break;
+            }
+            await assert.rejects(stageNational({...args,proposal:bad,dest:'bad-'+i}),mutation);
+          }
+          fs.writeFileSync('staged-report.json',JSON.stringify(staged));console.log(JSON.stringify({parent:e.TCC_TIP,actualGroupAdds:groupAdds.length,actualGroupReplacements:groupRows.length,exactOtherAdds:staged.additions-groupAdds.length,exactOtherReplacements:staged.replacements-groupRows.length,groupAddIds:groupAdds.map(x=>x.id),groupReplacementIds:groupRows.map(x=>x.id),candidate:staged.candidateSha,files:staged.files,before:staged.baselineCount,after:staged.afterCount,independentReDerivation:true,negativeScopeRejected:6,publication:false}));
+          JS
+          git -C ../production diff --exit-code
+          test -z "$(git -C ../production status --porcelain --untracked-files=all --ignored)"
+          # Local CAS rollback proof requires still-current public parent; does not push.
+          node ev_fr_existing_replacement_cas.mjs ../production staged-group staged-report.json
