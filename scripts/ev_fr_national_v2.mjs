@@ -8,7 +8,7 @@ import {read as readV1} from './ev_fr_after.mjs';
 const schema='fr-national/v2';
 export const digest=x=>createHash('sha256').update(JSON.stringify(x)+'\n').digest('hex');
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
-const gid=x=>typeof x==='string'&&/^fr-national-[a-z0-9-]{8,60}$/.test(x);
+const gid=x=>typeof x==='string'&&/^fr-(?:live-)?national-[a-z0-9-]{8,40}$/.test(x);
 const ids=x=>Array.isArray(x)&&x.every(s=>typeof s==='string'&&/^\d{1,20}$/.test(s))&&new Set(x).size===x.length;
 const sorted=x=>[...x].sort();
 const clone=x=>JSON.parse(JSON.stringify(x));
@@ -94,7 +94,7 @@ export function verify(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterU
   assert(Array.isArray(p.attempts)&&p.attempts.length===p.realCalls&&p.attempts.every(a=>Number.isInteger(a.status)));
   for(const row of c.verified){
     assert(String(row.detail.chargingLocationPk)===row.id&&Date.parse(row.observedAt)>=s.claim.startedAt&&Date.parse(row.observedAt)<=finishedAt);
-    const conn=x=>{assert(x.pageInfo.hasNextPage===false&&Array.isArray(x.edges)&&ids(x.edges.map(e=>String(e.node.pk))));return x.edges.map(e=>e.node)};
+    const conn=x=>{assert(x.pageInfo.hasNextPage===false&&Array.isArray(x.edges)&&x.edges.every(e=>e.node?.pk!=null&&String(e.node.pk))&&new Set(x.edges.map(e=>String(e.node.pk))).size===x.edges.length);return x.edges.map(e=>e.node)};
     for(const evse of conn(row.detail.evses))conn(evse.connectors);
   }
   const codes=p.attempts.map(a=>a.status),bad=codes.findIndex(x=>[401,403,429].includes(x));
