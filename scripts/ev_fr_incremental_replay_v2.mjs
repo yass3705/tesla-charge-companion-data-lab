@@ -35,7 +35,13 @@ assert.match(issuer??'',/^[a-f0-9]{40}$/);assert(issuerRoot&&inventoryRoot);
 const issuerGit=head(issuerRoot,issuer);
 const reviewed=JSON.parse(issuerGit('show',issuer+':config/ev-fr-national-tcc-admission-v2.json'));
 assert(reviewed?.schema==='tcc/ev-fr-national-source-admission/v2'&&reviewed.approved===true&&reviewed.consumerWorkflowId===464106426);
-assert(reviewed.source===src&&reviewed.inventoryCommit===inventoryCommit&&reviewed.sourceJournal===rev);
+assert(reviewed.source===src&&reviewed.inventoryCommit===inventoryCommit&&/^fr-live-national-[a-z0-9-]{8,40}$/.test(reviewed.generation));
+const base='repos/yass3705/tesla-charge-companion-data-lab/';
+const api=(...p)=>execFileSync('gh',['api',...p],{encoding:'utf8'}).trim();
+const main=api(base+'branches/main','--jq','.commit.sha');
+assert.equal(api(base+'compare/'+issuer+'...'+main+'?per_page=1','--jq','.merge_base_commit.sha'),issuer,'unreviewed issuer');
+const nativeTip=api(base+'git/ref/heads/ev-fr-national-v2/'+reviewed.generation,'--jq','.object.sha');
+assert.match(nativeTip,/^[a-f0-9]{40}$/);assert.equal(api(base+'compare/'+rev+'...'+nativeTip+'?per_page=1','--jq','.merge_base_commit.sha'),rev,'journal commit not in native ref');
 const sourceView=await inspectNational({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
   fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'}))});
 assert(sourceView.chain===pin&&sourceView.generation===reviewed.generation);
