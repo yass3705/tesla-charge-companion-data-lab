@@ -1,7 +1,7 @@
 name: FR archived evidence only
 on:
   push:
-    branches: [audit/g5-electra-held-depth-20261223]
+    branches: [audit/g5-electra-held-rebind-20261223]
 permissions:
   contents: read
   actions: read
@@ -25,6 +25,11 @@ jobs:
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15914237248/zip >ev.zip
           echo 'ced5667f9163638298e04e0538ebf6e17ceeb5bc967d317dfbf499d43302f56b  ev.zip' | sha256sum -c
           cp data/platforms/electra/verified-app-evse-tariff-map.json verified-electra.json
+          git clone -q --no-checkout --depth=1 --filter=blob:none https://github.com/yass3705/tesla-charge-companion-data-lab.git old-repo
+          git -C old-repo fetch -q --depth=1 --filter=blob:none origin 045283b7c074255485138cb9960a678acfffa85b
+          mkdir old-irve
+          git -C old-repo show FETCH_HEAD:data/national/france-irve-static-v9/all.json.gz >old-irve/all.json.gz
+          git -C old-repo show FETCH_HEAD:data/national/france-irve-static-v9/manifest.json >old-irve/manifest.json
           python scripts/proof_live_census.py
       - uses: actions/upload-artifact@v4
         with:

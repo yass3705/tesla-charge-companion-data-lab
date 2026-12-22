@@ -350,3 +350,55 @@ print('HELD_REASON',dict(held_codes))
 print('HELD_RAW',dict(held_profile))
 print('OTHER_GRID',dict(other),'FIELDS',dict(fields))
 print('TRUNCATION',dict(truncation))
+
+# Rebind only an already scoped, explicit offer when station identity alone changed.
+# Receipt is held unless all independent facts agree, and no new offer can be made.
+old_body=Path('old-irve/all.json.gz').read_bytes()
+old_manifest=json.loads(Path('old-irve/manifest.json').read_bytes())
+assert sha(old_body)==old_manifest['allSha256']
+old_rows=json.loads(gzip.decompress(old_body))
+oldby={r[0]:r for r in old_rows}
+def profiles(row,code):
+    return {(g[1],g[2],g[3]) for g in row[8] if code in {pdc(v) for v in g[6]}}
+def dist(a,b):
+    return 111320*math.hypot(a[3]-b[3],(a[4]-b[4])*math.cos(math.radians(a[3])))
+def clean(v):
+    return ''.join(ch for ch in unicodedata.normalize("NFKC", v or "").upper() if ch.isalnum())
+def norm_irve_scope(meta,code):
+    return meta.get("verified") is True and meta.get("verifiedScope")=="exact_evse" and pdc(meta.get("nationalEvseId"))==code
+rebind=collections.Counter(); rebind_candidates=[]
+for code in irve:
+    if classify(code,'electra')!='held':continue
+    for offer_id in electra_tile_ids[code]:
+      for entry in held_rows[offer_id]:
+        if entry.get('reason') not in ('relocated_unique','new_unique'):continue
+        reason=entry['reason']
+        if reason=='new_unique':
+            rebind['new_unique_no_old_anchor']+=1; continue
+        oldids=entry.get('previousStationIds') or []
+        if len(oldids)!=1 or oldids[0] not in oldby:
+            rebind['missing_previous_row']+=1;continue
+        oldr=oldby[oldids[0]]; newr=rows[next(iter(irve[code]))]
+        if not clean(oldr[5]) or clean(oldr[5])!=clean(newr[5]) or not clean(oldr[2]) or clean(oldr[2])!=clean(newr[2]) or dist(oldr,newr)>10:
+            rebind['operator_address_or_coordinates_changed']+=1;continue
+        a,b=profiles(oldr,code),profiles(newr,code)
+        if len(a)!=1 or a!=b:
+            rebind['connector_profile_changed_or_ambiguous']+=1;continue
+        oldset={pdc(v) for g in oldr[8] for v in g[6]}
+        newset={pdc(v) for g in newr[8] for v in g[6]}
+        if oldset!=newset or not oldset:
+            rebind['whole_site_inventory_changed']+=1;continue
+        o=electra_offer_by_id[offer_id]; meta=o.get('metadata') or {}
+        if o.get('countries')!=['FR'] or o.get('provider')!='Electra' or o.get('evseIds') is None or list(map(pdc,o['evseIds']))!=[code] or norm_irve_scope(meta,code) is False:
+            rebind['offer_not_exact_scoped']+=1;continue
+        link=verified.get((meta.get('electraLocationId'),code))
+        # Existing 'verifiedScope' can be identity-only, including inherited
+        # default singleton location pricing. Require the proven application ledger.
+        if not link or meta.get('tariffAttributionEvidence')!='user_electra_app_verified_per_power':
+            rebind['identity_confirmed_no_independent_tariff_scope']+=1;continue
+        rebind['review_existing_scope_candidate']+=1
+        rebind_candidates.append({'offerId':offer_id,'pdc':code,'previousStation':oldids[0],'newStation':newr[0]})
+doc=json.loads(Path('proof19.json').read_bytes())
+doc['electraRebindProof']={'counts':rebind,'candidates':rebind_candidates,'publicationAllowed':False}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
+print('EXACT_REBIND_SCREEN',dict(rebind))
