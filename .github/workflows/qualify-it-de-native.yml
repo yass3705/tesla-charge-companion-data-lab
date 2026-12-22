@@ -1,0 +1,48 @@
+name: IT and DE native daily receipts — pinned dry run
+on:
+  push:
+    branches: [qualify/it-de-native-daily-20261222]
+    paths: [.github/workflows/qualify-it-de-native.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: 4c1d1acca37c5eff5d38578484e656575aa8371a
+          persist-credentials: false
+          path: production
+          sparse-checkout: scripts/qualify_it_de_daily.py
+          sparse-checkout-cone-mode: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir base archives
+          git -C production fetch --depth=2 origin refs/heads/v9-public-data
+          commit=$(git -C production rev-parse FETCH_HEAD)
+          git -C production show "$commit:current.json" > base/current.json
+          revision=$(jq -er .revision base/current.json)
+          git -C production archive "$revision" data-manifest.json runtime/data/v9/italy-static/all.json.gz snapshot-inputs/DE/all.json.gz | tar -xf - -C base
+          fetch_archive() {
+            local country="$1" run="$2" artifact="$3" workflow="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "archives/$country-run.json"
+            jq -e --arg workflow ".github/workflows/$workflow" '.path == $workflow and .head_branch == "main" and .event == "schedule" and .status == "completed" and .conclusion == "success"' "archives/$country-run.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > "archives/$country.json"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "archives/$country.zip"
+          }
+          fetch_archive IT 51047703259 17541608108 national-it.yml
+          fetch_archive DE 51063134420 17549535455 national-de.yml
+          python production/scripts/qualify_it_de_daily.py base archives output --it 51047703259 --de 51063134420
+          git -C production fetch --depth=1 origin refs/heads/v9-public-data
+          test "$(git -C production rev-parse FETCH_HEAD)" = "$commit"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualified-native-it-de-observations
+          path: output/
+          if-no-files-found: error
