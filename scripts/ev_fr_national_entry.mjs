@@ -2,7 +2,7 @@
 // No CLI or workflow in this draft can make a provider request without an admitted national profile.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,existsSync,readdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
@@ -47,6 +47,17 @@ function checkout(cwd,url,ref,expect){
     git(cwd,'checkout','--detach','-q',expect);
     const state=read(cwd,'state.json'),head=read(cwd,'head.json');
     assert(head.statePin===parent(state)&&head.event===state.stage&&head.generation===state.generation,'NATIONAL_JOURNAL_CORRUPT');
+    let replay;
+    const events=readdirSync(join(cwd,'events')).sort();assert(events.length===head.sequence+1,'NATIONAL_JOURNAL_GAP');
+    for(const [seq,file] of events.entries()){
+      assert(file===String(seq).padStart(8,'0')+'.json','NATIONAL_JOURNAL_GAP');
+      const event=read(cwd,'events/'+file);
+      if(seq===0){assert(['fixture-init','fixture-renewal','reviewed-init'].includes(event.kind)&&event.initialState);replay=event.initialState;parent(replay)}
+      else if(event.kind==='reservation')replay=reserve(replay,parent(replay),event.startedAt,event.run);
+      else if(event.kind==='verified')replay=verify(replay,parent(replay),event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
+      else throw Error('NATIONAL_JOURNAL_EVENT');
+    }
+    assert(parent(replay)===parent(state),'NATIONAL_JOURNAL_REPLAY');
     if(head.eventFile){
       const bytes=readFileSync(join(cwd,head.eventFile));assert(hashBytes(bytes)===head.eventPin,'NATIONAL_RAW_CORRUPT');
     }
@@ -61,7 +72,7 @@ function persist(cwd,url,ref,previous,state,event){
   const seq=(current?.sequence??-1)+1;
   const eventFile='events/'+String(seq).padStart(8,'0')+'.json';
   mkdirSync(join(cwd,'events'),{recursive:true,mode:0o700});
-  const bytes=JSON.stringify(event)+'\n';writeFileSync(join(cwd,eventFile),bytes,{flag:'wx',mode:0o600});
+  const bytes=JSON.stringify(seq===0?{...event,initialState:state}:event)+'\n';writeFileSync(join(cwd,eventFile),bytes,{flag:'wx',mode:0o600});
   writeFileSync(join(cwd,'state.json'),JSON.stringify(state)+'\n',{mode:0o600});
   const head={generation:state.generation,event:state.stage,sequence:seq,previous,previousStatePin:old?parent(old):null,statePin:parent(state),eventFile,eventPin:hashBytes(bytes)};
   writeFileSync(join(cwd,'head.json'),JSON.stringify(head)+'\n',{mode:0o600});
@@ -115,12 +126,12 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
     const action=next(before.state,clock());
     if(action.kind!=='collect')return {action,tip:expected};
     const claimed=reserve(before.state,parent(before.state),clock(),run);
-    const claimCommit=persist(cwd,url,ref,expected,claimed,{kind:'reservation',providerCalls:0});
+    const claimCommit=persist(cwd,url,ref,expected,claimed,{kind:'reservation',run,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
     await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until}=await historical(source,claimed.claim.request,opener,fixture,clock);
-    const state=verify(claimed,parent(claimed),run,result,clock(),until,until);
-    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,result,incomplete,published:false});
+    const finishedAt=clock();const state=verify(claimed,parent(claimed),run,result,finishedAt,until,until);
+    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,result,incomplete,finishedAt,quotaUntil:until,retryAfterUntil:until,published:false});
     // Reload independent Git tip and receipt before emitting next instruction.
     return temporary(async checked=>{
       const verified=checkout(checked,url,ref,commit);assert(parent(verified.state)===parent(state));
