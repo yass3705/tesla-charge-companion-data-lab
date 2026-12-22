@@ -176,6 +176,15 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
   };
+  if(mode==='check'){
+    checkRemote(remote,generation,false);assert(sha(expected));
+    return temporary(async dir=>{
+      const before=checkout(dir,remote,refFor(generation,false),expected);
+      authorize(before.state);
+      assert(next(before.state,Date.now()).kind==='collect','NATIONAL_NOT_READY');
+      return {action:{kind:'verified-access-and-scope'},tip:expected};
+    });
+  }
   if(mode==='forward'){
     checkRemote(remote,generation,false);assert(sha(expected));
     return temporary(async dir=>{
@@ -205,7 +214,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     run:process.env.GITHUB_RUN_ID,profileId:process.env.NATIONAL_ACCESS_PROFILE,source:resolve('historical'),mode:process.argv[2]??'collect'});
   // No raw records printed. Dispatch only a validated collect successor; waiting/terminal/review is explicit.
   const a=result.action;console.log(JSON.stringify({kind:a.kind,until:a.until??null,tip:result.tip,verified:result.verified,remaining:result.remaining,reports:result.reports}));
-  if(process.env.GITHUB_OUTPUT&&['collect','wait'].includes(a.kind)){
+  if(process.env.GITHUB_OUTPUT&&result.verified!==undefined&&['collect','wait'].includes(a.kind)){
     const {appendFileSync}=await import('node:fs');
     appendFileSync(process.env.GITHUB_OUTPUT,'next='+result.tip+'\nwaitUntil='+(a.until??0)+'\n');
   }
