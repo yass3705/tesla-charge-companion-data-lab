@@ -20,8 +20,9 @@ function check(s){
   assert(ids(s.selected)&&ids(s.done)&&ids(s.queue)&&ids(s.reports.map(r=>r.id)));
   const all=[...s.done,...s.queue,...s.reports.map(r=>r.id)];
   assert(ids(all));eq(sorted(all),s.selected);
-  assert(ids(s.retry)&&s.retry.every(x=>s.queue.includes(x)));
-  assert(Object.entries(s.attempts).every(([id,n])=>s.selected.includes(id)&&Number.isSafeInteger(n)&&n>=0));
+  const queued=new Set(s.queue), selected=new Set(s.selected);
+  assert(ids(s.retry)&&s.retry.every(x=>queued.has(x)));
+  assert(Object.entries(s.attempts).every(([id,n])=>selected.has(id)&&Number.isSafeInteger(n)&&n>=0));
   assert(s.reports.every(r=>typeof r.reason==='string'&&r.reason&&Number.isSafeInteger(r.attempts)&&r.attempts>=0));
   assert(['verified','in-flight'].includes(s.stage));
   if(s.stage==='in-flight')assert(s.claim&&hex(s.claim.parent)&&s.claim.request);
@@ -30,7 +31,7 @@ function check(s){
 export function parent(s){check(s);return digest(s)}
 function base({generation,selected,inventoryPin,geometryPin,sourceReceipt,done=[],reports=[],due=0}){
   assert(ids(selected)&&ids(done)&&ids(reports.map(r=>r.id)));
-  const seen=new Set([...done,...reports.map(r=>r.id)]);assert(seen.size===done.length+reports.length&&[...seen].every(x=>selected.includes(x)));
+  const seen=new Set([...done,...reports.map(r=>r.id)]),scope=new Set(selected);assert(seen.size===done.length+reports.length&&[...seen].every(x=>scope.has(x)));
   const s={schema,generation,inventoryPin,geometryPin,sourceReceipt,selected:sorted(selected),done:sorted(done),
     queue:sorted(selected.filter(x=>!seen.has(x))),reports:[...reports].sort((a,b)=>a.id.localeCompare(b.id)),
     retry:[],attempts:Object.fromEntries(reports.map(x=>[x.id,x.attempts])),lot:0,due,
