@@ -8,7 +8,7 @@ def raw(name):
     return json.loads(gzip.decompress(z.read(f)))['locations']
 def sha(b):return hashlib.sha256(b).hexdigest()
 body=Path('live/data-manifest.json').read_bytes()
-assert sha(body)=='82c2b07ef15ee3422ec898a97d9ccee743a8554d8a2556327506b0a699e3c8ed'
+assert sha(body)=='751156724f36256128a688465a606b10f8fe7798a9e96e5251a39b7dd46df0a5'
 def read(name):
     b=Path('live',name).read_bytes()
     assert sha(b)==json.loads(body)['files'][name]
@@ -110,7 +110,7 @@ assert len(bench['Leclerc'])==26
 cases={site:{channel:dict(collections.Counter(classify(c,channel) for c in ids if c in irve)) for channel in platforms} for site,ids in bench.items()}
 print('BENCHMARKS',json.dumps(cases,sort_keys=True))
 assert cases['Leclerc']=={'electra':{'admitted':26},'electroverse':{'admitted':26}}
-Path('proof19.json').write_text(json.dumps(dict(revision='628940825e0b6cb74874730be97aab3fd05ecea5',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
+Path('proof19.json').write_text(json.dumps(dict(revision='2f7614edfe5b57e75c78a26ec00d1c7b32bf0a87',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
 
 # Diagnostic only: replay the historical compiler's singleton-grid branch;
 # its technical reading is not a provider contract or a freshness assertion.
@@ -134,3 +134,46 @@ doc=json.loads(p.read_bytes())
 doc['bumpScope']=bump_scope
 p.write_text(json.dumps(doc,sort_keys=True))
 print('BUMP_SCOPE',json.dumps(bump_scope,sort_keys=True))
+
+# All 1,764 (or current recensus count) site-only simple grids, not the
+# narrower former residual cohort. One row per absent exact PDC code.
+def group_reason(s, r, keys):
+    raw_ids=[pdc(e.get('evseId')) for e in s.get('evses') or []]
+    if not raw_ids or not all(raw_ids) or len(raw_ids)!=len(set(raw_ids)) or set(raw_ids)!=keys:
+        return 'evse_inventory_not_bijective'
+    if any(len(archive[k])!=1 or irve[k]!={r[0]} for k in keys):
+        return 'collision_between_locations'
+    if not any(pdc(r[5])==pdc((s.get(x) or {}).get('name')) and pdc(r[5]) for x in ('operator','cpo')):
+        return 'operator_conflict'
+    gps=s.get('coordinates') or {}
+    if not all(isinstance(gps.get(k),(float,int)) for k in ('latitude','longitude')):
+        return 'no_coordinates'
+    d=111320*math.hypot(gps['latitude']-r[3],(gps['longitude']-r[4])*math.cos(math.radians(r[3])))
+    if d>10:return 'coordinate_conflict'
+    profiles={(g[2],g[3],g[1]) for g in r[8] if any(pdc(v) in keys for v in g[6])}
+    if len(profiles)!=1:return 'multiple_irve_profiles'
+    kind,kw,label=next(iter(profiles))
+    expect={'AC':('type2','Type 2'),'DC':('combo-ccs-eu','CCS')}.get(kind)
+    if not expect or s.get('connectorTypes')!=[expect[0]] or expect[1] not in label:
+        return 'location_type_not_homogeneous'
+    if s.get('maxPower')!=kw*1000:return 'power_conflict'
+    if any(pdc(e.get('physicalReference'))!=pdc(e.get('evseId')) for e in s['evses']):
+        return 'unproven_physical_reference'
+    return 'historical_bijective_site_group'
+
+by_group=collections.Counter(); good=[]
+for code in sorted(irve):
+    if classify(code,'electra')!='simple_site_only':continue
+    s,=archive[code]
+    station,=irve[code]
+    r=rows[station]
+    keys={pdc(v) for g in r[8] for v in g[6] if pdc(v)}
+    reason=group_reason(s,r,keys)
+    by_group[reason]+=1
+    if reason=='historical_bijective_site_group':
+        good.append({'station':station,'location':s['id'],'pdc':code,'tariffId':s['chargeTariffs'][0]['chargeTariffId'],'recordDate':'2026-12-14','rankableNow':False,'scope':'historical location only'})
+assert sum(by_group.values())==census['electra'].get('simple_site_only',0)
+doc=json.loads(Path('proof19.json').read_bytes())
+doc['electraGroupProof']={'counts':by_group,'qualifiedForHistoricalSiteOnly':good,'publicationAllowed':False}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
+print('GROUP_SCREEN',dict(by_group),'historical sites',len({x['station'] for x in good}))
