@@ -80,3 +80,22 @@ test('actual immutable journal initializes v2 without requeueing pilot successes
  assert.equal(next(after,Math.max(t,s.due)+10).request.group.some(id=>after.done.includes(id)),false);
  console.log(JSON.stringify({proof:'stored-journal-initialization + synthetic continuation only',selected:s.selected.length,inherited:s.done.length,fresh:s.queue.length,held:s.reports.length,syntheticAfter:after.done.length,providerCalls:0,published:false}));
 });
+
+test('native result verifier accepts the actual historic collector output contract across all 111 saved lots', {skip:!process.env.NATIONAL_OFFLINE_PLAN},()=>{
+ let verified=0,held=0,pauses=0;
+ for(let i=1;i<=111;i++){
+   const raw=JSON.parse(readFileSync('journal/lot-'+String(i).padStart(6,'0')+'/raw.json'));
+   const wanted=[...raw.request.paged,...raw.request.group],begin=Date.parse(raw.startedAt),end=Date.parse(raw.endedAt);
+   let s=initializeFixture({...args,selected:wanted});s.queue=wanted;s.retry=raw.request.paged;
+   s.attempts=Object.fromEntries(raw.request.paged.map(id=>[id,1]));
+   assert.deepEqual(next(s,begin).request,raw.request);
+   const c=reserve(s,parent(s),begin,'archive-fixture-'+i);
+   try {
+     const out=verify(c,parent(c),'archive-fixture-'+i,raw.result,end,raw.quotaUntil?Date.parse(raw.quotaUntil):0,raw.retryAfterUntil?Date.parse(raw.retryAfterUntil):0);
+     assert.equal(out.done.length,raw.result.checkpoint.verified.length);
+     verified+=out.done.length;held+=out.reports.length;if(out.due>end)pauses++;
+   }catch(error){throw new Error('historic-result-contract lot '+i,{cause:error})}
+ }
+ assert.equal(verified,5369);
+ console.log(JSON.stringify({historicResultContract:true,lots:111,verified,heldAtLotLevel:held,pauses,providerCalls:0,published:false}));
+});
