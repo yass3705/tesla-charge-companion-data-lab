@@ -210,7 +210,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
         assert(v.generatedAt===p.endedAt&&Date.parse(p.startedAt)>=b.notBefore&&Number.isSafeInteger(b.notBefore)&&new Set(v.allIds).size===v.allIds.length&&v.allIds.length===p.rawCandidateIds);
         const ids=new Set(v.allIds);assert(b.selected.every(id=>ids.has(id)));
         assert(b.notBefore>=prior.state.due&&tip(dir,remote,refFor(b.priorGeneration,false))===expected,'STALE_HANDOFF');
-        return renew(prior.state,parent(prior.state),Date.now(),{generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin});
+        return renew(prior.state,parent(prior.state),Date.parse(p.endedAt),{generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin});
       });
     }else throw Error('UNKNOWN_BOOTSTRAP');
     authorize(fresh);
@@ -218,7 +218,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       const ref=refFor(generation,false),existing=tip(dir,remote,ref);
       if(existing){const e=checkout(dir,remote,ref,existing);assert(parent(e.state)===parent(fresh),'INITIALIZATION_CONFLICT');return {action:{kind:'already-prepared'},tip:existing}}
       checkout(dir,remote,ref,'');authorize(fresh);
-      const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',sourceParent:expected,published:false,providerCalls:0});
+      const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',run,sourceParent:expected,published:false,providerCalls:0});
       return {action:{kind:'prepared'},tip:commit};
     });
   }
@@ -231,14 +231,14 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       return {action:{kind:'verified-access-and-scope'},tip:expected};
     });
   }
-  if(mode==='forward'){
+  if(mode==='forward'||mode==='forward-init'){
     checkRemote(remote,generation,false);assert(sha(expected));
     return temporary(async dir=>{
       const ref=refFor(generation,false),before=checkout(dir,remote,ref,expected);
       assert(before.state.generation===generation);
       authorize(before.state);
       const event=read(dir,before.head.eventFile);
-      assert(event.kind==='verified'&&event.run===run&&before.state.stage==='verified','UNVERIFIED_SUCCESSOR');
+      assert((mode==='forward'?event.kind==='verified':event.kind==='reviewed-init'&&before.state.lot===0)&&event.run===run&&before.state.stage==='verified','UNVERIFIED_SUCCESSOR');
       const action=next(before.state,Date.now());
       if(action.kind==='wait'){
         const delay=action.until-Date.now();assert(delay<=5*3600000,'LONG_QUOTA_HOLD');
@@ -260,6 +260,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     run:process.env.GITHUB_RUN_ID,profileId:process.env.NATIONAL_ACCESS_PROFILE,source:resolve('historical'),mode:process.argv[2]??'collect'});
   // No raw records printed. Dispatch only a validated collect successor; waiting/terminal/review is explicit.
   const a=result.action;console.log(JSON.stringify({kind:a.kind,until:a.until??null,tip:result.tip,verified:result.verified,remaining:result.remaining,reports:result.reports}));
+  if(process.env.GITHUB_OUTPUT&&a.kind==='prepared'){const {appendFileSync}=await import('node:fs');appendFileSync(process.env.GITHUB_OUTPUT,'prepared='+result.tip+'\n')}
   if(process.env.GITHUB_OUTPUT&&result.verified!==undefined&&['collect','wait'].includes(a.kind)){
     const {appendFileSync}=await import('node:fs');
     appendFileSync(process.env.GITHUB_OUTPUT,'next='+result.tip+'\nwaitUntil='+(a.until??0)+'\n');
