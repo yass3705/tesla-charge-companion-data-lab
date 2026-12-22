@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {SOURCE} from '../scripts/ev_fr_after.mjs';
 import {digest,initializeFixture} from '../scripts/ev_fr_national_v2.mjs';
 import {initializeNativeFixture,executeFixture,renewNativeFixture,admitProvider} from '../scripts/ev_fr_national_entry.mjs';
+import {inspectNational,qualificationInput,queuePlan,officialRun,TCC_CONSUMER} from '../scripts/ev_fr_national_tcc_source.mjs';
 const hex=x=>String(x).repeat(64),sha=x=>String(x).repeat(40);
 const source=resolve('historical');
 const at=Date.now();
@@ -34,6 +35,16 @@ test('native git journal runs the real historical collector interface on fixture
   await assert.rejects(executeFixture({url,generation:gen,expected:a,run:'stale',source,opener:()=>{throw Error('must not open stale transport')}}),/STALE_HANDOFF/);
   const second=await executeFixture({url,generation:gen,expected:first.tip,run:'fixture-2',source});
   assert.equal(second.verified,201);assert.equal(second.remaining,0);assert.equal(second.action.kind,'terminal');
+  const local=mkdtempSync(join(tmpdir(),'ev-national-consumer-'));
+  try{
+    execFileSync('git',['clone','-q','--single-branch','--branch','review/ev-fr-national-fixture-20261222',url,local]);
+    const view=await inspectNational({root:local,commit:second.tip,fixture:true});
+    assert.deepEqual(view.entries.map(x=>[x.lot,x.sites,x.complete,x.eligible]),[[1,200,true,false],[2,1,true,false]]);
+    const queue=queuePlan(view,sha(4));assert.equal(queue.consumer.workflowId,464106426);assert.equal(queue.qualify.length,0);assert.equal(queue.held.length,2);
+    assert.throws(()=>qualificationInput(view,1),/NON_PROMOTABLE_FIXTURE/);
+    await assert.rejects(inspectNational({root:local,commit:second.tip,fixture:false}),/NATIONAL_NOT_NATIVE/);
+    console.log(JSON.stringify({nativeV2TccFixture:true,held:queue.held.length,qualify:queue.qualify.length,consumerWorkflow:queue.consumer.workflowId,published:false}));
+  }finally{rmSync(local,{recursive:true,force:true})}
   const nextArgs={...args,generation:'fr-national-fixture-20261223',inventoryPin:hex(4)};const now=Date.now();
   const renewal=await renewNativeFixture(url,gen,second.tip,now,nextArgs);
   assert.equal(await renewNativeFixture(url,gen,second.tip,now,nextArgs),renewal);
@@ -50,4 +61,11 @@ test('native failed opener reserves durable hold and does not retry blindly',{sk
   const held=await executeFixture({url,generation:gen,expected:b,run:'fixture-post-crash',source,opener:()=>{throw Error('must not reopen')}});
   assert.equal(held.action.kind,'hold');assert.equal(held.action.reason,'unresolved_reservation');
  }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;rmSync(dir,{recursive:true,force:true})}
+});
+
+test('official run proof must bind exact distinct national workflow, branch, revision and actor',()=>{
+ const expected={id:'123',workflowId:987654,workflowHead:sha(7)};
+ const fixture={id:123,repository:{id:1339783323},head_repository:{id:1339783323},workflow_id:987654,path:'.github/workflows/ev-fr-national-v2-inactive.yml',head_branch:'qualify/ev-fr-national-v2',head_sha:sha(7),event:'workflow_dispatch',run_attempt:1,status:'completed',conclusion:'success',actor:{id:41898282,login:'github-actions[bot]'},triggering_actor:{id:41898282}};
+ officialRun(fixture,expected); // synthetic metadata only, not a received GitHub admission.
+ for(const row of [{workflow_id:462260751},{workflow_id:TCC_CONSUMER.workflowId},{head_branch:'qualify/v9-ev-provider-first-20261206'},{head_sha:sha(8)},{path:'.github/workflows/ev-fr-production.yml'},{conclusion:'failure'},{run_attempt:2},{triggering_actor:{id:7}}])assert.throws(()=>officialRun({...fixture,...row},expected));
 });
