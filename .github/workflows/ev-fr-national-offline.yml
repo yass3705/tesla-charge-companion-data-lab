@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_national_tcc_stage.mjs, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
+    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_national_tcc_stage.mjs, scripts/ev_fr_national_local_admission.mjs, scripts/ev_fr_profiles/registry.json, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
 permissions:
   contents: read
 jobs:
@@ -149,7 +149,6 @@ jobs:
           pathlib.Path('national-local.json').write_text(json.dumps({'selected':sorted(selected),'geometryPin':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest()}))
           PY
           NATIONAL_OFFLINE_PLAN=national-local.json node --test tests/ev_fr_national_v2.test.mjs
-          rm national-local.json
           NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_native.test.mjs
           grep -q "refs/heads/qualify/ev-fr-national-v2" .github/workflows/ev-fr-national-v2-inactive.yml
           ! grep -Eq '^  (push|schedule):' .github/workflows/ev-fr-national-v2-inactive.yml
@@ -176,3 +175,49 @@ jobs:
           const q=JSON.parse(fs.readFileSync('issuer-queue.json'));
           console.log(JSON.stringify({nativeV1IssuerReplay:true,receiptCount:q.lastKnownLot,held:q.held.length,backlog:q.backlog,selected:q.qualify.length,publication:false,consumerWorkflow:464106426,pricingAndIdentityTailParity:true}));
           JS
+          git fetch -q --depth=1 origin 0db9dc7b2c128fe309df10526614e85671d6a09e
+          node scripts/ev_fr_national_local_admission.mjs national-local.json journal national-admission.json
+          rm national-local.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-reviewed-national-admission-draft
+          path: national-admission.json
+          if-no-files-found: error
+          retention-days: 7
+  persist-admission:
+    needs: audit
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/review/ev-fr-national-offline-20261222' && github.event_name == 'push' && needs.audit.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: config
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ev-fr-reviewed-national-admission-draft
+          path: "${{ runner.temp }}/national-admission"
+      - name: Save exact tested local admission on draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          set -euo pipefail
+          ref=refs/heads/review/ev-fr-national-offline-20261222
+          file="$RUNNER_TEMP/national-admission/national-admission.json"
+          jq -e '.schema=="fr-national-admission/v2" and .approved==true and .generation=="fr-live-national-20261222-01" and .profileId=="historical" and .ownerAttestation.localRateEnvelope.maxRequestsPerSegment==60 and (.bootstrap.selected|length)==41280' "$file" >/dev/null
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"
+          mkdir -p config
+          cp "$file" config/ev-fr-national-v2-admission.json
+          git add config/ev-fr-national-v2-admission.json
+          if git diff --cached --quiet; then exit 0; fi
+          test "$(git diff --cached --name-only)" = config/ev-fr-national-v2-admission.json
+          git -c user.name='Data Lab' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Save tested national local admission; no provider calls'
+          git push origin "HEAD:$ref"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$(git rev-parse HEAD)"
+          echo 'Draft local admission saved; no provider calls or active refs changed.'
