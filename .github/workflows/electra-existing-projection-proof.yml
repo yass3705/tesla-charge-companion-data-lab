@@ -1,7 +1,7 @@
 name: Electra existing projection capture proof (offline)
 on:
   push:
-    branches: [audit/electra-existing-projection-proof-20261223]
+    branches: [fix/electra-stop-on-provider-limit]
 permissions:
   contents: read
 jobs:
@@ -44,3 +44,30 @@ jobs:
           assert tile['emspOffers'][0]['pricing']['rules'][0]['pricePerKwh']==.32
           print('Same mock rate and raw payload, projected field inventory and null preserved.')
           PY
+          cat >"$tmp/refusal.mjs" <<'JS'
+          let seen=0;
+          const status=Number(process.env.STATUS);
+          globalThis.fetch=async (url, opts)=>{
+            if(url!=='https://emsp.go-electra.com/graphql')throw Error('wrong endpoint');
+            const off=JSON.parse(opts.body).variables.offset;
+            console.log('mock offset='+off); seen++;
+            if(process.env.LATER==='1'&&off===0)return {status:200,text:async()=>JSON.stringify({data:{locations:{items:Array.from({length:100},()=>({country:'ZZ'})),totalCount:2000}}})};
+            if(process.env.LATER==='1'&&off!==100) await new Promise(resolve=>setTimeout(resolve,30));
+            if(seen>9)throw Error('unexpected requests');
+            return {status,headers:{get:()=>status===429?'120':null},text:async()=>{throw Error('must not read rejection bodies')}};
+          };
+          JS
+          for status in 401 403 429; do
+            for later in 0 1; do
+              if STATUS="$status" LATER="$later" node --import "$tmp/refusal.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/refused-$status-$later" "$tmp/national.gz" "$tmp/assoc.json" "$tmp/no-other" "$tmp/links.json" >"$tmp/refused.log" 2>&1; then exit 1; fi
+              if [ "$status" = 429 ]; then
+                grep -Fx TCC_ELECTRA_RETRY_AFTER_SECONDS=120 "$tmp/refused.log"
+                grep -Fx TCC_ELECTRA_FAILURE=electra_rate_limited "$tmp/refused.log"
+              else
+                grep -Fx TCC_ELECTRA_FAILURE=electra_access_denied "$tmp/refused.log"
+              fi
+              test ! -f "$tmp/refused-$status-$later/manifest.json"
+              test "$(grep -c 'mock offset=' "$tmp/refused.log")" -le "$((1+later*8))"
+              test "$(grep 'mock offset=' "$tmp/refused.log" | sort | uniq -d | wc -l)" -eq 0
+            done
+          done
