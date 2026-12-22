@@ -1,0 +1,79 @@
+name: Electroverse France lot 66 post-restoration qualification
+on:
+  push:
+    branches: [review/ev-fr-terminal-qualification]
+    paths: [.github/workflows/ev-fr-lot66-post-restore.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ev-fr-lot66-post-restore-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/review/ev-fr-terminal-qualification' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      EV_PUBLICATION: 'false'
+      PRICE_QUAL: '1'
+      TCC_BROWSER_REVIEW: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
+          path: checked
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Pin native journal and currently served TCC data
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ev"
+          mkdir "$work"
+          cp scripts/ev_fr_lot_review_queue.mjs "$work/"
+          cp checked/scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas}.mjs "$work/"
+          cp scripts/ev_fr_{incremental_rehearsal,existing_replacement,existing_replacement_cas}.mjs "$work/"
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/95681daa463a39f216e2fea1b3b731187a1e5e8c/scripts/ev_fr_incremental_rehearsal.mjs -o "$work/ev_fr_incremental_rehearsal.mjs"
+          cd "$work"
+          lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          prod=https://github.com/yass3705/tesla-charge-companion-production.git
+          branch=ev-fr-journal/fr-live-20261221-02
+          git -c credential.helper= clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b "$branch" "$lab" journal
+          MODE=live-review
+          JOURNAL_SHA=ae60a5d9342c374d827f838575d59135eed1830b
+          TCC_TIP=$(git ls-remote --exit-code "$prod" refs/heads/v9-public-data | cut -f1)
+          git -C journal merge-base --is-ancestor "$JOURNAL_SHA" "refs/remotes/origin/$branch"
+          git -C journal checkout -q --detach "$JOURNAL_SHA"
+          JOURNAL_CHAIN_SHA=$(jq -er .pin journal/head.json)
+          [[ "$JOURNAL_SHA" =~ ^[a-f0-9]{40}$ && "$TCC_TIP" =~ ^[a-f0-9]{40}$ && "$JOURNAL_CHAIN_SHA" =~ ^[a-f0-9]{64}$ ]]
+          git -c credential.helper= clone -q --depth=2 --no-checkout --no-tags --filter=blob:none --single-branch -b v9-public-data "$prod" production
+          git -C production fetch --depth=2 origin "$TCC_TIP"
+          git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /snapshot-inputs/FR/irve-source-review.json.gz /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
+          git -C production checkout -q --detach FETCH_HEAD
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
+          curl -fsSL --retry 2 --max-time 30 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          curl -fsSL --retry 2 --max-time 30 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o price-compiler-source.mjs
+          printf 'MODE=%s\nJOURNAL_SHA=%s\nTCC_TIP=%s\nJOURNAL_CHAIN_SHA=%s\n' "$MODE" "$JOURNAL_SHA" "$TCC_TIP" "$JOURNAL_CHAIN_SHA" >> "$GITHUB_ENV"
+      - name: Qualify lot 66 on exact post-restoration parent
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/ev"
+          export JOURNAL_LOT=66
+          receipt=$(sha256sum journal/lot-000066/receipt.json | cut -d' ' -f1)
+          node ev_fr_incremental_rehearsal.mjs journal production old-map.json > qualification.json
+          jq -e --arg receipt "$receipt" '.lotReceipt==$receipt and .lotSites>0 and .liveClock and .publication==false and .allOtherSourcesUntouched' qualification.json
+          node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
+          node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json > cas-proof.json
+          [[ "$(git ls-remote --exit-code https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cut -f1)" == "$TCC_TIP" ]]
+          jq -c --arg parent "$TCC_TIP" --arg journal "$JOURNAL_SHA" --arg chain "$JOURNAL_CHAIN_SHA" '.+{parent:$parent,journal:$journal,chain:$chain}' staged-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-lot66-review
+          path: |
+            ${{ runner.temp }}/ev/staged-report.json
+            ${{ runner.temp }}/ev/cas-proof.json
+          if-no-files-found: error
+          retention-days: 7
