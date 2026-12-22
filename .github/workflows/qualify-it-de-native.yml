@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: 4f17f922421a773d585a23cd21ee60d3dfab58fb
+          ref: 34717032b20534673598c5b823bbb8f5f073bd03
           persist-credentials: false
           path: production
           sparse-checkout: |
@@ -83,7 +83,8 @@ jobs:
           for file,token,addition in [
             ('national-compact.js','nationalObservation:provenance','nationalObservation:(console.log("IT_NATIVE_READ"),provenance)'),
             ('germany-national.js','nationalObservation:site.nationalObservation','nationalObservation:(console.log("DE_NATIVE_READ"),site.nationalObservation)')]:
-             src=((assets/file) if (assets/file).exists() else Path('production/runtime-overrides/assets/v9/adapters')/file).read_text()
+             override=Path('production/runtime-overrides/assets/v9/adapters')/file
+             src=(override if override.exists() else assets/file).read_text()
              assert src.count(token)==1
              (Path('candidate')/file).write_text(src.replace(token,addition))
           p=Path('production/tests/runtime-browser-published-pages.mjs')
