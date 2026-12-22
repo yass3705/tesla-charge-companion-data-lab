@@ -16,6 +16,7 @@ const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:30000000}).trim();
+const gitBytes=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{stdio:['ignore','pipe','pipe'],maxBuffer:30000000});
 const hashBytes=x=>createHash('sha256').update(x).digest('hex');
 const storePath=g=>'refs/heads/ev-fr-national-v2/'+g;
 const fixturePattern=/^fr-national-fixture-[a-z0-9-]{8,40}$/;
@@ -30,7 +31,7 @@ export function admitProvider({manifest,profile,state,codeHashes,branchHead,work
   assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&profile.proof===manifest.profileProof,'NATIONAL_ACCESS_PROOF');
   assert(manifest.geometryPin===state.geometryPin&&manifest.inventoryPin===state.inventoryPin&&manifest.selectionPin===digest(state.selected),'NATIONAL_GEOMETRY_SCOPE');
   assert(sha(branchHead)&&branchHead===workflowHead&&manifest.source===SOURCE&&hex(manifest.workflowHash)&&sha(manifest.reviewCommit));
-  const required=['adapter','reducer','access','diagnostics','historical','workflow'];
+  const required=['adapter','reducer','access','after','diagnostics','historical','workflow'];
   assert(required.every(k=>hex(manifest.codeHashes?.[k])&&manifest.codeHashes[k]===codeHashes[k])&&manifest.workflowHash===codeHashes.workflow,'NATIONAL_CODE_VERSION');
   assert(Date.parse(profile.validFrom)<=now&&now<Date.parse(profile.expires),'EXPIRED_PROFILE');
 }
@@ -81,7 +82,7 @@ export async function initializeNativeFixture(url,state){
   });
 }
 async function historical(source,request,opener,fixture,clock){
-  assert(git(source,'rev-parse','HEAD')===SOURCE,'HISTORICAL_SOURCE_CHANGED');
+  assert(git(source,'rev-parse','HEAD')===SOURCE&&!git(source,'status','--porcelain'),'HISTORICAL_SOURCE_CHANGED');
   const {collectMixed}=await import(pathToFileURL(join(source,'scripts/ev_provider_mixed_segment.mjs')).href);
   const {detailReply}=await opener();
   let until=0,stopped=false,offset=0;const observed=[];
@@ -119,7 +120,7 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
     await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until}=await historical(source,claimed.claim.request,opener,fixture,clock);
     const state=verify(claimed,parent(claimed),run,result,clock(),until,until);
-    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,result,incomplete,published:false});
+    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,result,incomplete,published:false});
     // Reload independent Git tip and receipt before emitting next instruction.
     return temporary(async checked=>{
       const verified=checkout(checked,url,ref,commit);assert(parent(verified.state)===parent(state));
@@ -130,6 +131,22 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
 export async function executeFixture({url,generation,expected,run,source,clock=Date.now,opener=()=>openProfile('fixture','fixture')}){
   return execute({url,generation,expected,run,fixture:true,source,opener,authorize:()=>{},clock});
 }
+
+export async function renewNativeFixture(url,priorGeneration,priorTip,now,args){
+  checkRemote(url,priorGeneration,true);checkRemote(url,args.generation,true);
+  return temporary(async old=>{
+    const snapshot=checkout(old,url,refFor(priorGeneration,true),priorTip);
+    const fresh=renew(snapshot.state,parent(snapshot.state),now,args);
+    return temporary(async cwd=>{
+      const ref=refFor(args.generation,true),existing=tip(cwd,url,ref);
+      if(existing){const observed=checkout(cwd,url,ref,existing);assert(parent(observed.state)===parent(fresh),'RENEWAL_CONFLICT');return existing}
+      checkout(cwd,url,ref,'');
+      assert(tip(old,url,refFor(priorGeneration,true))===priorTip,'STALE_HANDOFF');
+      return persist(cwd,url,ref,'',fresh,{kind:'fixture-renewal',priorGeneration,priorTip,published:false,providerCalls:0});
+    });
+  });
+}
+
 // Provider adapter remains inaccessible from draft refs and requires separately reviewed admission.
 // No operator-supplied URL, transport module, key or proof bypass.
 async function executeProvider({generation,expected,run,profileId,source}){
@@ -145,15 +162,16 @@ async function executeProvider({generation,expected,run,profileId,source}){
     const manifest=JSON.parse(git(cwd,'show',main+':config/ev-fr-national-v2-admission.json'));
     const profile=supplierGate('provider',profileId);
     const branchHead=tip(cwd,remote,process.env.GITHUB_REF);
-    const workflow=git(cwd,'show',process.env.GITHUB_SHA+':.github/workflows/ev-fr-national-v2-inactive.yml')+'\n';
+    const workflow=gitBytes(cwd,'show',process.env.GITHUB_SHA+':.github/workflows/ev-fr-national-v2-inactive.yml');
     const hashes={
       adapter:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_national_entry.mjs'))),
       reducer:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_national_v2.mjs'))),
       access:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_access.mjs'))),
+      after:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_after.mjs'))),
       diagnostics:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_diagnostics.mjs'))),
       historical:hashBytes(SOURCE),workflow:hashBytes(workflow)};
-    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs']])
-      assert(hashBytes(git(cwd,'show',main+':'+path)+'\n')===hashes[name],'UNREVIEWED_CODE');
+    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs']])
+      assert(hashBytes(gitBytes(cwd,'show',main+':'+path))===hashes[name],'UNREVIEWED_CODE');
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
   };
