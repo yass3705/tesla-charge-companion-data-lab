@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs]
+    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs]
 permissions:
   contents: read
 jobs:
@@ -129,3 +129,6 @@ jobs:
           NATIONAL_OFFLINE_PLAN=national-local.json node --test tests/ev_fr_national_v2.test.mjs
           rm national-local.json
           NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_native.test.mjs
+          grep -q "refs/heads/qualify/ev-fr-national-v2" .github/workflows/ev-fr-national-v2-inactive.yml
+          ! grep -Eq '^  (push|schedule):' .github/workflows/ev-fr-national-v2-inactive.yml
+          grep -q 'environment: electroverse-private-restore' .github/workflows/ev-fr-national-v2-inactive.yml
