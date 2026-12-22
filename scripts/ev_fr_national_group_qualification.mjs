@@ -52,7 +52,9 @@ export function findNationalGroups({stations,locations,verified,targetIds,baseli
      const b=target.get(key);if(!b||a.length!==b.size||!a.length){inc(held,'station_profile_count_disagreement');continue;}
      if(omitted.has(key)||[...b.keys()].some(k=>!k||owners.get(k)?.size!==1)){inc(held,'ambiguous_target_or_omitted_source_profile');continue;}
      const refs=a.map(x=>x.ref).filter(Boolean);
-     if(new Set(refs).size!==refs.length||a.some(({ref})=>ref&&claims.get(ref)?.size!==1)){inc(held,'duplicate_source_reference');continue;}
+     // Unresolved source references are not used as physical matches: reuse outside this independently bound site cannot defeat a homogeneous group.
+     // A known national reference still requires globally unique source ownership; duplicate refs within this group remain held.
+     if(new Set(refs).size!==refs.length||a.some(({ref})=>ref&&owners.has(ref)&&claims.get(ref)?.size!==1)){inc(held,'duplicate_source_reference');continue;}
      if(a.some(({ref})=>ref&&owners.has(ref)&&(!b.has(ref)||owners.get(ref)?.size!==1))){inc(held,'known_reference_contradiction');continue;}
      const matched=new Set(a.filter(({ref})=>b.has(ref)).map(x=>x.ref)),unresolved=[...b.keys()].filter(k=>!matched.has(k));
      if(!unresolved.length)continue;
