@@ -177,3 +177,42 @@ doc=json.loads(Path('proof19.json').read_bytes())
 doc['electraGroupProof']={'counts':by_group,'qualifiedForHistoricalSiteOnly':good,'publicationAllowed':False}
 Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
 print('GROUP_SCREEN',dict(by_group),'historical sites',len({x['station'] for x in good}))
+
+# Diagnostic alternatives only: never generate a tariff association.
+# Dot/spacing separators are separate from discarded punctuation/truncation.
+def separator_key(x):
+    v=unicodedata.normalize("NFKC", x or "").upper()
+    return re.sub(r"[ .*-]", "", v) if re.fullmatch(r"[A-Z0-9 .*-]+",v) else ""
+import re,unicodedata
+strict_variants=collections.defaultdict(list);physical_only=collections.defaultdict(list);prefixes=collections.defaultdict(set)
+for s in sites:
+    if s.get('country')!='FR': continue
+    for e in s.get('evses') or []:
+        code=pdc(e.get('evseId'))
+        sep=separator_key(e.get('evseId'))
+        phys=pdc(e.get('physicalReference'))
+        if sep and not code:strict_variants[sep].append(s['id'])
+        if phys and phys!=code:physical_only[phys].append((s['id'],code))
+        if code:
+            for n in (1,2):
+                if len(code)-n>=10:prefixes[code[:-n]].add(code)
+variant=collections.Counter()
+for code in irve:
+    if classify(code,'electra')!='no_exact_archive_id':continue
+    alias=code in bench['Carrefour'] and code.startswith('FREVCE')
+    if alias: category='reviewed_carrefour_alias_without_exclusive_price_grid'
+    elif code in strict_variants:category='separator_only_candidate'
+    elif code in physical_only:category='different_provider_evse_id_physical_ref_candidate'
+    else:
+        matches=set()
+        for n in (1,2):
+            matches.update(s['id'] for s in archive.get(code[:-n],[])) if len(code)-n>=10 else None
+        longer=prefixes.get(code,set())
+        if matches or longer:category='truncation_candidate_requires_exact_proof'
+        else:category='no_tested_identity_candidate_in_archive'
+    variant[category]+=1
+assert sum(variant.values())==census['electra'].get('no_exact_archive_id',0)
+doc=json.loads(Path('proof19.json').read_bytes())
+doc['electraAlternateDiagnostic']={'counts':variant,'tariffAssociationsAdded':0}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
+print('ALTERNATE_SCREEN',dict(variant))
