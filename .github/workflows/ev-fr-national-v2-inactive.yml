@@ -2,6 +2,11 @@ name: Electroverse France national v2 (inactive until reviewed admission)
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        type: choice
+        options: [collect, prepare]
+        default: collect
+        required: true
       generation:
         required: true
         type: string
@@ -14,7 +19,7 @@ on:
 permissions: {}
 jobs:
   access:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/ev-fr-national-v2' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') && github.triggering_actor == github.actor && github.run_attempt == 1
+    if: inputs.mode == 'collect' && github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/ev-fr-national-v2' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') && github.triggering_actor == github.actor && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {contents: read}
@@ -80,4 +85,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NATIONAL_GENERATION: ${{ inputs.generation }}
           NATIONAL_PARENT: ${{ needs.collect.outputs.next }}
+          NATIONAL_ACCESS_PROFILE: ${{ inputs.profile }}
+  prepare:
+    if: inputs.mode == 'prepare' && github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/ev-fr-national-v2' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') && github.triggering_actor == github.actor && github.run_attempt == 1
+    environment: electroverse-private-restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: v9-verified-electroverse
+      cancel-in-progress: false
+    permissions: {contents: write}
+    outputs:
+      prepared: ${{ steps.init.outputs.prepared }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: init
+        run: node scripts/ev_fr_national_entry.mjs prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIONAL_GENERATION: ${{ inputs.generation }}
+          NATIONAL_PARENT: ${{ inputs.parent }}
+          NATIONAL_ACCESS_PROFILE: ${{ inputs.profile }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+  relay-init:
+    needs: prepare
+    if: needs.prepare.result == 'success' && needs.prepare.outputs.prepared != '' && github.ref == 'refs/heads/qualify/ev-fr-national-v2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 320
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node scripts/ev_fr_national_entry.mjs forward-init
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIONAL_GENERATION: ${{ inputs.generation }}
+          NATIONAL_PARENT: ${{ needs.prepare.outputs.prepared }}
           NATIONAL_ACCESS_PROFILE: ${{ inputs.profile }}
