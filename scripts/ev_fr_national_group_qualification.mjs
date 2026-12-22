@@ -2,6 +2,7 @@
 // Never describes a source EVSE as a particular national PDC.
 import {createHash} from 'node:crypto';
 import {spatialPairs,hav} from './ev_fr_historical_identity.mjs';
+import {operatorAlias} from './ev_fr_national_operator_alias.mjs';
 import {qualifyGrid} from './ev_fr_pricing_qualification.mjs';
 import assert from 'node:assert/strict';
 export const GROUP='station-profile-tariff-equivalent-v2';
@@ -36,7 +37,9 @@ export function findNationalGroups({stations,locations,verified,targetIds,baseli
  for(const row of verified){
    if(!targetIds.has(String(row.id)))continue;
    const d=row.detail,site=bySite.get(route.get(String(row.id))?.site);
-   if(!site||!nameValid(d.operator?.name)||!nameValid(site.operator)||n(d.operator.name)!==n(site.operator)) {inc(held,'station_or_operator_not_confirmed');continue;}
+   if(!site||!nameValid(d.operator?.name)||!nameValid(site.operator)) {inc(held,'station_or_operator_not_confirmed');continue;}
+   const sameOperator=n(d.operator.name)===n(site.operator),aliasOperator=!sameOperator&&operatorAlias(d.operator.name,site.operator,site.points.map(p=>p.id));
+   if(!sameOperator&&!aliasOperator){inc(held,'station_or_operator_not_confirmed');continue;}
    const point={lat:d.coordinates?.latitude,lon:d.coordinates?.longitude};
    if(!Number.isFinite(point.lat)||!Number.isFinite(point.lon)||hav(point,site)>15||d.countryCode&&d.countryCode!=='FR'){inc(held,'detail_position_or_country_conflict');continue;}
    const source=new Map(),target=new Map(),omitted=new Set();
@@ -62,7 +65,7 @@ export function findNationalGroups({stations,locations,verified,targetIds,baseli
      if(a.some(({c})=>priceFields.some(k=>c[k]!=null)||!c.complexPricingDetail||Array.isArray(c.complexPricingDetail)||c.complexPricingDetail.currency!=='EUR'||!c.priceComponents?.length)){inc(held,'incomplete_or_alternate_tariff_scope');continue;}
      if(new Set(a.map(({c})=>canon([c.complexPricingDetail,c.priceComponents,c.isChargingFree]))).size!==1){inc(held,'raw_group_grid_difference');continue;}
      groups.push({site,sourceLocationPk:String(row.id),observedAt:row.observedAt,lotReceipt:row.nativeReceipt,sourceRawSha256:row.nativeRawSha256,
-       members:a,targets:[...b.values()],unresolved:unresolved.map(id=>({id,point:b.get(id),previousOffers:baseline.get(id)??[]}))});
+       operatorAlias:aliasOperator||null,members:a,targets:[...b.values()],unresolved:unresolved.map(id=>({id,point:b.get(id),previousOffers:baseline.get(id)??[]}))});
    }
  }
  return {groups,held};
@@ -86,6 +89,7 @@ export function qualifyNationalGroup(group,{origin,compiler,engine,cases,now}){
  const pricing=grids[0].offer.pricing;
  const t=group.targets[0];
  const evidence={schema:'tcc/ev-fr-station-profile-tariff-equivalent/v2',country:'FR',stationId:String(group.site.id),sourceLocationPk:group.sourceLocationPk,sourceUnits:group.members.map(x=>String(x.u.pk)).sort(),targetPdcIds:group.targets.map(x=>n(x.id)).sort(),unresolvedTargetPdcIds:group.unresolved.map(x=>x.id).sort(),profile:{standard:t.standard,current:t.current,powerKw:String(t.power)},lotReceipt:group.lotReceipt,sourceRawSha256:group.sourceRawSha256,observedAt:group.observedAt,pricingSha256:proofDigest(pricing),geometryPin:origin.geometryPin,inventoryPin:origin.inventoryPin,selectionPin:origin.selectionPin,irveReceiptSha256:origin.irveReceiptSha256,irveVersion:origin.irveVersion,allSourceUnitsOperational:true,physicalCorrespondence:false,perPdcStatusInferred:false};
+ if(group.operatorAlias)evidence.operatorAlias=group.operatorAlias;
  evidence.proofSha256=proofDigest(evidence);
  const rows=[],additions=[],unchanged=[],held=[];
  for(const x of group.unresolved){
