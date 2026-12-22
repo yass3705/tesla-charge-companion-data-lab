@@ -28,6 +28,17 @@ SAFE_ID = re.compile(r"^[A-Z]{2}:[a-z0-9_]+$")
 SAFE_SECRET = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
+def collector_failure_reason(source_id: str, stderr: str) -> str:
+    """No provider body, tokens or arbitrary subprocess text in proof artifacts."""
+    if source_id != "FR:electra_platform":
+        return "collector_exit_nonzero"
+    allowed = {"electra_rate_limited", "electra_access_denied", "electra_transport_error",
+               "electra_pagination_total", "electra_page_incomplete", "electra_page_failed", "electra_source_shape"}
+    codes = [line.removeprefix("TCC_ELECTRA_FAILURE=") for line in (stderr or "").splitlines()
+             if line.startswith("TCC_ELECTRA_FAILURE=")]
+    return codes[0] if codes and all(code == codes[0] for code in codes) and codes[0] in allowed else "collector_exit_nonzero"
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -1148,7 +1159,7 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                                timeout=timeout_s, check=False)
             output = staged / spec["output_file"]
             if completed.returncode != 0:
-                reason = "collector_exit_nonzero"
+                reason = collector_failure_reason(source_id, completed.stderr)
                 if checkpoint_module and (output.is_file() or status_module or (waat_monta_module and any((staged / f"data/shards/waat_monta_shard_{index}.json.gz").is_file() for index in range(4)))):
                     from v9_rebuild.electroverse import validate_state
                     from v9_rebuild.electroverse_status import validate_partial

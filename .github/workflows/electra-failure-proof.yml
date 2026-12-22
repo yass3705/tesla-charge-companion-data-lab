@@ -1,0 +1,32 @@
+name: Electra sanitized failure proof (offline)
+on:
+  push:
+    branches: [audit/electra-failure-diagnostics-20261222]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          tmp=$(mktemp -d)
+          printf '[]' | gzip -c > "$tmp/national.gz"
+          printf '{"schemaVersion":1,"verifiedLinks":[]}' > "$tmp/links.json"
+          printf 'globalThis.fetch=async()=>({status:403,text:async()=>"MOCK_PRIVATE_BODY"})' > "$tmp/mock.mjs"
+          if node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" "$tmp/national.gz" irrelevant irrelevant "$tmp/links.json" >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/stderr"
+          ! grep -F 'MOCK_PRIVATE_BODY' "$tmp/stderr"
+          test -z "$(find "$tmp/out" -type f -print)"
+          STDERR="$tmp/stderr" python - <<'PY'
+          import os
+          from pathlib import Path
+          from v9_rebuild.orchestrator import collector_failure_reason as classify
+          err=Path(os.environ['STDERR']).read_text()
+          assert classify('FR:electra_platform',err)=='electra_access_denied'
+          assert classify('FR:other',err)=='collector_exit_nonzero'
+          assert classify('FR:electra_platform','TCC_ELECTRA_FAILURE=MOCK_PRIVATE_BODY')=='collector_exit_nonzero'
+          assert classify('FR:electra_platform',err+'\nTCC_ELECTRA_FAILURE=electra_rate_limited')=='collector_exit_nonzero'
+          PY
