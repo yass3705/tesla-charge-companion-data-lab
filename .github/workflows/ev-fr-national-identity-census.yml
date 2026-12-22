@@ -23,6 +23,9 @@ jobs:
           git -C public fetch -q --depth=1 origin 687ba681dc496a97eb9c019386a9920d6c155a85
           git -C public show FETCH_HEAD:runtime/data/v9/france-static/all.json.gz > static.gz
           git -C public show FETCH_HEAD:data-manifest.json > manifest.json
+          git fetch -q --depth=1 origin 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
+          git show FETCH_HEAD:scripts/ev_fr_historical_identity.mjs > scripts/ev_fr_historical_identity.mjs
+          test "$(git hash-object scripts/ev_fr_historical_identity.mjs)" = "$(git rev-parse FETCH_HEAD:scripts/ev_fr_historical_identity.mjs)"
           node --input-type=module <<'JS'
           import fs from 'node:fs'; import assert from 'node:assert/strict'; import {gunzipSync} from 'node:zlib'; import {createHash} from 'node:crypto';
           import {spatialPairs,hav} from './scripts/ev_fr_historical_identity.mjs';
