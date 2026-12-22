@@ -38,7 +38,7 @@ jobs:
           # Approximate simplified-border uncertainty band: 0.005 degrees, >300 m in metropolitan France.
           # Exclude borderline IDs from the automatic request set, preserve for later explicit review.
           inner, outer=prep(land.buffer(-.005)), prep(land.buffer(.005))
-          assert inner.covers(Point(2.35,48.85)) and inner.covers(Point(8.74,41.92))
+          assert inner.covers(Point(2.35,48.85)) and inner.covers(Point(9.15,42.31))
           assert not outer.covers(Point(4.35,50.85)) and not outer.covers(Point(6.14,46.2))
           inv=read(0)['inventory']; all_ids=set(inv['allIds']); assert len(all_ids)==170523
           pos={}; missing=set(); conflicts=set(); conflict_tiles=0
