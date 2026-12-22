@@ -5,6 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {resolve,relative} from 'node:path';
 import {lstatSync} from 'node:fs';
 import {qualificationInput,TCC_CONSUMER} from './ev_fr_national_tcc_source.mjs';
+import {stageMixedGroup} from './ev_fr_native_mixed_group_writer.mjs';
 const issuerPin='dc125c99e59d47f8fdfce11110932ee9ec94c57b',foundationPin='8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0',consumerPin='f6e06970f0ea947aeff9aee163479b44ee5c5dcd';
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
 const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
@@ -31,7 +32,8 @@ export async function stageNational({view,proposal,parent,base,dest,issuerRoot,n
     parent,generation:view.generation,journal:view.journalCommit,chain:view.chain,eventChain:view.eventChain,
     nativeRef:'refs/heads/ev-fr-national-v2/'+view.generation,lot:target.lot,lotReceipt:target.receipt,run:target.run,consumer:TCC_CONSUMER};
  const {stageExisting}=await import(pathToFileURL(resolve(issuerRoot,'scripts/ev_fr_existing_replacement.mjs')).href);
- const staged=stageExisting(prod,proposal,out,now);
+ const hasGroup=[...proposal.rows,...proposal.additions].some(x=>x.groupEvidence);
+ const staged=hasGroup?stageMixedGroup(prod,proposal,out,{now,view,target,exactStage:stageExisting}):stageExisting(prod,proposal,out,now);
  assert(staged.lot===target.lot&&staged.lotReceipt===target.receipt&&staged.additions+staged.replacements===count&&staged.afterCount===staged.baselineCount+staged.additions);
  assert(staged.files.every(f=>f==='data-manifest.json'||f==='snapshot-inputs/FR/irve-source-review.json.gz'||f.startsWith('snapshot-inputs/FR/platforms/electroverse/')));
  assert(git(prod,'status','--porcelain','--untracked-files=all','--ignored')==='');
