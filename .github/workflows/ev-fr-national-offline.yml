@@ -1,0 +1,223 @@
+name: France nationwide offline geometry and deferred audit
+on:
+  push:
+    branches: [review/ev-fr-national-offline-20261222]
+    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_national_tcc_stage.mjs, scripts/ev_fr_national_local_admission.mjs, scripts/ev_fr_profiles/registry.json, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tests
+            .github/workflows
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dc125c99e59d47f8fdfce11110932ee9ec94c57b
+          path: issuer
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
+          path: foundation
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: f6e06970f0ea947aeff9aee163479b44ee5c5dcd
+          path: consumer
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            .github/workflows
+      - run: |
+          set -euo pipefail
+          git clone -q --depth=1 --single-branch -b ev-fr-journal/fr-live-20261221-02 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
+          test "$(git -C journal rev-parse HEAD)" = ae60a5d9342c374d827f838575d59135eed1830b
+          node scripts/ev_fr_lot_review_queue.mjs live-review journal ae60a5d9342c374d827f838575d59135eed1830b ac44eeff0dbf53ed04dde22d632dd38caea5fa20 missing plan.json
+          curl --proto '=https' -fsSL --max-time 60 'https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2024/geojson/regions-100m.geojson' -o regions.json
+          echo '4a9c47a3c13173113d2dd690fb3df22f22057d6363fb9aad9147e0973ee90fe6  regions.json' | sha256sum -c -
+          python -m pip install --only-binary=:all: shapely==2.1.2
+          python - <<'PY'
+          import json, math, collections, pathlib, hashlib, re
+          from shapely import unary_union, make_valid
+          from shapely.geometry import shape, Point, box
+          from shapely.prepared import prep
+          root=pathlib.Path('journal')
+          read=lambda i: json.loads((root/f'lot-{i:06d}'/'raw.json').read_text())
+          codes={'11','24','27','28','32','44','52','53','75','76','84','93','94'}
+          regions=json.load(open('regions.json'))
+          assert regions['type']=='FeatureCollection'
+          found={str(f['properties']['code']):f for f in regions['features'] if str(f['properties']['code']) in codes}
+          assert set(found)==codes
+          land=unary_union([make_valid(shape(f['geometry'])) for f in found.values()])
+          # Approximate simplified-border uncertainty band: 0.005 degrees, >300 m in metropolitan France.
+          # Exclude borderline IDs from the automatic request set, preserve for later explicit review.
+          inner, outer=prep(land.buffer(-.005)), prep(land.buffer(.005))
+          assert inner.covers(Point(2.35,48.85)) and inner.covers(Point(9.15,42.31))
+          assert not outer.covers(Point(4.35,50.85)) and not outer.covers(Point(6.14,46.2))
+          inv=read(0)['inventory']; all_ids=set(inv['allIds']); assert len(all_ids)==170523
+          def tile_geom(t):
+              z,x,y=map(int,(t['z'],t['x'],t['y'])); size=2**z
+              assert z>=0 and 0<=x<size and 0<=y<size
+              long=lambda a: a/size*360-180
+              lat=lambda a: math.degrees(math.atan(math.sinh(math.pi*(1-2*a/size))))
+              return box(long(x),lat(y+1),long(x+1),lat(y))
+          tiles=unary_union([tile_geom(t) for t in inv['tiles'].values()])
+          # Approximate angular area is diagnostic only; geometric tile coverage is not provider completeness.
+          gap=land.difference(tiles)
+          gaps={code:round(make_valid(shape(f['geometry'])).difference(tiles).area,9) for code,f in found.items()}
+          envelope={'fully_covers_metropolitan_geometry':tiles.covers(land),'angular_area_uncovered_deg2':round(gap.area,9),'uncovered_region_angular_area_deg2':gaps}
+          pos={}; missing=set(); conflicts=set(); conflict_tiles=0
+          for tile in inv['tiles'].values():
+              seen=set()
+              for i,lat,lon in tile['pointFeatures']:
+                  assert i in all_ids
+                  seen.add(i)
+                  if not isinstance(lat,(int,float)) or not isinstance(lon,(int,float)) or not math.isfinite(lat) or not math.isfinite(lon) or not -90<=lat<=90 or not -180<=lon<=180:
+                      conflicts.add(i); continue
+                  point=(lon,lat)
+                  if i in pos and pos[i]!=point: conflicts.add(i)
+                  pos[i]=point
+              missing.update(set(tile['ids'])-seen)
+              if tile['positionConflictCount']:
+                  conflict_tiles+=1
+                  # If the prior collector retained only one of several positions, no item-level
+                  # confidence can be inferred from its tile-level conflict counter.
+                  conflicts.update(tile['ids'])
+          classification={}
+          for i in all_ids:
+              if i in conflicts: cls='position_conflict'
+              elif i in missing or i not in pos: cls='position_missing'
+              else:
+                  p=Point(pos[i])
+                  cls='confirmed_metropolitan_france' if inner.covers(p) else ('border_review' if outer.covers(p) else 'outside_metropolitan_france')
+              classification[i]=cls
+          counts=collections.Counter(classification.values())
+          assert sum(counts.values())==len(all_ids)
+          done=set(); pending={}
+          def cursor_proof(i, pages):
+              if not isinstance(pages,list) or not pages: return False
+              after=None; seen=set(); cursors=set(); last=''
+              for page in pages:
+                  detail=page.get('detail') or {}; e=detail.get('evses') or {}; info=e.get('pageInfo') or {}
+                  cursor=info.get('endCursor'); t=page.get('observedAt',''); edges=e.get('edges')
+                  if page.get('after')!=after or str(detail.get('chargingLocationPk'))!=i or not t or t<last or info.get('hasNextPage') is not True or not isinstance(cursor,str) or not cursor or cursor in cursors or not isinstance(edges,list) or not edges: return False
+                  for edge in edges:
+                      node=(edge.get('node') or {}).get('pk')
+                      if node is None or str(node) in seen: return False
+                      seen.add(str(node))
+                  after=cursor;cursors.add(cursor);last=t
+              return True
+          tries=collections.Counter()
+          for n in range(1,112):
+              raw=read(n); assert raw['synthetic'] is False
+              cp=raw['result']['checkpoint']
+              for row in cp['verified']:
+                  i=row['id']; assert i not in done; done.add(i);pending.pop(i,None)
+              for row in cp['pending']:
+                  i=row['id']; reason=row['reason']
+                  if reason=='not_attempted': continue
+                  assert i not in done; tries[i]+=1
+                  evidence=[p for p in cp.get('pageEvidence',[]) if p.get('id')==i]
+                  pending[i]=(reason,reason=='page_budget' and len(evidence)==1 and cursor_proof(i,evidence[0].get('pages')))
+          assert len(done)==5369 and len(pending)==323 and not done.intersection(pending)
+          assert collections.Counter(x[0] for x in pending.values())=={'provider_site_graphql_error':306,'page_budget':17}
+          selected={i for i,c in classification.items() if c=='confirmed_metropolitan_france'}
+          resume={i for i,r in pending.items() if i in selected and r[1]}
+          classify={i for i,r in pending.items() if i in selected and r[0]=='provider_site_graphql_error'}
+          restart={i for i,r in pending.items() if i in selected and r[0]=='page_budget' and not r[1]}
+          untouched=selected-done-set(pending)
+          assert len(set.union(resume,classify,restart,untouched))==sum(map(len,[resume,classify,restart,untouched]))
+          assert not done.intersection(resume|classify|restart|untouched)
+          assert len(selected)==len(selected&done)+len(resume)+len(classify)+len(restart)+len(untouched)
+          print(json.dumps({'scope':'metropolitan FR including Corsica; overseas not represented by this qualified tile envelope','geometry_sha256':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest(),'inventory_total':len(all_ids),'classification':counts,'tile_envelope':envelope,'position_conflict_tiles':conflict_tiles,'pilot_done':len(done),'pilot_done_in_scope':len(done&selected),'pilot_done_held_by_geometry':len(done-selected),'deferred_total':len(pending),'deferred_structural_cursor_chains':sum(p[1] for p in pending.values()),'deferred_cursor_structural_in_scope':len(resume),'deferred_site_error_needs_classification':len(classify),'deferred_site_restart_only_if_authorized':len(restart),'deferred_held_by_geometry':len(set(pending)-selected),'new_confirmed_fr_ids':len(untouched),'provider_calls':0,'published':False,'national_coverage_validated':False,'execution_queue':False,'no_completed_site_rescheduled':True,'cursor_current_validity_verified':False},sort_keys=True))
+          pathlib.Path('national-local.json').write_text(json.dumps({'selected':sorted(selected),'geometryPin':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest()}))
+          PY
+          NATIONAL_OFFLINE_PLAN=national-local.json node --test tests/ev_fr_national_v2.test.mjs
+          NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_native.test.mjs
+          grep -q "refs/heads/qualify/ev-fr-national-v2" .github/workflows/ev-fr-national-v2-inactive.yml
+          ! grep -Eq '^  (push|schedule):' .github/workflows/ev-fr-national-v2-inactive.yml
+          grep -q 'environment: electroverse-private-restore' .github/workflows/ev-fr-national-v2-inactive.yml
+          test "$(git -C issuer hash-object scripts/ev_fr_lot_review_queue.mjs)" = 012949c96659e240adabdb1998d9daaed6053780
+          test "$(git -C issuer hash-object scripts/ev_fr_incremental_rehearsal.mjs)" = de7f86a41fff2045a69f479fb1759f6452e23edb
+          test "$(git -C foundation hash-object scripts/ev_fr_incremental_replay.mjs)" = bc6541a4a2ba0dd19926cc1735d21bed4aec44c1
+          test "$(git -C consumer hash-object .github/workflows/ev-fr-native-auto.yml)" = 25546d27bd3a483d552ef4ed4ab7141a45bd2e1c
+          test "$(git -C consumer hash-object scripts/ev_fr_automatic_stage.sh)" = f9a3c1e185533b2580d448bce80a8538c57cb93c
+          JOURNAL_GENERATION=fr-live-20261221-02 node issuer/scripts/ev_fr_lot_review_queue.mjs live-review journal ae60a5d9342c374d827f838575d59135eed1830b ac44eeff0dbf53ed04dde22d632dd38caea5fa20 missing issuer-queue.json
+          jq -e '.generation=="fr-live-20261221-02" and .publication==false and .lastKnownLot==111 and ([.qualify[],.held[]]|length)+.backlog==111' issuer-queue.json >/dev/null
+          node --check scripts/ev_fr_national_tcc_source.mjs
+          node --check scripts/ev_fr_national_tcc_stage.mjs
+          test "$(git -C issuer hash-object scripts/ev_fr_existing_replacement.mjs)" = ac51ac4ec561b4db89240cf308fbe1db23422c36
+          node --check scripts/ev_fr_incremental_replay_v2.mjs
+          node --check scripts/ev_fr_incremental_rehearsal_v2.mjs
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'; import assert from 'node:assert/strict';
+          const a=fs.readFileSync('foundation/scripts/ev_fr_incremental_replay.mjs','utf8'),b=fs.readFileSync('scripts/ev_fr_incremental_replay_v2.mjs','utf8');
+          const tail='const p=JSON.parse(readFileSync(join(prod';
+          assert.equal(b.slice(b.indexOf(tail)).replace('nativeChainSha:previous,...input.origin,','nativeChainSha:previous,'),a.slice(a.indexOf(tail)));
+          const c=fs.readFileSync('issuer/scripts/ev_fr_incremental_rehearsal.mjs','utf8'),d=fs.readFileSync('scripts/ev_fr_incremental_rehearsal_v2.mjs','utf8');
+          assert.equal(d.replace('./ev_fr_incremental_replay_v2.mjs','./ev_fr_incremental_replay.mjs').replace('data-lab/ev-fr-native-national-dossier/v2','data-lab/ev-fr-native-dossier/v1').replace("schema:'data-lab/ev-fr-native-national-delta/v2',",'').replace('origin:verifiedOrigin,rows:','rows:'),c);
+          const q=JSON.parse(fs.readFileSync('issuer-queue.json'));
+          console.log(JSON.stringify({nativeV1IssuerReplay:true,receiptCount:q.lastKnownLot,held:q.held.length,backlog:q.backlog,selected:q.qualify.length,publication:false,consumerWorkflow:464106426,pricingAndIdentityTailParity:true}));
+          JS
+          git fetch -q --depth=1 origin 0db9dc7b2c128fe309df10526614e85671d6a09e
+          node scripts/ev_fr_national_local_admission.mjs national-local.json journal national-admission.json
+          rm national-local.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ev-fr-reviewed-national-admission-draft
+          path: national-admission.json
+          if-no-files-found: error
+          retention-days: 7
+  persist-admission:
+    needs: audit
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/review/ev-fr-national-offline-20261222' && github.event_name == 'push' && needs.audit.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: config
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ev-fr-reviewed-national-admission-draft
+          path: "${{ runner.temp }}/national-admission"
+      - name: Save exact tested local admission on draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+        run: |
+          set -euo pipefail
+          ref=refs/heads/review/ev-fr-national-offline-20261222
+          file="$RUNNER_TEMP/national-admission/national-admission.json"
+          jq -e '.schema=="fr-national-admission/v2" and .approved==true and .generation=="fr-live-national-20261222-01" and .profileId=="historical" and .ownerAttestation.localRateEnvelope.maxRequestsPerSegment==60 and (.bootstrap.selected|length)==41280' "$file" >/dev/null
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"
+          mkdir -p config
+          cp "$file" config/ev-fr-national-v2-admission.json
+          git add config/ev-fr-national-v2-admission.json
+          if git diff --cached --quiet; then exit 0; fi
+          test "$(git diff --cached --name-only)" = config/ev-fr-national-v2-admission.json
+          git -c user.name='Data Lab' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Save tested national local admission; no provider calls'
+          git push origin "HEAD:$ref"
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$(git rev-parse HEAD)"
+          echo 'Draft local admission saved; no provider calls or active refs changed.'
