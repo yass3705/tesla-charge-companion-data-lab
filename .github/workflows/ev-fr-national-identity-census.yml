@@ -1,4 +1,4 @@
-name: National Electroverse matching census read-only
+name: National Electroverse matching and full grid group audit read-only
 on:
   push:
     branches: [review/ev-fr-national-identity-census]
@@ -20,15 +20,31 @@ jobs:
           git clone -q --no-checkout --depth=1 --no-tags --filter=blob:none -b ev-fr-journal/fr-live-20261221-02 "$repo" inv
           git -C inv show ae60a5d9342c374d827f838575d59135eed1830b:lot-000000/raw.json > inventory.json
           git clone -q --no-checkout --depth=1 --no-tags --filter=blob:none -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git public
-          git -C public fetch -q --depth=1 origin 687ba681dc496a97eb9c019386a9920d6c155a85
+          parent=$(git -C public ls-remote --exit-code origin refs/heads/v9-public-data | cut -f1)
+          export AUDIT_PARENT=$parent
+          git -C public fetch -q --depth=1 origin "$parent"
           git -C public show FETCH_HEAD:runtime/data/v9/france-static/all.json.gz > static.gz
           git -C public show FETCH_HEAD:data-manifest.json > manifest.json
+          git -C public sparse-checkout set --no-cone /snapshot-inputs/FR/platforms/electroverse/
+          git -C public checkout -q --detach FETCH_HEAD
           git fetch -q --depth=1 origin 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
           git show FETCH_HEAD:scripts/ev_fr_historical_identity.mjs > scripts/ev_fr_historical_identity.mjs
           test "$(git hash-object scripts/ev_fr_historical_identity.mjs)" = "$(git rev-parse FETCH_HEAD:scripts/ev_fr_historical_identity.mjs)"
+          git show FETCH_HEAD:scripts/ev_fr_pricing_qualification.mjs > scripts/ev_fr_pricing_qualification.mjs
+          curl -fsSL --retry 2 --max-time 60 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/2dc88ec69c4feb0f78d6b228ed028ec78043d400/scripts/build_electroverse_france_evse_overlay.mjs -o compiler.mjs
+          test "$(git hash-object compiler.mjs)" = 8fe74fa21e109faa69db98392bfeab8cb2ef8ef1
+          curl -fsSL --retry 2 --max-time 60 https://yass3705.github.io/tesla-charge-companion-production/runtime/assets/v9/pricing-engine.js -o pricing-engine.js
+          echo 'fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c pricing-engine.js' | sha256sum -c -
           node --input-type=module <<'JS'
           import fs from 'node:fs'; import assert from 'node:assert/strict'; import {gunzipSync} from 'node:zlib'; import {createHash} from 'node:crypto';
           import {spatialPairs,hav} from './scripts/ev_fr_historical_identity.mjs';
+          import {publishedCompiler,qualifyGrid} from './scripts/ev_fr_pricing_qualification.mjs';
+          import {createRequire} from 'node:module';
+          const engine=createRequire(import.meta.url)('./pricing-engine.js');
+          const now=Date.now(),compilerText=fs.readFileSync('compiler.mjs','utf8');
+          const compiler=await publishedCompiler(compilerText,createHash('sha256').update(compilerText).digest('hex'),new Date(now).toISOString().slice(0,10));
+          const sc=(startAt,energyKwh,chargingMinutes,parkingMinutes=0)=>({startAt,energyKwh,durationMinutes:chargingMinutes+parkingMinutes,chargingMinutes,parkingMinutes,postChargeMinutes:parkingMinutes,postChargeStartAt:new Date(Date.parse(startAt)+chargingMinutes*60000).toISOString(),timeZone:'Europe/Paris'});
+          const cases=[sc('2026-12-21T10:00:00Z',20,35),sc('2026-12-21T22:45:00Z',20,35),sc('2026-12-22T01:00:00Z',5,15),sc('2026-12-26T14:00:00Z',30,120),sc('2026-12-26T20:05:00Z',30,125,18),sc('2026-12-27T23:10:00Z',20,45,33),sc('2026-12-21T18:55:00Z',12,20,12),sc('2026-12-22T06:55:00Z',15,22,10),sc('2026-12-22T11:00:00Z',25,119),sc('2026-12-22T11:00:00Z',25,121),sc('2026-12-22T11:00:00Z',30,239),sc('2026-12-22T11:00:00Z',30,240),sc('2026-12-22T11:00:00Z',30,241,17)];
           const norm=x=>String(x??'').normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]/g,'');
           const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
           const inc=(a,k,n=1)=>a[k]=(a[k]??0)+n;
@@ -49,11 +65,14 @@ jobs:
           const types={'IEC_62196_T2':['Type 2','AC'],'IEC_62196_T2_COMBO':['CCS','DC'],CHADEMO:['CHAdeMO','DC']};
           const profile=c=>{const t=types[c.standard?.name];return t&&Number.isFinite(c.kilowatts)&&c.kilowatts>0?t.join('|')+'|'+c.kilowatts:null};
           const pointProfile=p=>[p.standard,p.current,p.power].join('|');
-          const counts={},groups={},operatorPairs={},examples=[];
+          const counts={},groups={},operatorPairs={},examples=[],groupHeld={},qualified=[];
+          const previous=new Map(),outer=parse('manifest.json').files;
+          const prefix='snapshot-inputs/FR/platforms/electroverse/';
+          for(const [path,hash] of Object.entries(outer).filter(([p])=>p.startsWith(prefix)&&p.endsWith('.json.gz'))){const bytes=fs.readFileSync('public/'+path);assert.equal(createHash('sha256').update(bytes).digest('hex'),hash);for(const offer of JSON.parse(gunzipSync(bytes)).emspOffers)for(const id of offer.evseIds??[]){const k=norm(id),a=previous.get(k)??[];a.push(offer);previous.set(k,a);}}
           for(const row of event.result.checkpoint.verified){
             const d=row.detail,src={lat:d.coordinates.latitude,lon:d.coordinates.longitude},routeRow=route.get(String(row.id)),site=routeRow&&stations.get(routeRow.site);
             const sameOperator=site&&norm(site.operator)&&norm(d.operator?.name)===norm(site.operator);
-            const units=d.evses.edges.map(e=>e.node),srcGroups=new Map(),nationalGroups=new Map();
+            const units=d.evses.edges.map(e=>e.node),srcGroups=new Map(),nationalGroups=new Map(),omittedProfiles=new Set();
             for(const u of units){
               inc(counts,'allUnits');const ref=norm(u.physicalReference);const connectors=u.connectors.edges.map(x=>x.node);const profiles=connectors.map(profile);
               const exact=pointsById.get(ref);const unique=exact?.size===1?[...exact.values()][0]:null;
@@ -68,6 +87,7 @@ jobs:
                 if(new Set(cand.map(x=>x.id)).size===1){inc(counts,'uniqueTruncatedSameSiteTechnicalCandidate');if(examples.length<10)examples.push({kind:'truncated',source:ref,target:cand[0].id,site:site.id});}
               }
               if(connectors.length===1&&profiles[0]){const k=profiles[0],arr=srcGroups.get(k)??[];arr.push({u,c:connectors[0],ref});srcGroups.set(k,arr);}
+              else for(const pf of profiles.filter(Boolean))omittedProfiles.add(pf);
             }
             if(!site||!sameOperator)continue;
             inc(groups,'sameOperatorMutualSites');
@@ -88,7 +108,22 @@ jobs:
               // Diagnostic only: no claim of physical one-to-one binding or tariff compiler approval.
               inc(groups,'homogeneousUnresolvedGroups');inc(groups,'homogeneousUnresolvedTargetPdc',missingTargets.length);
               if(examples.length<10)examples.push({kind:'group',site:site.id,profile:key,total:a.length,unresolved:missingTargets.length});
+              const hold=why=>inc(groupHeld,why);
+              if(omittedProfiles.has(key)){hold('multi_connector_member_not_counted');continue;}
+              const physical=a.map(x=>x.ref).filter(Boolean);if(new Set(physical).size!==physical.length){hold('duplicate_source_physical_reference');continue;}
+              if(a.some(({ref})=>ref&&pointsById.has(ref)&&(pointsById.get(ref).size!==1||!b.has(ref)))){hold('known_reference_conflict');continue;}
+              if(a.some(({c})=>['tariffs','prices','pricePlans','priceSchedules','subscriptionOffers'].some(k=>c[k]!=null))){hold('alternate_tariff_scope');continue;}
+              const grids=a.map(({u,c})=>qualifyGrid({connector:c,source:{status:u.status,observedAt:row.observedAt},point:{id:'unassigned-source:'+u.pk},id:'unassigned-source:'+u.pk,previousOffers:[]},{compiler,now}));
+              const failed=grids.find(x=>!x.ok);if(failed){hold(failed.reason);continue;}
+              if(new Set(grids.map(x=>canonical(x.offer.pricing))).size!==1){hold('compiled_grid_disagreement');continue;}
+              const simulations=grids.map(x=>cases.map(s=>engine.evaluateOffer(x.offer,s)));
+              if(simulations.some(rs=>rs.some(x=>x.complete!==true||!Number.isFinite(x.totalEur)||x.totalEur<=0))||new Set(simulations.map(rs=>canonical(rs.map(x=>x.totalEur)))).size!==1){hold('engine_grid_incomplete_or_disagrees');continue;}
+              if(a.some(({u})=>!['AVAILABLE','CHARGING'].includes(u.status))){hold('individual_activity_unproved');continue;}
+              const known=missingTargets.filter(x=>previous.has(x));
+              if(known.some(x=>{const offers=previous.get(x);return offers.length!==1||offers[0].verifiedScope!=='exact_evse'||String(offers[0].metadata?.electroverseLocationPk)!==String(row.id)||offers[0].subscriptionId||offers[0].countries?.length!==1||offers[0].countries[0]!=='FR';})){hold('previous_tariff_scope_conflict');continue;}
+              inc(groups,'fullyCompiledEquivalentGroups');inc(groups,'fullyCompiledEquivalentTargets',missingTargets.length);inc(groups,'newCandidateTargets',missingTargets.length-known.length);inc(groups,'existingCandidateTargets',known.length);
+              qualified.push({station:site.id,providerLocation:row.id,profile:key,targets:missingTargets,existing:known,sourceUnits:a.map(x=>String(x.u.pk)).sort(),sourceObservationAt:row.observedAt,pricing:grids[0].offer.pricing,simulation:simulations[0].map(x=>x.totalEur),assignment:'common tariff only; no physical one-to-one mapping or individual status inferred'});
             }
           }
-          console.log(JSON.stringify({parent:'687ba681dc496a97eb9c019386a9920d6c155a85',sourceRun:'51126541004',sourceCompleteSites:174,counts,groups,operatorPairs,examples,publication:false,providerCalls:0,interpretation:'diagnostic candidates only; not admitted without full unique tariff scope proof'}));
+          console.log(JSON.stringify({parent:process.env.AUDIT_PARENT,sourceRun:'51126541004',sourceCompleteSites:174,counts,groups,groupHeld,qualified,operatorPairs,examples,publication:false,providerCalls:0,interpretation:'diagnostic candidates only; not admitted without full unique tariff scope proof'}));
           JS
