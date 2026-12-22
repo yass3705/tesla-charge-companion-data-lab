@@ -14,13 +14,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: a2df79b48a39c39aff8ec1c09333bf53d23bc6c4
+          ref: 4f17f922421a773d585a23cd21ee60d3dfab58fb
           persist-credentials: false
           path: production
           sparse-checkout: |
             scripts/qualify_it_de_daily.py
             scripts/build_it_de_daily_candidate.py
             scripts/it_de_daily_additions.py
+            scripts/stage_it_de_native_publication.py
+            scripts/retain_it_de_native_inventory.py
             tests/runtime-browser-published-pages.mjs
             runtime-owned/assets/v9/adapters/
             runtime-overrides/assets/v9/adapters/
@@ -60,6 +62,13 @@ jobs:
           de=$(choose DE national-de.yml de)
           python production/scripts/qualify_it_de_daily.py base archives output --it "$it" --de "$de"
           python production/scripts/build_it_de_daily_candidate.py base output candidate
+          for country in IT DE; do
+            python production/scripts/build_it_de_daily_candidate.py base "probe-$country" "candidate-$country"
+            cp -a base "test-parent-$country"
+            active=$(jq -er .engine base/data-manifest.json)
+            python production/scripts/stage_it_de_native_publication.py "test-parent-$country" "candidate-$country" "$country" "$active"
+            python production/scripts/stage_it_de_native_publication.py "test-parent-$country" "candidate-$country" "$country" "$active" >/dev/null 2>&1 && exit 1 || true
+          done
           echo "TCC_EXPECTED_DATA_REVISION=$revision" >> "$GITHUB_ENV"
           git -C production fetch --depth=1 origin refs/heads/v9-public-data
           test "$(git -C production rev-parse FETCH_HEAD)" = "$commit"
@@ -72,12 +81,9 @@ jobs:
           from pathlib import Path
           assets=Path('production/runtime-owned/assets/v9/adapters')
           for file,token,addition in [
-            ('national-compact.js','evses.push({id:cfgId,','evses.push({...(isIt&&c?.[7]?.origin?.sourceId==="italy-pun"?{nationalObservation:(console.log("IT_NATIVE_READ"),c[7])}:{}),id:cfgId,'),
-            ('germany-national.js',"sourceStationId:site.id,countryCode:'DE',",'...(site.nationalObservation?.origin?.sourceId==="germany-production-snapshot"?{nationalObservation:(console.log("DE_NATIVE_READ"),site.nationalObservation)}:{}),sourceStationId:site.id,countryCode:"DE",')]:
+            ('national-compact.js','nationalObservation:provenance','nationalObservation:(console.log("IT_NATIVE_READ"),provenance)'),
+            ('germany-national.js','nationalObservation:site.nationalObservation','nationalObservation:(console.log("DE_NATIVE_READ"),site.nationalObservation)')]:
              src=((assets/file) if (assets/file).exists() else Path('production/runtime-overrides/assets/v9/adapters')/file).read_text()
-             if file=='germany-national.js':
-              assert src.count("kind:'UNKNOWN',powerKw:power")==1
-              src=src.replace("kind:'UNKNOWN',powerKw:power","kind:site.nativeConnectorProfiles?.[id]?.kind||'UNKNOWN',powerKw:site.nativeConnectorProfiles?.[id]?.powerKw??power")
              assert src.count(token)==1
              (Path('candidate')/file).write_text(src.replace(token,addition))
           p=Path('production/tests/runtime-browser-published-pages.mjs')
