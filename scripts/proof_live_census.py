@@ -366,6 +366,31 @@ def clean(v):
     return ''.join(ch for ch in unicodedata.normalize("NFKC", v or "").upper() if ch.isalnum())
 def norm_irve_scope(meta,code):
     return meta.get("verified") is True and meta.get("verifiedScope")=="exact_evse" and pdc(meta.get("nationalEvseId"))==code
+
+hroot=Path('historical')
+hp=json.loads((hroot/'current.json').read_bytes())
+assert hp['revision']=='14a1d6229332ecb6e483a7c50d58a5d34f9006cb'
+hb=(hroot/'data-manifest.json').read_bytes()
+assert hp['manifestSha256']==sha(hb)=='64e19ce9927c607ecce9ce05f1d9beb8976ee408517ea8ba1495a2e6945641e1'
+hfiles=json.loads(hb)['files']
+def old_served_read(path):
+    body=(hroot/path).read_bytes()
+    assert hfiles[path]==sha(body)
+    return json.loads(gzip.decompress(body) if path.endswith('.gz') else body)
+root_e='snapshot-inputs/FR/platforms/electra/'
+hheld={row['offerId'] for row in old_served_read('snapshot-inputs/FR/irve-source-review.json.gz')['platforms']['electra']['review']}
+hprior={}
+for tile in old_served_read(root_e+'manifest.json')['tiles']:
+    for offer in old_served_read(root_e+tile['file'])['emspOffers']:
+        o_id=offer['id']
+        hprior[o_id]=None if o_id in hprior else offer
+howners=collections.defaultdict(list)
+for row in old_served_read('runtime/data/v9/france-static/all.json.gz'):
+    for c in {pdc(v) for g in row[8] for v in g[6]}:
+        if c:howners[c].append(row)
+historic_acceptance=collections.Counter()
+historic_verified_ids=[]
+
 rebind=collections.Counter(); rebind_candidates=[]
 for code in irve:
     if classify(code,'electra')!='held':continue
@@ -394,6 +419,19 @@ for code in irve:
         link=verified.get((meta.get('electraLocationId'),code))
         # Existing 'verifiedScope' can be identity-only, including inherited
         # default singleton location pricing. Require the proven application ledger.
+        hist=hprior.get(offer_id)
+        hw=howners[code]
+        if not hist:why='not_unique_in_historical_served_tiles'
+        elif offer_id in hheld:why='already_held_in_historical_public_revision'
+        elif len(hw)!=1:why='no_unique_IRVE_owner_in_historical_public_revision'
+        elif hist.get('pricing')!=o.get('pricing') or hist.get('evseIds')!=o.get('evseIds'):why='published_offer_or_scope_changed'
+        elif profiles(hw[0],code)!=a or clean(hw[0][5])!=clean(oldr[5]) or dist(hw[0],oldr)>10:why='historical_served_identity_changed'
+        else:
+            evt=(hist.get('metadata') or {}).get('tariffAttributionEvidence')
+            why='previously_admitted_with_'+(evt or 'no_explicit_tariff_attribution')
+            if evt in {'user_electra_app_verified_per_power','powerdot_verified_acdc_family_exact_evse_connector_kind'}:
+                historic_verified_ids.append({'offerId':offer_id,'priorEvidenceType':evt,'pdc':code,'station':newr[0]})
+        historic_acceptance[why]+=1
         if not link or meta.get('tariffAttributionEvidence')!='user_electra_app_verified_per_power':
             rebind['identity_confirmed_no_independent_tariff_scope']+=1;continue
         rebind['review_existing_scope_candidate']+=1
@@ -402,3 +440,6 @@ doc=json.loads(Path('proof19.json').read_bytes())
 doc['electraRebindProof']={'counts':rebind,'candidates':rebind_candidates,'publicationAllowed':False}
 Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
 print('EXACT_REBIND_SCREEN',dict(rebind))
+
+doc=json.loads(Path('proof19.json').read_bytes()); doc['historicalTccOfferAdmission']={'counts':historic_acceptance,'scopedCandidates':historic_verified_ids,'publicationAllowed':False}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True)); print('HISTORICAL_SERVED_SCOPE',dict(historic_acceptance),len(historic_verified_ids))

@@ -1,7 +1,7 @@
 name: FR archived evidence only
 on:
   push:
-    branches: [audit/g5-electra-held-rebind-20261223]
+    branches: [audit/g5-electra-historical-scope-20261223]
 permissions:
   contents: read
   actions: read
@@ -31,6 +31,11 @@ jobs:
           mkdir old-irve
           git -C old-repo show FETCH_HEAD:data/national/france-irve-static-v9/all.json.gz >old-irve/all.json.gz
           git -C old-repo show FETCH_HEAD:data/national/france-irve-static-v9/manifest.json >old-irve/manifest.json
+          git clone -q --no-checkout --depth=1 --filter=blob:none https://github.com/yass3705/tesla-charge-companion-production.git historical
+          git -C historical fetch -q --depth=1 --filter=blob:none origin 14a1d6229332ecb6e483a7c50d58a5d34f9006cb
+          git -C historical checkout -q FETCH_HEAD -- data-manifest.json runtime/data/v9/france-static/all.json.gz snapshot-inputs/FR/irve-source-review.json.gz snapshot-inputs/FR/platforms/electra
+          git -C historical fetch -q --depth=1 --filter=blob:none origin 3127f8a4371501622809dd28a64dbb0b2501dbb7
+          git -C historical show FETCH_HEAD:current.json >historical/current.json
           python scripts/proof_live_census.py
       - uses: actions/upload-artifact@v4
         with:
