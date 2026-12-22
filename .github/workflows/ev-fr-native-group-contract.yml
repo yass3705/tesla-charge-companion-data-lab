@@ -46,7 +46,8 @@ jobs:
           git -C production sparse-checkout set --no-cone /current.json /data-manifest.json /snapshot-inputs/FR/irve-renewal.json /snapshot-inputs/FR/irve-source-review.json.gz /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/platforms/electroverse/
           git -C production checkout -q --detach FETCH_HEAD
           mkdir code
-          cp foundation/scripts/ev_fr_{historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement_cas}.mjs code/
+          cp foundation/scripts/ev_fr_{historical_identity,historical_exact_g5_draft,pricing_qualification}.mjs code/
+          cp issuer/scripts/ev_fr_existing_replacement_cas.mjs code/
           cp scripts/ev_fr_{after,national_v2,national_tcc_source,national_tcc_stage,national_exact_g5,incremental_replay_v2,incremental_rehearsal_v2,national_group_qualification,native_mixed_group_writer}.mjs code/
           cd code
           curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/617bb577af4e666ea8978b813db8f550e7b92e6a/data/electroverse/irve_location_mapping.json -o old-map.json
