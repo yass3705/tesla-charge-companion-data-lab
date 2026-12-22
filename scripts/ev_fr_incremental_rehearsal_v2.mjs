@@ -6,7 +6,8 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import {reviewHistoricalExactDraft,EVIDENCE_PATH} from './ev_fr_national_exact_g5.mjs';
 import { qualifyGrid, publishedCompiler } from './ev_fr_pricing_qualification.mjs';
-import { found, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay_v2.mjs';
+import { found, groupFound, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay_v2.mjs';
+import { qualifyNationalGroup } from './ev_fr_national_group_qualification.mjs';
 
 const fileRequire=createRequire(import.meta.url);
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -97,6 +98,22 @@ for(const x of found){
  if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.point.lat,lon:x.point.lon,previewId:row.id,station:x.example.station,id:x.example.pdc,
   profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur});
 }
+// Same station/type/power and complete equivalent policy is a price-scope proof, never a physical PDC assignment.
+const groupStats={candidates:groupFound.groups.length,identityHeld:groupFound.held,held:{},acceptedGroups:0,newTargets:0,changedTargets:0,unchangedTargets:0,timeHeld:0,engineCases:0};
+const occupied=new Set([...verifiedReplacementInputs,...verifiedAdditions].map(x=>x.id));
+for(const g of groupFound.groups){
+ const q=qualifyNationalGroup(g,{origin:verifiedOrigin,compiler,engine,cases,now});
+ if(!q.ok){increase(groupStats.held,q.reason);continue;}
+ groupStats.acceptedGroups++;groupStats.newTargets+=q.additions.length;groupStats.changedTargets+=q.rows.length;groupStats.unchangedTargets+=q.unchanged.length;groupStats.timeHeld+=q.held.length;groupStats.engineCases+=q.engineCases;
+ for(const row of q.rows){assert(!occupied.has(row.id),'group duplicates exact tariff candidate');occupied.add(row.id);verifiedReplacementInputs.push(row);}
+ for(const x of q.additions){
+   assert(!occupied.has(x.id),'group duplicates exact tariff candidate');occupied.add(x.id);verifiedAdditions.push(x);
+   const row={...x.fresh,previewSessionCents:Math.round(x.expectedSimulation*100)};
+   if(!additions.has(x.tile))additions.set(x.tile,[]); additions.get(x.tile).push(row);
+   liveEvidence.set(x.id,{id:x.id,lotReceipt:x.lotReceipt,rawSha256:x.sourceRawSha256,observedAt:x.observedAt,offerSha256:sha(exactPrice(x.fresh)),validatedStatus:'group-all-operational-no-individual-status'});
+   if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.latitude,lon:x.longitude,previewId:row.id,station:row.metadata.station,id:row.evseIds[0],profile:row.metadata.technicalProfile,kW:row.metadata.power,tariffScope:'group-equivalent-no-physical-assignment',simulationEur:x.expectedSimulation});
+ }
+}
 const browserRun=true;
 const reviewDir='candidate-browser-review';
 if(browserRun)mkdirSync(reviewDir+'/tiles',{recursive:true});
@@ -180,4 +197,4 @@ console.log(JSON.stringify({identityCensus:result.counts,strictIdentityCensus:re
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
-  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,...out},null,2));
+  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,groupStats,...out},null,2));
