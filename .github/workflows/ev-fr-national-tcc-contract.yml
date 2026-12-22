@@ -1,0 +1,50 @@
+name: National verified TCC input contract
+on:
+  push:
+    branches: [review/ev-fr-national-tcc-admission]
+permissions: {contents: read, actions: read}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tests
+            config
+      - name: Replay actual official lot, hold incomplete sites
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          git clone -q --depth=1 --no-tags -b ev-fr-journal/fr-live-20261221-02 "$repo" inventory
+          git clone -q --no-tags --single-branch -b ev-fr-national-v2/fr-live-national-20261222-01 "$repo" national
+          git -C national checkout -q --detach 6ea8e031790231e76ddc1b3dcc3cd181cbe3f857
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          import {inspectNational,qualificationInput,queuePlan} from './scripts/ev_fr_national_tcc_source.mjs';
+          import {digest} from './scripts/ev_fr_national_v2.mjs';
+          const a=JSON.parse(fs.readFileSync('config/ev-fr-national-tcc-admission-v2.json'));
+          const manifest=JSON.parse(fs.readFileSync('config/ev-fr-national-v2-admission.json'));
+          assert.equal(digest(manifest),a.manifestPin);
+          const get=id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'}));
+          const v=await inspectNational({root:'national',commit:'6ea8e031790231e76ddc1b3dcc3cd181cbe3f857',inventoryRoot:'inventory',inventoryCommit:a.inventoryCommit,admission:a,fetchOfficialRun:get});
+          const target=qualificationInput(v,1);
+          assert.equal(target.targetIds.size,174);
+          assert.equal(v.entries[0].pending,26);
+          assert.equal(v.entries[0].fullyComplete,false);
+          assert.equal(v.entries[0].run,'51126541004');
+          assert.equal(v.verified.filter(x=>x.origin==='inherited-v1').length,5369);
+          for(const row of JSON.parse(fs.readFileSync('national/events/00000002.json')).result.checkpoint.pending)assert(!target.targetIds.has(row.id));
+          const q=queuePlan(v,'6d485e683e169478646698957d87152771b928a9');
+          assert.equal(q.qualify.length,1);assert.equal(q.held.length,0);assert.equal(q.publication,false);
+          await assert.rejects(inspectNational({root:'national',commit:v.journalCommit,inventoryRoot:'inventory',inventoryCommit:a.inventoryCommit,admission:{...a,workflowHead:'a'.repeat(40)},fetchOfficialRun:get}));
+          await assert.rejects(inspectNational({root:'national',commit:v.journalCommit,inventoryRoot:'inventory',inventoryCommit:a.inventoryCommit,admission:a,fetchOfficialRun:id=>({...get(id),workflow_id:999})}));
+          console.log(JSON.stringify({run:v.entries[0].run,verified:target.targetIds.size,pending:v.entries[0].pending,inherited:5369,authorityRejects:true,publication:false}));
+          JS
