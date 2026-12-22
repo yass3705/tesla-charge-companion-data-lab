@@ -9,6 +9,7 @@ import {SOURCE} from '../scripts/ev_fr_after.mjs';
 import {digest,initializeFixture} from '../scripts/ev_fr_national_v2.mjs';
 import {initializeNativeFixture,executeFixture,renewNativeFixture,admitProvider} from '../scripts/ev_fr_national_entry.mjs';
 import {inspectNational,qualificationInput,queuePlan,officialRun,TCC_CONSUMER} from '../scripts/ev_fr_national_tcc_source.mjs';
+import {validateNationalProposal} from '../scripts/ev_fr_national_tcc_stage.mjs';
 const hex=x=>String(x).repeat(64),sha=x=>String(x).repeat(40);
 const source=resolve('historical');
 const at=Date.now();
@@ -42,6 +43,8 @@ test('native git journal runs the real historical collector interface on fixture
     assert.deepEqual(view.entries.map(x=>[x.lot,x.sites,x.complete,x.eligible]),[[1,200,true,false],[2,1,true,false]]);
     const queue=queuePlan(view,sha(4));assert.equal(queue.consumer.workflowId,464106426);assert.equal(queue.qualify.length,0);assert.equal(queue.held.length,2);
     assert.throws(()=>qualificationInput(view,1),/NON_PROMOTABLE_FIXTURE/);
+    assert.throws(()=>validateNationalProposal(view,{schema:'data-lab/ev-fr-native-national-delta/v2',publication:false,lot:1,rows:[],additions:[]},sha(4)),/NON_PROMOTABLE_FIXTURE/);
+    assert.throws(()=>validateNationalProposal(view,{publication:false,lot:1,rows:[],additions:[]},sha(4)),/NATIONAL_DELTA_SCHEMA/);
     await assert.rejects(inspectNational({root:local,commit:second.tip,fixture:false}),/NATIONAL_NOT_NATIVE/);
     console.log(JSON.stringify({nativeV2TccFixture:true,held:queue.held.length,qualify:queue.qualify.length,consumerWorkflow:queue.consumer.workflowId,published:false}));
   }finally{rmSync(local,{recursive:true,force:true})}
