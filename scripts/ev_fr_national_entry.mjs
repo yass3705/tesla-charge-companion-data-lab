@@ -28,7 +28,7 @@ function checkRemote(url,gen,fixture){
 export function admitProvider({manifest,profile,state,codeHashes,branchHead,workflowHead,now}){
   assert(manifest?.schema==='fr-national-admission/v2'&&manifest.approved===true&&manifest.repository===repo,'NO_REVIEWED_NATIONAL_ADMISSION');
   assert(generationPattern.test(state.generation)&&manifest.generation===state.generation&&profile.kind==='provider'&&profile.approved===true&&profile.coversAutomatedCollection===true&&profile.redactionReviewed===true&&profile.generation===state.generation,'NATIONAL_PROFILE_SCOPE');
-  assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&profile.proof===manifest.profileProof&&profile.transport===manifest.profileTransport,'NATIONAL_ACCESS_PROOF');
+  assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&hex(profile.proof)&&hex(profile.transport)&&profile.proof===manifest.profileProof&&profile.transport===manifest.profileTransport,'NATIONAL_ACCESS_PROOF');
   assert(manifest.geometryPin===state.geometryPin&&manifest.inventoryPin===state.inventoryPin&&manifest.selectionPin===digest(state.selected),'NATIONAL_GEOMETRY_SCOPE');
   assert(sha(branchHead)&&branchHead===workflowHead&&manifest.source===SOURCE&&hex(manifest.workflowHash)&&sha(manifest.reviewCommit));
   const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow'];
@@ -59,6 +59,9 @@ function checkout(cwd,url,ref,expect){
     }
     assert(parent(replay)===parent(state),'NATIONAL_JOURNAL_REPLAY');
     if(head.eventFile){
+      assert(head.eventFile==='events/'+String(head.sequence).padStart(8,'0')+'.json');
+      const commitParent=git(cwd,'cat-file','-p',expect).split('\n').find(line=>line.startsWith('parent '))?.slice(7)??'';
+      assert(commitParent===head.previous,'NATIONAL_JOURNAL_PARENT');
       const bytes=readFileSync(join(cwd,head.eventFile));assert(hashBytes(bytes)===head.eventPin,'NATIONAL_RAW_CORRUPT');
     }
     return {state,head};
@@ -175,6 +178,10 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
   const authorize=state=>{
     const {main,manifest}=readAdmission();
     const profile=supplierGate('provider',profileId);
+    for(const commit of [manifest.reviewCommit,profile.reviewCommit]){
+      assert(sha(commit));const ancestor=execFileSync('gh',['api','repos/'+repo+'/compare/'+commit+'...'+main+'?per_page=1','--jq','.merge_base_commit.sha'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+      assert(ancestor===commit,'UNREVIEWED_NATIONAL_COMMIT');
+    }
     const branchHead=tip(cwd,remote,process.env.GITHUB_REF);
     const workflow=gitBytes(cwd,'show',process.env.GITHUB_SHA+':.github/workflows/ev-fr-national-v2-inactive.yml');
     const hashes={
