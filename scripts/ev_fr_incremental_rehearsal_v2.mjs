@@ -6,7 +6,8 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
 import {reviewHistoricalExactDraft,EVIDENCE_PATH} from './ev_fr_national_exact_g5.mjs';
 import { qualifyGrid, publishedCompiler } from './ev_fr_pricing_qualification.mjs';
-import { found, groupFound, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay_v2.mjs';
+import { found, groupFound, aliasFound, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay_v2.mjs';
+import {qualifyAliasExact} from './ev_fr_national_operator_alias.mjs';
 import { qualifyNationalGroup } from './ev_fr_national_group_qualification.mjs';
 
 const fileRequire=createRequire(import.meta.url);
@@ -114,6 +115,17 @@ for(const g of groupFound.groups){
    if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.latitude,lon:x.longitude,previewId:row.id,station:row.metadata.station,id:row.evseIds[0],profile:row.metadata.technicalProfile,kW:row.metadata.power,tariffScope:'group-equivalent-no-physical-assignment',simulationEur:x.expectedSimulation});
  }
 }
+const aliasStats={candidates:aliasFound.candidates.length,identityHeld:aliasFound.held,held:{},newTargets:0,changedTargets:0,unchangedTargets:0};
+for(const x of aliasFound.candidates){
+ const q=qualifyAliasExact(x,{origin:verifiedOrigin,compiler,engine,cases,now});
+ if(!q.ok){increase(aliasStats.held,q.reason);continue;}
+ if(q.decision==='unchanged'){aliasStats.unchangedTargets++;continue;}
+ const v=q.item;assert(!occupied.has(v.id),'alias duplicates another tariff scope');occupied.add(v.id);
+ if(q.decision==='replace'){aliasStats.changedTargets++;verifiedReplacementInputs.push(v);continue;}
+ aliasStats.newTargets++;verifiedAdditions.push(v);
+ if(!additions.has(v.tile))additions.set(v.tile,[]);additions.get(v.tile).push({...v.fresh,previewSessionCents:Math.round(v.expectedSimulation*100)});
+ liveEvidence.set(v.id,{id:v.id,lotReceipt:v.lotReceipt,rawSha256:v.sourceRawSha256,observedAt:v.observedAt,offerSha256:sha(exactPrice(v.fresh)),validatedStatus:x.source.status});
+}
 const browserRun=true;
 const reviewDir='candidate-browser-review';
 if(browserRun)mkdirSync(reviewDir+'/tiles',{recursive:true});
@@ -197,4 +209,4 @@ console.log(JSON.stringify({identityCensus:result.counts,strictIdentityCensus:re
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
-  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,groupStats,...out},null,2));
+  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,groupStats,aliasStats,...out},null,2));

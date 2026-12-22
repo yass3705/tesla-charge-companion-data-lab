@@ -32,7 +32,7 @@ export async function stageNational({view,proposal,parent,base,dest,issuerRoot,n
     parent,generation:view.generation,journal:view.journalCommit,chain:view.chain,eventChain:view.eventChain,
     nativeRef:'refs/heads/ev-fr-national-v2/'+view.generation,lot:target.lot,lotReceipt:target.receipt,run:target.run,consumer:TCC_CONSUMER};
  const {stageExisting}=await import(pathToFileURL(resolve(issuerRoot,'scripts/ev_fr_existing_replacement.mjs')).href);
- const hasGroup=[...proposal.rows,...proposal.additions].some(x=>x.groupEvidence);
+ const hasGroup=[...proposal.rows,...proposal.additions].some(x=>x.groupEvidence||x.aliasEvidence);
  const staged=hasGroup?stageMixedGroup(prod,proposal,out,{now,view,target,exactStage:stageExisting}):stageExisting(prod,proposal,out,now);
  assert(staged.lot===target.lot&&staged.lotReceipt===target.receipt&&staged.additions+staged.replacements===count&&staged.afterCount===staged.baselineCount+staged.additions);
  assert(staged.files.every(f=>f==='data-manifest.json'||f==='snapshot-inputs/FR/irve-source-review.json.gz'||f.startsWith('snapshot-inputs/FR/platforms/electroverse/')));
