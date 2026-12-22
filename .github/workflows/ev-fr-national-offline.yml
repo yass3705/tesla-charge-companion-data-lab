@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs]
+    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
 permissions:
   contents: read
 jobs:
@@ -23,6 +23,27 @@ jobs:
           path: historical
           persist-credentials: false
           sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: dc125c99e59d47f8fdfce11110932ee9ec94c57b
+          path: issuer
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0
+          path: foundation
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: f6e06970f0ea947aeff9aee163479b44ee5c5dcd
+          path: consumer
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            .github/workflows
       - run: |
           set -euo pipefail
           git clone -q --depth=1 --single-branch -b ev-fr-journal/fr-live-20261221-02 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
@@ -133,3 +154,23 @@ jobs:
           grep -q "refs/heads/qualify/ev-fr-national-v2" .github/workflows/ev-fr-national-v2-inactive.yml
           ! grep -Eq '^  (push|schedule):' .github/workflows/ev-fr-national-v2-inactive.yml
           grep -q 'environment: electroverse-private-restore' .github/workflows/ev-fr-national-v2-inactive.yml
+          test "$(git -C issuer hash-object scripts/ev_fr_lot_review_queue.mjs)" = 012949c96659e240adabdb1998d9daaed6053780
+          test "$(git -C issuer hash-object scripts/ev_fr_incremental_rehearsal.mjs)" = de7f86a41fff2045a69f479fb1759f6452e23edb
+          test "$(git -C foundation hash-object scripts/ev_fr_incremental_replay.mjs)" = bc6541a4a2ba0dd19926cc1735d21bed4aec44c1
+          test "$(git -C consumer hash-object .github/workflows/ev-fr-native-auto.yml)" = 25546d27bd3a483d552ef4ed4ab7141a45bd2e1c
+          test "$(git -C consumer hash-object scripts/ev_fr_automatic_stage.sh)" = f9a3c1e185533b2580d448bce80a8538c57cb93c
+          JOURNAL_GENERATION=fr-live-20261221-02 node issuer/scripts/ev_fr_lot_review_queue.mjs live-review journal ae60a5d9342c374d827f838575d59135eed1830b ac44eeff0dbf53ed04dde22d632dd38caea5fa20 missing issuer-queue.json
+          jq -e '.generation=="fr-live-20261221-02" and .publication==false and .lastKnownLot==111 and ([.qualify[],.held[]]|length)+.backlog==111' issuer-queue.json >/dev/null
+          node --check scripts/ev_fr_national_tcc_source.mjs
+          node --check scripts/ev_fr_incremental_replay_v2.mjs
+          node --check scripts/ev_fr_incremental_rehearsal_v2.mjs
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'; import assert from 'node:assert/strict';
+          const a=fs.readFileSync('foundation/scripts/ev_fr_incremental_replay.mjs','utf8'),b=fs.readFileSync('scripts/ev_fr_incremental_replay_v2.mjs','utf8');
+          const tail='const p=JSON.parse(readFileSync(join(prod';
+          assert.equal(b.slice(b.indexOf(tail)).replace('nativeChainSha:previous,...input.origin,','nativeChainSha:previous,'),a.slice(a.indexOf(tail)));
+          const c=fs.readFileSync('issuer/scripts/ev_fr_incremental_rehearsal.mjs','utf8'),d=fs.readFileSync('scripts/ev_fr_incremental_rehearsal_v2.mjs','utf8');
+          assert.equal(d.replace('./ev_fr_incremental_replay_v2.mjs','./ev_fr_incremental_replay.mjs').replace('data-lab/ev-fr-native-national-dossier/v2','data-lab/ev-fr-native-dossier/v1').replace("schema:'data-lab/ev-fr-native-national-delta/v2',",'').replace('origin:verifiedOrigin,rows:','rows:'),c);
+          const q=JSON.parse(fs.readFileSync('issuer-queue.json'));
+          console.log(JSON.stringify({nativeV1IssuerReplay:true,receiptCount:q.lastKnownLot,held:q.held.length,backlog:q.backlog,selected:q.qualify.length,publication:false,consumerWorkflow:464106426,pricingAndIdentityTailParity:true}));
+          JS
