@@ -109,6 +109,13 @@ def run(out: Path, *, runner=subprocess.run) -> None:
                            ("incompletePageOffset", r"Incomplete Electra page at (\d+)")]:
         found = re.search(pattern, stderr)
         if found: diagnostic[label] = int(found.group(1))
+    retry = re.search(r"^TCC_ELECTRA_RETRY_AFTER_SECONDS=([0-9]{1,15})$", stderr, re.MULTILINE)
+    if retry:
+        diagnostic["retryAfterSeconds"] = int(retry.group(1))
+    refusal = re.search(r"^TCC_ELECTRA_FAILURE=(electra_rate_limited|electra_access_denied)$", stderr, re.MULTILINE)
+    if refusal:
+        diagnostic["providerRefusal"] = refusal.group(1)
+        print(refusal.group(0), flush=True)
     progress = re.findall(r"Electra (\d+)/(\d+), FR=(\d+), failures=(\d+)", getattr(result, "stdout", "") or "")
     if progress: diagnostic["lastProgress"] = list(map(int, progress[-1]))
     target = out / "electra-diagnostic.json"
