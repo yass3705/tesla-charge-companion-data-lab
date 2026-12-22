@@ -65,6 +65,15 @@ jobs:
           receipt=$(sha256sum journal/lot-000066/receipt.json | cut -d' ' -f1)
           node ev_fr_incremental_rehearsal.mjs journal production old-map.json > qualification.json
           jq -e --arg receipt "$receipt" '.lotReceipt==$receipt and .lotSites>0 and .liveClock and .publication==false and .allOtherSourcesUntouched' qualification.json
+          jq -c '{lot,lotReceipt,identityCensus,strictIdentityCensus,qualifiedKnown,qualifiedNew,stagedCount,scenarioEquivalent,scenarioChanged,publication,allOtherSourcesUntouched}' qualification.json | tee -a "$GITHUB_STEP_SUMMARY"
+          total=$(jq -er '(.rows|length)+(.additions|length)' verified-replacement-inputs-local.json)
+          if [[ "$total" == 0 ]]; then
+            jq -cn --arg parent "$TCC_TIP" --arg journal "$JOURNAL_SHA" --arg chain "$JOURNAL_CHAIN_SHA" --arg receipt "$receipt" '{parent:$parent,journal:$journal,chain:$chain,lot:66,lotReceipt:$receipt,decision:"no-change",additions:0,replacements:0,publication:false}' > staged-report.json
+            cp staged-report.json cas-proof.json
+            cat staged-report.json | tee -a "$GITHUB_STEP_SUMMARY"
+            [[ "$(git ls-remote --exit-code https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cut -f1)" == "$TCC_TIP" ]]
+            exit 0
+          fi
           node ev_fr_existing_replacement.mjs production verified-replacement-inputs-local.json staged-update > staged-report.json
           node ev_fr_existing_replacement_cas.mjs production staged-update staged-report.json > cas-proof.json
           [[ "$(git ls-remote --exit-code https://github.com/yass3705/tesla-charge-companion-production.git refs/heads/v9-public-data | cut -f1)" == "$TCC_TIP" ]]
