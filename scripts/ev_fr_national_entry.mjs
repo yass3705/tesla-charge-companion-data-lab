@@ -131,10 +131,10 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
     const claimed=reserve(before.state,parent(before.state),clock(),run);
     const claimCommit=persist(cwd,url,ref,expected,claimed,{kind:'reservation',run,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
-    await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
+    const admitted=await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until}=await historical(source,claimed.claim.request,opener,fixture,clock);
     const finishedAt=clock();const state=verify(claimed,parent(claimed),run,result,finishedAt,until,until);
-    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,result,incomplete,finishedAt,quotaUntil:until,retryAfterUntil:until,published:false});
+    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,...(fixture?{}:{authority:admitted}),result,incomplete,finishedAt,quotaUntil:until,retryAfterUntil:until,published:false});
     // Reload independent Git tip and receipt before emitting next instruction.
     return temporary(async checked=>{
       const verified=checkout(checked,url,ref,commit);assert(parent(verified.state)===parent(state));
@@ -196,6 +196,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       assert(hashBytes(gitBytes(cwd,'show',main+':'+path))===hashes[name],'UNREVIEWED_CODE');
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
+    return {schema:'fr-national-collector-authority/v2',generation:state.generation,source:SOURCE,manifestPin:digest(manifest),geometryPin:state.geometryPin,inventoryPin:state.inventoryPin,selectionPin:digest(state.selected),workflowHead:branchHead,reviewCommit:manifest.reviewCommit,profileProof:profile.proof,profileTransport:profile.transport};
   };
   if(mode==='prepare'){
     checkRemote(remote,generation,false);assert(sha(expected));
@@ -235,8 +236,9 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     return temporary(async dir=>{
       const ref=refFor(generation,false),existing=tip(dir,remote,ref);
       if(existing){const e=checkout(dir,remote,ref,existing);assert(parent(e.state)===parent(fresh),'INITIALIZATION_CONFLICT');return {action:{kind:'already-prepared'},tip:existing}}
-      checkout(dir,remote,ref,'');authorize(fresh);
-      const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',run,sourceParent:expected,published:false,providerCalls:0});
+      checkout(dir,remote,ref,'');const authority=authorize(fresh);
+      const inventory={commit:b.kind==='pilot'?expected:b.inventoryCommit,path:b.kind==='pilot'?'lot-000000/raw.json':b.inventoryPath,sha256:manifest.inventoryPin};
+      const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',run,sourceParent:expected,inventory,authority,bootstrap:b.kind,published:false,providerCalls:0});
       return {action:{kind:'prepared'},tip:commit};
     });
   }
