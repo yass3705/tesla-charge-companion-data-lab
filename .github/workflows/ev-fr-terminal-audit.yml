@@ -35,3 +35,6 @@ jobs:
           assert.equal(done.size,5369);assert.equal(missing.length,323);assert.equal(pending.size,323);
           console.log(JSON.stringify({inventory:v.allIds.length,tiles:Object.keys(v.tiles).length,pilot:pilot.length,done:done.size,missing:missing.length,counts,fields:Object.keys(Object.values(v.tiles)[0])}))
           NODE
+          curl --fail --silent --show-error --max-time 90 https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2025/geojson/regions-100m.geojson -o regions.json
+          sha256sum regions.json
+          jq -c '[.features[].properties.code]' regions.json
