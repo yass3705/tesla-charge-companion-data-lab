@@ -1,0 +1,91 @@
+name: National Electroverse matching census read-only
+on:
+  push:
+    branches: [review/ev-fr-national-identity-census]
+permissions: {contents: read}
+jobs:
+  census:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - run: |
+          set -euo pipefail
+          repo=https://github.com/yass3705/tesla-charge-companion-data-lab.git
+          git clone -q --no-checkout --no-tags --filter=blob:none --single-branch -b ev-fr-national-v2/fr-live-national-20261222-01 "$repo" nat
+          git -C nat show 6ea8e031790231e76ddc1b3dcc3cd181cbe3f857:events/00000002.json > event.json
+          git clone -q --no-checkout --depth=1 --no-tags --filter=blob:none -b ev-fr-journal/fr-live-20261221-02 "$repo" inv
+          git -C inv show ae60a5d9342c374d827f838575d59135eed1830b:lot-000000/raw.json > inventory.json
+          git clone -q --no-checkout --depth=1 --no-tags --filter=blob:none -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git public
+          git -C public fetch -q --depth=1 origin 687ba681dc496a97eb9c019386a9920d6c155a85
+          git -C public show FETCH_HEAD:runtime/data/v9/france-static/all.json.gz > static.gz
+          git -C public show FETCH_HEAD:data-manifest.json > manifest.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'; import assert from 'node:assert/strict'; import {gunzipSync} from 'node:zlib'; import {createHash} from 'node:crypto';
+          import {spatialPairs,hav} from './scripts/ev_fr_historical_identity.mjs';
+          const norm=x=>String(x??'').normalize('NFKD').toUpperCase().replace(/[^A-Z0-9]/g,'');
+          const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+          const inc=(a,k,n=1)=>a[k]=(a[k]??0)+n;
+          const parse=p=>JSON.parse(fs.readFileSync(p));
+          const event=parse('event.json');assert(event.kind==='verified'&&event.fixture===false&&event.result.checkpoint.verified.length===174);
+          const snapshot=fs.readFileSync('static.gz');assert.equal(createHash('sha256').update(snapshot).digest('hex'),parse('manifest.json').files['runtime/data/v9/france-static/all.json.gz']);
+          const pointsById=new Map(),stations=new Map();
+          for(const [id,name,address,lat,lon,operator,,,groups] of JSON.parse(gunzipSync(snapshot))){
+            const s=stations.get(id)??{id,name,address,lat,lon,operator,points:[]};stations.set(id,s);
+            for(const [,label,current,power,,,ids] of groups){
+              const standard=/^IRVE · (CCS|Type 2|CHAdeMO) [\d.,]+ kW$/.exec(label)?.[1]??null;
+              for(const p of ids){const point={id:norm(p),site:id,operator,address,lat,lon,standard,current,power};s.points.push(point);const a=pointsById.get(point.id)??new Map();a.set(canonical(point),point);pointsById.set(point.id,a);}
+            }
+          }
+          const locationMap=new Map();
+          for(const tile of Object.values(parse('inventory.json').inventory.tiles))for(const [id,lat,lon] of tile.pointFeatures)if(!locationMap.has(id)&&Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=41&&lat<=51.2&&lon>=-5.6&&lon<=9.8)locationMap.set(id,{pk:String(id),lat,lon});
+          const route=spatialPairs([...stations.values()],[...locationMap.values()]);
+          const types={'IEC_62196_T2':['Type 2','AC'],'IEC_62196_T2_COMBO':['CCS','DC'],CHADEMO:['CHAdeMO','DC']};
+          const profile=c=>{const t=types[c.standard?.name];return t&&Number.isFinite(c.kilowatts)&&c.kilowatts>0?t.join('|')+'|'+c.kilowatts:null};
+          const pointProfile=p=>[p.standard,p.current,p.power].join('|');
+          const counts={},groups={},operatorPairs={},examples=[];
+          for(const row of event.result.checkpoint.verified){
+            const d=row.detail,src={lat:d.coordinates.latitude,lon:d.coordinates.longitude},routeRow=route.get(String(row.id)),site=routeRow&&stations.get(routeRow.site);
+            const sameOperator=site&&norm(site.operator)&&norm(d.operator?.name)===norm(site.operator);
+            const units=d.evses.edges.map(e=>e.node),srcGroups=new Map(),nationalGroups=new Map();
+            for(const u of units){
+              inc(counts,'allUnits');const ref=norm(u.physicalReference);const connectors=u.connectors.edges.map(x=>x.node);const profiles=connectors.map(profile);
+              const exact=pointsById.get(ref);const unique=exact?.size===1?[...exact.values()][0]:null;
+              if(!ref)inc(counts,'missingCode');
+              if(exact)inc(counts,'globalExact');
+              if(unique){inc(counts,'globalExactUnique');if(hav(src,unique)<=15)inc(counts,'globalExactUniqueWithin15m');if(hav(src,unique)<=50)inc(counts,'globalExactUniqueWithin50m');
+                if(profiles.includes(pointProfile(unique))&&hav(src,unique)<=50){inc(counts,'globalExactUniqueWithin50mTechnical');if(norm(unique.operator)===norm(d.operator?.name))inc(counts,'globalExactUniqueWithin50mTechnicalOperator');
+                else inc(operatorPairs,String(d.operator?.name)+' -> '+String(unique.operator));}
+              }
+              if(site&&sameOperator&&ref&&!exact&&ref.length>=8){
+                const cand=site.points.filter(p=>p.id.length>=8&&p.id!==ref&&(p.id.startsWith(ref)||p.id.endsWith(ref)||ref.startsWith(p.id)||ref.endsWith(p.id))&&profiles.includes(pointProfile(p)));
+                if(new Set(cand.map(x=>x.id)).size===1){inc(counts,'uniqueTruncatedSameSiteTechnicalCandidate');if(examples.length<10)examples.push({kind:'truncated',source:ref,target:cand[0].id,site:site.id});}
+              }
+              if(connectors.length===1&&profiles[0]){const k=profiles[0],arr=srcGroups.get(k)??[];arr.push({u,c:connectors[0],ref});srcGroups.set(k,arr);}
+            }
+            if(!site||!sameOperator)continue;
+            inc(groups,'sameOperatorMutualSites');
+            for(const p of site.points){const k=pointProfile(p),arr=nationalGroups.get(k)??new Map();arr.set(p.id,p);nationalGroups.set(k,arr);}
+            for(const [key,a] of srcGroups){
+              const b=nationalGroups.get(key);
+              if(!b||a.length!==b.size||a.length<1)continue;
+              inc(groups,'sameProfileCountGroups');inc(groups,'sameProfileCountUnits',a.length);
+              // Group must be complete: no mismatched technical connector contributing to the same subtype.
+              if(a.some(({c})=>!c.complexPricingDetail||Array.isArray(c.complexPricingDetail)||c.complexPricingDetail.currency!=='EUR'||!c.priceComponents?.length))continue;
+              const fp=new Set(a.map(({c})=>canonical([c.complexPricingDetail,c.priceComponents,c.isChargingFree])));
+              if(fp.size!==1)continue;
+              const unresolved=a.filter(({ref})=>!b.has(ref));
+              if(!unresolved.length)continue;
+              const exactBound=a.filter(({ref})=>b.has(ref));const missingTargets=[...b.keys()].filter(x=>!exactBound.some(v=>v.ref===x));
+              if(new Set(exactBound.map(x=>x.ref)).size!==exactBound.length||missingTargets.length!==unresolved.length)continue;
+              if(missingTargets.some(x=>pointsById.get(x)?.size!==1))continue;
+              // Diagnostic only: no claim of physical one-to-one binding or tariff compiler approval.
+              inc(groups,'homogeneousUnresolvedGroups');inc(groups,'homogeneousUnresolvedTargetPdc',missingTargets.length);
+              if(examples.length<10)examples.push({kind:'group',site:site.id,profile:key,total:a.length,unresolved:missingTargets.length});
+            }
+          }
+          console.log(JSON.stringify({parent:'687ba681dc496a97eb9c019386a9920d6c155a85',sourceRun:'51126541004',sourceCompleteSites:174,counts,groups,operatorPairs,examples,publication:false,providerCalls:0,interpretation:'diagnostic candidates only; not admitted without full unique tariff scope proof'}));
+          JS
