@@ -1,7 +1,7 @@
 name: FR archived evidence only
 on:
   push:
-    branches: [audit/g5-electra-physical-proof-20261223]
+    branches: [audit/g5-electra-held-depth-20261223]
 permissions:
   contents: read
   actions: read
@@ -21,7 +21,7 @@ jobs:
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/16813384995/zip >source.zip
           echo '828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833  source.zip' | sha256sum -c
           git clone -q --no-checkout --depth=2 -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git live
-          git -C live checkout -q 96c77d74917ad6fa6e054ea3cf52d2c9b94396b1
+          git -C live checkout -q 52ee8176af72078e61408f775905ac4003d36560
           gh api repos/$GITHUB_REPOSITORY/actions/artifacts/15914237248/zip >ev.zip
           echo 'ced5667f9163638298e04e0538ebf6e17ceeb5bc967d317dfbf499d43302f56b  ev.zip' | sha256sum -c
           cp data/platforms/electra/verified-app-evse-tariff-map.json verified-electra.json

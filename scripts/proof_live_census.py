@@ -8,7 +8,7 @@ def raw(name):
     return json.loads(gzip.decompress(z.read(f)))['locations']
 def sha(b):return hashlib.sha256(b).hexdigest()
 body=Path('live/data-manifest.json').read_bytes()
-assert sha(body)=='468bcf9d9ffed11f9f9b55845e28994da707e27398ecba9500d79d85f4bc3c9e'
+assert sha(body)=='3190fe2244a39979253298c2678c1194c712eb1f4e3629c9a60f43c9a59c6493'
 def read(name):
     b=Path('live',name).read_bytes()
     assert sha(b)==json.loads(body)['files'][name]
@@ -20,7 +20,7 @@ print('RESIDUAL',report['countsByLocationAndPdc'])
 loc={s['id']:s for s in sites}
 rows={r[0]:r for r in national}
 review=read('snapshot-inputs/FR/irve-source-review.json.gz')
-platforms={}
+platforms={}; electra_offer_by_id={}; electra_tile_ids=collections.defaultdict(set)
 for k in ['electra','electroverse']:
     held={r['offerId'] for r in review['platforms'][k]['review']}
     prefix='snapshot-inputs/FR/platforms/'+k+'/'
@@ -28,7 +28,10 @@ for k in ['electra','electroverse']:
     idx=collections.defaultdict(set)
     for tile in manifest['tiles']:
         for o in read(prefix+tile['file'])['emspOffers']:
-            for code in o['evseIds']:idx[pdc(code)].add('held' if o['id'] in held else 'admitted')
+            for code in o['evseIds']:
+                idx[pdc(code)].add('held' if o['id'] in held else 'admitted')
+                if k=='electra':electra_tile_ids[pdc(code)].add(o['id'])
+            if k=='electra':electra_offer_by_id[o['id']]=o
     platforms[k]=idx
     print('CHANNEL',k,manifest.get('generatedAt'),len(idx))
 counts=collections.Counter()
@@ -110,7 +113,7 @@ assert len(bench['Leclerc'])==26
 cases={site:{channel:dict(collections.Counter(classify(c,channel) for c in ids if c in irve)) for channel in platforms} for site,ids in bench.items()}
 print('BENCHMARKS',json.dumps(cases,sort_keys=True))
 assert cases['Leclerc']=={'electra':{'admitted':26},'electroverse':{'admitted':26}}
-Path('proof19.json').write_text(json.dumps(dict(revision='96c77d74917ad6fa6e054ea3cf52d2c9b94396b1',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
+Path('proof19.json').write_text(json.dumps(dict(revision='52ee8176af72078e61408f775905ac4003d36560',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
 
 # Diagnostic only: replay the historical compiler's singleton-grid branch;
 # its technical reading is not a provider contract or a freshness assertion.
@@ -250,3 +253,100 @@ doc=json.loads(Path('proof19.json').read_bytes())
 doc['electraPhysicalEvidence']={'counts':alt_reasons,'cases':alt_cases,'publicationAllowed':False}
 Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
 print('PHYSICAL_ALTERNATE_PROOF',dict(alt_reasons))
+
+def reason_of(row):
+    for k in ('reason','reasons','status','disposition'):
+        if k in row:
+            v=row[k]
+            if isinstance(v,str):return v
+            if isinstance(v,list):return '|'.join(sorted(str(x) for x in v))
+    return 'review_reason_not_documented'
+held_rows=collections.defaultdict(list)
+for item in review['platforms']['electra']['review']:
+    held_rows[item['offerId']].append(item)
+held_profile=collections.Counter(); held_codes=collections.Counter()
+for code in irve:
+    if classify(code,'electra')!='held':continue
+    reasons={reason_of(item) for offer in electra_tile_ids[code] for item in held_rows[offer]}
+    held_codes['|'.join(sorted(reasons)) or 'no_held_offer_found']+=1
+    matches=archive.get(code,[])
+    if not matches: held_profile['no_exact_id_in_Dec14_archive']+=1
+    elif len(matches)!=1: held_profile['multiple_exact_dec14_occurrences']+=1
+    elif not matches[0].get('chargeTariffs'): held_profile['exact_dec14_no_grid']+=1
+    else: held_profile['exact_dec14_has_location_grid_review_not_automatically_releasable']+=1
+assert sum(held_codes.values())==census['electra'].get('held',0)==sum(held_profile.values())
+def power_scope(t):
+    es=t.get('elements') or []
+    if not es:return None
+    bs=[]
+    for e in es:
+        r=e.get('restrictions') or {}
+        lo,hi=r.get('minPower'),r.get('maxPower')
+        if lo is None and hi is None:return None
+        try:lo,hi=0.0 if lo is None else float(lo),math.inf if hi is None else float(hi)
+        except (ValueError,TypeError):return None
+        if not math.isfinite(lo) or lo<0 or math.isnan(hi) or hi<=0:return None
+        bs.append((lo,hi))
+    a,b=max(x[0] for x in bs),min(x[1] for x in bs)
+    return (a,b) if a<=b else None
+other=collections.Counter()
+fields=collections.Counter()
+for code in irve:
+    if classify(code,'electra')!='other_grid_unqualified':continue
+    site,=archive[code]; groups=[g for g in rows[next(iter(irve[code]))][8] if code in {pdc(v) for v in g[6]}]
+    tariff=site.get('chargeTariffs') or []; evse,=[e for e in site['evses'] if pdc(e.get('evseId'))==code]
+    has_direct=any(evse.get(k) for k in ('tariffId','tariffIds','connectors'))
+    if len(tariff)==1:
+        k='single_complex_grid_needs_complete_components_and_scope'
+    elif has_direct:k='explicit_evse_scope_needs_grid_validation'
+    elif len({g[3] for g in groups})!=1:k='power_ambiguous'
+    else:
+        scopes=[power_scope(t) for t in tariff]
+        if any(s is None for s in scopes):k='missing_explicit_power_scope_in_some_tariffs'
+        else:
+            kw=groups[0][3]
+            matches=sum(lo<=kw<=hi for lo,hi in scopes)
+            k='exclusive_power_scope_requires_components_and_channel' if matches==1 else 'no_unique_power_grid'
+    other[k]+=1
+    if not has_direct:fields['no_evse_tariff_id_or_connector_scope']+=1
+    if not any(t.get('planId') or t.get('subscriptionId') or t.get('appliesToAllEvses') for t in tariff):fields['no_explicit_plan_or_whole_location_applicability']+=1
+assert sum(other.values())==census['electra'].get('other_grid_unqualified',0)
+
+truncation=collections.Counter()
+for code in irve:
+    if classify(code,'electra')!='no_exact_archive_id' or (code in bench['Carrefour'] and code.startswith('FREVCE')) or code in physical_only or code in strict_variants:continue
+    all_candidates=set(prefixes.get(code,set()))
+    all_candidates.update(code[:-n] for n in (1,2) if len(code)-n>=10 and code[:-n] in archive)
+    if not all_candidates:continue
+    if len(all_candidates)!=1:
+        truncation['identifier_collision']+=1;continue
+    raw_code=next(iter(all_candidates)); hits=archive[raw_code]
+    if len(hits)!=1:
+        truncation['raw_owner_collision']+=1;continue
+    site,=hits
+    station,=irve[code]; row=rows[station]
+    if raw_code in irve and irve[raw_code]!={station}:
+        truncation['published_irve_conflict']+=1;continue
+    coords=site.get('coordinates') or {}
+    d=111320*math.hypot(coords['latitude']-row[3],(coords['longitude']-row[4])*math.cos(math.radians(row[3]))) if all(type(coords.get(k)) in (int,float) for k in ('latitude','longitude')) else math.inf
+    if d>10 or not any(pdc(row[5]) and pdc(row[5])==pdc((site.get(k) or {}).get('name')) for k in ('operator','cpo')):
+        truncation['operator_or_location_disagrees']+=1;continue
+    gs=[g for g in row[8] if code in {pdc(v) for v in g[6]}]
+    if len(gs)!=1 or site.get('maxPower')!=gs[0][3]*1000 or site.get('connectorTypes')!={'AC':['type2'],'DC':['combo-ccs-eu']}.get(gs[0][2]):
+        truncation['no_exact_type_power_group']+=1;continue
+    peer=any(pdc(e.get('evseId'))!=raw_code and irve.get(pdc(e.get('evseId')))=={station}
+             and len(archive.get(pdc(e.get('evseId')),[]))==1 for e in site['evses'])
+    if not peer:truncation['no_exact_site_peer']+=1;continue
+    # A true raw physical reference for the target would have entered the earlier
+    # exact alternative screen. At this point it still needs independent evidence.
+    truncation['site_corroborated_but_no_exact_physical_identity_or_price_scope']+=1
+assert sum(truncation.values())==variant.get('truncation_candidate_requires_exact_proof',0)
+doc=json.loads(Path('proof19.json').read_bytes())
+doc['electraEvidenceLoss']={'heldReviewReasons':held_codes,'heldRawProfile':held_profile,
+                          'otherGridScreen':other,'sourceBusinessFieldGaps':fields,
+                          'truncationScreen':truncation,'publicationAllowed':False}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
+print('HELD_REASON',dict(held_codes))
+print('HELD_RAW',dict(held_profile))
+print('OTHER_GRID',dict(other),'FIELDS',dict(fields))
+print('TRUNCATION',dict(truncation))
