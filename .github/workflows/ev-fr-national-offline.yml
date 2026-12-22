@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs]
+    paths: [.github/workflows/ev-fr-national-offline.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs]
 permissions:
   contents: read
 jobs:
@@ -16,6 +16,12 @@ jobs:
           sparse-checkout: |
             scripts
             tests
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout: scripts
       - run: |
           set -euo pipefail
           git clone -q --depth=1 --single-branch -b ev-fr-journal/fr-live-20261221-02 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
@@ -122,3 +128,4 @@ jobs:
           PY
           NATIONAL_OFFLINE_PLAN=national-local.json node --test tests/ev_fr_national_v2.test.mjs
           rm national-local.json
+          NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_native.test.mjs
