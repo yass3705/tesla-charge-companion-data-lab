@@ -400,13 +400,27 @@ for(const [id,offers] of [...tiles.entries()].sort((a,b)=>a[0].localeCompare(b[0
   const [a,b]=id.slice(2).split('_').map(Number);
   manifestTiles.push({id,file,minLat:a*TILE,maxLat:(a+1)*TILE,minLon:b*TILE,maxLon:(b+1)*TILE,count:offers.length,bytes:gz.length,sha256:sha(gz)});
 }
+// Record which business fields were actually captured, without guessing
+// undisclosed schema keys or reissuing any query. Raw documents stay unchanged.
+const fieldSet=rows=>[...new Set(rows.flatMap(row=>row&&typeof row==='object'?Object.keys(row):[]))].sort();
+const capturedEvses=locations.flatMap(x=>x.evses||[]);
+const capturedTariffs=locations.flatMap(x=>x.chargeTariffs||[]);
+const capturedElements=capturedTariffs.flatMap(x=>x.elements||[]);
+const sourceBusinessFieldProof={
+  querySha256:sha(Q),
+  requestProjection:'existing reviewed GraphQL document; no additional provider fields requested',
+  counts:{locations:locations.length,evses:capturedEvses.length,tariffs:capturedTariffs.length,elements:capturedElements.length},
+  observed:{evse:fieldSet(capturedEvses),tariff:fieldSet(capturedTariffs),restriction:fieldSet(capturedElements.map(e=>e.restrictions)),component:fieldSet(capturedElements.flatMap(e=>e.priceComponents||[]))},
+  explicitAttributionFieldsRequested:false,
+  note:'Presence and explicit null are kept in source-locations; absence from the existing projection is not evidence that the upstream schema lacks a field.'
+};
 const sourceEvseCount=locations.reduce((n,x)=>n+(x.evses||[]).length,0);
 const sourceGz=zlib.gzipSync(Buffer.from(JSON.stringify({schemaVersion:1,country:'FR',generatedAt:new Date().toISOString(),source:'Electra GraphQL compatible France locations',locations})),{level:9});
 await fs.writeFile(path.join(OUT,'source-locations.json.gz'),sourceGz);
 stats.sourceLocationCount=locations.length;
 stats.sourceEvseCount=sourceEvseCount;
 stats.retainedUnmatchedLocations=residualLocations.length;
-const manifest={schemaVersion:1,dataset:'electra-france-platform-national-evse-overlay',generatedAt:new Date().toISOString(),source:{endpoint:URL,globalTotalCount:total,totalPages},country:'FR',tileSizeDegrees:TILE,tileCount:manifestTiles.length,stats,rejected:reasons,cpoSummary:Object.fromEntries([...cpoSummary.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),sourceArchive:{file:'source-locations.json.gz',locationCount:locations.length,evseCount:sourceEvseCount,sha256:sha(sourceGz)},associationBatches:associationDocuments.map(doc=>({batch:doc.batch,cpoCounts:doc.cpoCounts||{},candidateCount:doc.candidateCount,ambiguousExcluded:doc.ambiguousExcluded||0,collisionExcluded:doc.collisionExcluded||0,applied:batchStats.get(doc.batch)?.applied||0,conflicts:batchStats.get(doc.batch)?.conflicts||0})),policy:{nationalFranceIsIdentityHub:true,exactNationalEvseOnly:false,acceptedIdentityModes:['exact_national_irve_evse','curated_irve_location'],curatedMatchRequiresValidatedDistanceNameAddressPowerAndConnectorEvidence:true,electroverseDependency:false,heterogeneousLocationTariffsFailClosed:true,evseScopedTariffOffers:true,explicitDisjointPowerRestrictionRequiredForHeterogeneousTariffs:true,powerdotVerifiedAcDcFamilyScope:true,verifiedAppEvidenceForListedEVSEOnly:true,
+const manifest={schemaVersion:1,dataset:'electra-france-platform-national-evse-overlay',generatedAt:new Date().toISOString(),source:{endpoint:URL,globalTotalCount:total,totalPages},country:'FR',tileSizeDegrees:TILE,tileCount:manifestTiles.length,stats,rejected:reasons,cpoSummary:Object.fromEntries([...cpoSummary.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),sourceBusinessFieldProof,sourceArchive:{file:'source-locations.json.gz',locationCount:locations.length,evseCount:sourceEvseCount,sha256:sha(sourceGz)},associationBatches:associationDocuments.map(doc=>({batch:doc.batch,cpoCounts:doc.cpoCounts||{},candidateCount:doc.candidateCount,ambiguousExcluded:doc.ambiguousExcluded||0,collisionExcluded:doc.collisionExcluded||0,applied:batchStats.get(doc.batch)?.applied||0,conflicts:batchStats.get(doc.batch)?.conflicts||0})),policy:{nationalFranceIsIdentityHub:true,exactNationalEvseOnly:false,acceptedIdentityModes:['exact_national_irve_evse','curated_irve_location'],curatedMatchRequiresValidatedDistanceNameAddressPowerAndConnectorEvidence:true,electroverseDependency:false,heterogeneousLocationTariffsFailClosed:true,evseScopedTariffOffers:true,explicitDisjointPowerRestrictionRequiredForHeterogeneousTariffs:true,powerdotVerifiedAcDcFamilyScope:true,verifiedAppEvidenceForListedEVSEOnly:true,
     verifiedAppEvidenceDoesNotOverrideDirectCpo:true,verifiedAppMappingFailsClosedOnTariffChange:true,
     unsupportedComponentsFailClosed:true,overlayConservation:'all compatible source locations and EVSEs are retained in source-locations.json.gz; tiles contain only matched tariff enrichments'},tiles:manifestTiles};
 await fs.writeFile(path.join(OUT,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');

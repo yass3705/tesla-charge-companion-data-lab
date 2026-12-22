@@ -1,0 +1,46 @@
+name: Electra existing projection capture proof (offline)
+on:
+  push:
+    branches: [audit/electra-existing-projection-proof-20261223]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          tmp=$(mktemp -d)
+          printf '[["test",null,null,48,2,"Bump",null,null,[["a","IRVE · Type 2 22 kW","AC",22,null,null,["FRTEST001"]]]]]' | gzip -c > "$tmp/national.gz"
+          printf '{"schemaVersion":1,"verifiedLinks":[]}' > "$tmp/links.json"
+          printf '{"schemaVersion":1,"status":"curated_location_associations","associations":[]}' > "$tmp/assoc.json"
+          cat >"$tmp/mock.mjs" <<'JS'
+          globalThis.fetch=async (url, opts)=>{
+            const query=JSON.parse(opts.body);
+            if(url!=='https://emsp.go-electra.com/graphql' || query.variables.offset!==0 || query.variables.limit!==100)throw Error('unexpected fixture call');
+            const item={id:'fixture',name:'test',country:'FR',connectorTypes:['type2'],maxPower:22000,coordinates:{latitude:48,longitude:2},operator:{name:'Bump'},cpo:{name:'Bump'},evses:[{id:'one',evseId:'FRTEST001',physicalReference:null,status:'AVAILABLE'}],chargeTariffs:[{chargeTariffId:'t1',currency:'EUR',currentPricePerKwh:.32,elements:[{restrictions:{minPower:null,maxPower:null},priceComponents:[{type:'ENERGY',price:.32}]}]}]};
+            return {status:200,text:async()=>JSON.stringify({data:{locations:{items:[item],totalCount:1}}})};
+          };
+          JS
+          node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" "$tmp/national.gz" "$tmp/assoc.json" "$tmp/no-other" "$tmp/links.json" >"$tmp/log"
+          ROOT="$tmp/out" python - <<'PY'
+          import gzip,hashlib,json,os
+          from pathlib import Path
+          root=Path(os.environ['ROOT'])
+          m=json.loads((root/'manifest.json').read_bytes())
+          raw=(root/'source-locations.json.gz').read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==m['sourceArchive']['sha256']
+          e=json.loads(gzip.decompress(raw))['locations'][0]['evses'][0]
+          assert 'physicalReference' in e and e['physicalReference'] is None
+          p=m['sourceBusinessFieldProof']
+          assert p['explicitAttributionFieldsRequested'] is False
+          assert p['observed']['evse']==['evseId','id','physicalReference','status']
+          assert p['observed']['restriction']==['maxPower','minPower']
+          assert p['observed']['component']==['price','type']
+          assert m['stats']['publishedOffers']==1
+          tile=json.loads(gzip.decompress((root/m['tiles'][0]['file']).read_bytes()))
+          assert tile['emspOffers'][0]['pricing']['rules'][0]['pricePerKwh']==.32
+          print('Same mock rate and raw payload, projected field inventory and null preserved.')
+          PY
