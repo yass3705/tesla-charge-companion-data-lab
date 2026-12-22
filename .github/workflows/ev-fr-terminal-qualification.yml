@@ -36,6 +36,7 @@ jobs:
           cp scripts/ev_fr_lot_review_queue.mjs "$work/"
           cp checked/scripts/ev_fr_{incremental_replay,incremental_rehearsal,historical_identity,historical_exact_g5_draft,pricing_qualification,existing_replacement,existing_replacement_cas}.mjs "$work/"
           cp scripts/ev_fr_{incremental_rehearsal,existing_replacement,existing_replacement_cas}.mjs "$work/"
+          curl -fsSL --retry 2 --max-time 100 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/95681daa463a39f216e2fea1b3b731187a1e5e8c/scripts/ev_fr_incremental_rehearsal.mjs -o "$work/ev_fr_incremental_rehearsal.mjs"
           cd "$work"
           lab=https://github.com/yass3705/tesla-charge-companion-data-lab.git
           prod=https://github.com/yass3705/tesla-charge-companion-production.git
