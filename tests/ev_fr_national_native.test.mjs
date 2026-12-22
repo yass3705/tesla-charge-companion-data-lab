@@ -15,9 +15,9 @@ const gen='fr-national-fixture-20261222';
 const args={generation:gen,selected:Array.from({length:201},(_,i)=>String(100+i)),inventoryPin:hex(1),geometryPin:hex(2),sourceReceipt:hex(3)};
 test('reviewed scope required; fixture or earlier profile cannot admit a national provider call',()=>{
  const state=initializeFixture({...args,generation:'fr-live-national-20261222'});
- const codeHashes=Object.fromEntries(['adapter','reducer','access','after','diagnostics','historical','workflow'].map(k=>[k,hex(1)]));
- const profile={id:'synthetic-example-only',kind:'provider',approved:true,coversAutomatedCollection:true,redactionReviewed:true,generation:state.generation,country:'FR',scope:['inventory','details','tariffs'],source:SOURCE,proof:hex(3),validFrom:new Date(at-60000).toISOString(),expires:new Date(at+60000).toISOString()};
- const manifest={schema:'fr-national-admission/v2',approved:true,repository:'yass3705/tesla-charge-companion-data-lab',generation:state.generation,profileId:profile.id,profileProof:profile.proof,geometryPin:state.geometryPin,inventoryPin:state.inventoryPin,selectionPin:digest(state.selected),source:SOURCE,workflowHash:codeHashes.workflow,reviewCommit:sha(4),codeHashes};
+ const codeHashes=Object.fromEntries(['adapter','reducer','access','after','diagnostics','registry','historical','workflow'].map(k=>[k,hex(1)]));
+ const profile={id:'synthetic-example-only',kind:'provider',approved:true,coversAutomatedCollection:true,redactionReviewed:true,generation:state.generation,country:'FR',scope:['inventory','details','tariffs'],source:SOURCE,proof:hex(3),transport:hex(7),validFrom:new Date(at-60000).toISOString(),expires:new Date(at+60000).toISOString()};
+ const manifest={schema:'fr-national-admission/v2',approved:true,repository:'yass3705/tesla-charge-companion-data-lab',generation:state.generation,profileId:profile.id,profileProof:profile.proof,profileTransport:profile.transport,geometryPin:state.geometryPin,inventoryPin:state.inventoryPin,selectionPin:digest(state.selected),source:SOURCE,workflowHash:codeHashes.workflow,reviewCommit:sha(4),codeHashes};
  const context={state,manifest,profile,codeHashes,branchHead:sha(5),workflowHead:sha(5),now:at};
  admitProvider(context); // purely synthetic admission fixture; not a call, grant or approved actual profile.
  for(const bad of [{manifest:undefined},{profile:{...profile,kind:'fixture'}},{profile:{...profile,generation:'fr-live-20261221-02'}},{manifest:{...manifest,geometryPin:hex(8)}},{codeHashes:{...codeHashes,adapter:hex(9)}},{branchHead:sha(7)},{now:at+62000}]){
