@@ -1,4 +1,4 @@
-name: IT and DE native daily receipts — pinned dry run
+name: IT and DE native daily receipts — candidate PC and mobile
 on:
   push:
     branches: [qualify/it-de-native-daily-20261222]
@@ -14,10 +14,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: 4c1d1acca37c5eff5d38578484e656575aa8371a
+          ref: aebf57e0dc89bf96968fbaf1976516898a58f884
           persist-credentials: false
           path: production
-          sparse-checkout: scripts/qualify_it_de_daily.py
+          sparse-checkout: |
+            scripts/qualify_it_de_daily.py
+            scripts/build_it_de_daily_candidate.py
+            tests/runtime-browser-published-pages.mjs
+            runtime-owned/assets/v9/adapters/
           sparse-checkout-cone-mode: false
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -28,7 +32,7 @@ jobs:
           commit=$(git -C production rev-parse FETCH_HEAD)
           git -C production show "$commit:current.json" > base/current.json
           revision=$(jq -er .revision base/current.json)
-          git -C production archive "$revision" data-manifest.json runtime/data/v9/italy-static/all.json.gz snapshot-inputs/DE/all.json.gz | tar -xf - -C base
+          git -C production archive "$revision" data-manifest.json runtime/data/v9/italy-static snapshot-inputs/DE/all.json.gz snapshot-inputs/DE/tiles | tar -xf - -C base
           fetch_archive() {
             local country="$1" run="$2" artifact="$3" workflow="$4"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "archives/$country-run.json"
@@ -39,10 +43,59 @@ jobs:
           fetch_archive IT 51047703259 17541608108 national-it.yml
           fetch_archive DE 51063134420 17549535455 national-de.yml
           python production/scripts/qualify_it_de_daily.py base archives output --it 51047703259 --de 51063134420
+          python production/scripts/build_it_de_daily_candidate.py base output candidate
+          echo "TCC_EXPECTED_DATA_REVISION=$revision" >> "$GITHUB_ENV"
           git -C production fetch --depth=1 origin refs/heads/v9-public-data
           test "$(git -C production rev-parse FETCH_HEAD)" = "$commit"
+      - run: npm install --prefix production/tests --no-save --ignore-scripts playwright@1.56.1
+      - run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          assets=Path('production/runtime-owned/assets/v9/adapters')
+          for file,token,addition in [
+            ('national-compact.js','evses.push({id:cfgId,','evses.push({...(isIt&&c?.[7]?.origin?.sourceId==="italy-pun"?{nationalObservation:(console.log("IT_NATIVE_READ"),c[7])}:{}),id:cfgId,'),
+            ('germany-national.js',"sourceStationId:site.id,countryCode:'DE',",'...(site.nationalObservation?.origin?.sourceId==="germany-production-snapshot"?{nationalObservation:(console.log("DE_NATIVE_READ"),site.nationalObservation)}:{}),sourceStationId:site.id,countryCode:"DE",')]:
+             src=(assets/file).read_text()
+             assert src.count(token)==1
+             (Path('candidate')/file).write_text(src.replace(token,addition))
+          p=Path('production/tests/runtime-browser-published-pages.mjs')
+          s=p.read_text()
+          s=s[:s.index('const locations=')]+"const locations=[['IT','Rome',41.9028,12.4964],['DE','Berlin',52.5200,13.4050]];\n"+s[s.index('const expectedDataRevision='):]
+          a=s.index('assert.ok(snapshot?')
+          s=s[:a]+"assert.ok(snapshot);"+s[s.index(';',a)+1:]
+          s="import fs from 'node:fs';\n"+s
+          s=s.replace("async function visit(width,height,touch)","async function visit(width,height,touch,candidate=false)")
+          s=s.replace("result.push(await visit(...viewport));","const baseline=await visit(...viewport,false); const after=await visit(...viewport,true); assert.deepEqual(after.results,baseline.results); result.push({...after,baselineParity:true});")
+          s=s.replace("const dataFilesByRevision", """
+              const hits={'IT_NATIVE_READ':0,'DE_NATIVE_READ':0};
+              page.on('console',m=>{if(Object.hasOwn(hits,m.text()))hits[m.text()]++});
+              await page.route('**/*',async route=>{
+                if(!candidate)return route.fallback();
+                const u=new URL(route.request().url()),file=u.pathname.split('/').pop();
+                const headers={'access-control-allow-origin':'*'};
+                if(u.hostname==='raw.githubusercontent.com'&&u.pathname.endsWith('/v9-public-data/current.json'))return route.fulfill({body:fs.readFileSync('../../candidate/current.json'),contentType:'application/json',headers});
+                const pre='/yass3705/tesla-charge-companion-production/'+expectedDataRevision+'/';
+                if(u.hostname==='raw.githubusercontent.com'&&u.pathname.startsWith(pre)){
+                  const path=u.pathname.slice(pre.length);
+                  if(/^(data-manifest[.]json|runtime\\/data\\/v9\\/italy-static\\/[\\w.-]+|snapshot-inputs\\/DE\\/(?:tiles\\/)?[\\w.-]+)$/u.test(path)&&fs.existsSync('../../candidate/'+path)){
+                    return route.fulfill({body:fs.readFileSync('../../candidate/'+path),contentType:'application/octet-stream',headers});
+                  }
+                }
+                if(u.hostname==='yass3705.github.io'&&['national-compact.js','germany-national.js'].includes(file)){
+                  return route.fulfill({body:fs.readFileSync('../../candidate/'+file),contentType:'text/javascript',headers});
+                }
+                return route.fallback();
+              });
+              const dataFilesByRevision""").replace("return {snapshot,width", "console.log('NATIVE_READS',width,JSON.stringify(hits)); assert(Object.values(hits).every(n=>candidate?n>0:n===0)); return {snapshot,width,nativeReads:hits")
+          p.with_name('native-daily.mjs').write_text(s)
+          PY
+          cd production/tests
+          node native-daily.mjs | tee ../../candidate/browser-proof.json
       - uses: actions/upload-artifact@v4
         with:
           name: qualified-native-it-de-observations
-          path: output/
+          path: |
+            output/
+            candidate/
           if-no-files-found: error
