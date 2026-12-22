@@ -1,0 +1,17 @@
+name: EVGO pricing evidence (offline only)
+on:
+  push:
+    branches: [review/evgo-pricing-evidence-offline-20261222]
+    paths:
+      - audits/evgo-pricing/**
+      - .github/workflows/evgo-pricing-offline.yml
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 audits/evgo-pricing/test_capture.py -v
