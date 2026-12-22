@@ -144,8 +144,9 @@ if(browserRun){
   t.sha256=c.after;t.count+=c.appended;t.bytes=readFileSync(reviewDir+'/tiles/'+file).length;
   revised.files[c.tile]=c.after;
  }
- const innerBytes=Buffer.from(JSON.stringify(inner));revised.files[innerPath]=sha(innerBytes);
- const outerBytes=Buffer.from(JSON.stringify(revised));
+ const innerBytes=changed.length?Buffer.from(JSON.stringify(inner)):pinned(innerPath);revised.files[innerPath]=sha(innerBytes);
+ const outerBytes=changed.length?Buffer.from(JSON.stringify(revised)):readFileSync(process.argv[3]+'/data-manifest.json');
+ if(!changed.length)assert.equal(sha(outerBytes),p.manifestSha256,'unchanged outer must retain exact current manifest');
  const modified=Object.keys(revised.files).filter(k=>revised.files[k]!==dataManifest.files[k]);
  assert.equal(modified.length,changed.length+(changed.length?1:0));assert(modified.every(k=>k.startsWith(overlay)));
  writeFileSync(reviewDir+'/inner.json',innerBytes);
