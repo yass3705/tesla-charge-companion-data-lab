@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml]
+    paths: [.github/workflows/ev-fr-national-offline.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            tests
       - run: |
           set -euo pipefail
           git clone -q --depth=1 --single-branch -b ev-fr-journal/fr-live-20261221-02 https://github.com/yass3705/tesla-charge-companion-data-lab.git journal
@@ -116,4 +118,7 @@ jobs:
           assert not done.intersection(resume|classify|restart|untouched)
           assert len(selected)==len(selected&done)+len(resume)+len(classify)+len(restart)+len(untouched)
           print(json.dumps({'scope':'metropolitan FR including Corsica; overseas not represented by this qualified tile envelope','geometry_sha256':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest(),'inventory_total':len(all_ids),'classification':counts,'tile_envelope':envelope,'position_conflict_tiles':conflict_tiles,'pilot_done':len(done),'pilot_done_in_scope':len(done&selected),'pilot_done_held_by_geometry':len(done-selected),'deferred_total':len(pending),'deferred_structural_cursor_chains':sum(p[1] for p in pending.values()),'deferred_cursor_structural_in_scope':len(resume),'deferred_site_error_needs_classification':len(classify),'deferred_site_restart_only_if_authorized':len(restart),'deferred_held_by_geometry':len(set(pending)-selected),'new_confirmed_fr_ids':len(untouched),'provider_calls':0,'published':False,'national_coverage_validated':False,'execution_queue':False,'no_completed_site_rescheduled':True,'cursor_current_validity_verified':False},sort_keys=True))
+          pathlib.Path('national-local.json').write_text(json.dumps({'selected':sorted(selected),'geometryPin':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest()}))
           PY
+          NATIONAL_OFFLINE_PLAN=national-local.json node --test tests/ev_fr_national_v2.test.mjs
+          rm national-local.json
