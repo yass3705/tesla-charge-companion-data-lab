@@ -7,6 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { replay, spatialPairs } from './ev_fr_historical_identity.mjs';
+import {findAliasExact} from './ev_fr_national_operator_alias.mjs';
 import { findNationalGroups } from './ev_fr_national_group_qualification.mjs';
 
 const [journal,prod,map,legacyCode]=process.argv.slice(2);
@@ -108,7 +109,8 @@ for(const row of actualPairs){
 const found=[];
 const result=replay({stations:stationPoints,locations,verified,published,historic:historical,includeUnit:u=>targetIds.has(String(u.station)),onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
 const groupFound=findNationalGroups({stations:stationPoints,locations,verified,targetIds,baseline});
-export {found,groupFound,baseLineForQualification,offset,targetReceipt,targetIds,result};
+const aliasFound=findAliasExact({stations:stationPoints,locations,verified,targetIds,baseline});
+export {found,groupFound,aliasFound,baseLineForQualification,offset,targetReceipt,targetIds,result};
 function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
   journalCommit:rev,journalPin:pin,nativeChainSha:previous,...input.origin,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
   irveVersion:sha(irveRaw),irveRun:irveReceipt.runId,irveRetrievedAt:irveReceipt.sourceRetrievedAt}};}
