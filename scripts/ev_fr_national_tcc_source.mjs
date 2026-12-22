@@ -15,11 +15,23 @@ const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 function checkout(root,commit){assert(hex(commit,40)&&git(root,'rev-parse','HEAD')===commit&&git(root,'status','--porcelain','--untracked-files=all','--ignored')==='','UNPINNED_JOURNAL')}
 const file=(root,p)=>{const path=join(root,p);assert(lstatSync(path).isFile());return read(path)};
-export function officialRun(run,{id,workflowId,workflowHead}){
+export function officialRun(run,{id,workflowId,workflowHead,jobsProof}){
   assert(Number.isSafeInteger(workflowId)&&workflowId>0&&hex(workflowHead,40)&&String(run.id)===String(id),'NATIONAL_RUN_ID');
   assert(run.repository.id===repository&&run.head_repository.id===repository&&run.workflow_id===workflowId&&run.path===path&&run.head_branch===branch&&run.head_sha===workflowHead,'NATIONAL_RUN_ORIGIN');
-  assert(run.event==='workflow_dispatch'&&run.run_attempt===1&&run.status==='completed'&&run.conclusion==='success','NATIONAL_RUN_NOT_COMPLETE');
+  assert(run.event==='workflow_dispatch'&&run.run_attempt===1&&run.status==='completed','NATIONAL_RUN_NOT_COMPLETE');
   assert((run.actor.id===302232195||(run.actor.id===41898282&&run.actor.login==='github-actions[bot]'))&&run.triggering_actor.id===run.actor.id,'NATIONAL_RUN_ACTOR');
+  if(run.conclusion==='success')return 'native-run-success';
+  // A downstream relay failure is not a failed extraction. Only the exact official successful collect/access jobs,
+  // with the same run attempt and pinned workflow head, plus a verified terminal journal event can qualify.
+  assert(run.conclusion==='failure'&&jobsProof?.total_count===5&&Array.isArray(jobsProof.jobs)&&jobsProof.jobs.length===5,'NATIONAL_COLLECT_JOB_PROOF_REQUIRED');
+  const jobs=new Map(jobsProof.jobs.map(j=>[j.name,j]));
+  assert.deepEqual([...jobs.keys()].sort(),['access','collect','prepare','relay','relay-init']);
+  assert(new Set(jobsProof.jobs.map(j=>j.id)).size===5&&jobsProof.jobs.every(j=>Number.isSafeInteger(j.id)&&j.id>0&&j.run_id===run.id&&j.run_attempt===1&&j.head_sha===workflowHead&&j.status==='completed'),'NATIONAL_JOB_ORIGIN');
+  const success=(name,step)=>{const j=jobs.get(name);assert(j.conclusion==='success'&&Array.isArray(j.steps)&&j.steps.every(x=>x.status==='completed'&&x.conclusion==='success')&&j.steps.filter(x=>x.name===step).length===1,'NATIONAL_COLLECTION_NOT_SUCCESSFUL');};
+  success('access','Run node scripts/ev_fr_national_entry.mjs check');
+  success('collect','Run umask 077');
+  assert(jobs.get('prepare').conclusion==='skipped'&&jobs.get('relay-init').conclusion==='skipped'&&jobs.get('relay').conclusion==='failure'&&jobs.get('relay').steps?.some(x=>x.status==='completed'&&x.conclusion==='failure'),'NATIONAL_FAILURE_NOT_RELAY_ONLY');
+  return 'native-collect-success-relay-failure';
 }
 function binding(authority,initial,admission){
   assert(authority?.schema==='fr-national-collector-authority/v2'&&authority.generation===initial.generation&&authority.source===SOURCE);
@@ -29,7 +41,7 @@ function binding(authority,initial,admission){
   assert(hex(authority.workflowHead,40)&&hex(authority.reviewCommit,40));
 }
 // The fixture flag merely unlocks negative/structural testing. It never yields admissible evidence.
-export async function inspectNational({root,commit,inventoryRoot,inventoryCommit,admission,fetchOfficialRun,now=Date.now(),fixture=false}){
+export async function inspectNational({root,commit,inventoryRoot,inventoryCommit,admission,fetchOfficialRun,fetchOfficialJobs,now=Date.now(),fixture=false}){
   checkout(root,commit);
   const h=JSON.parse(file(root,'head.json')), final=JSON.parse(file(root,'state.json'));
   assert(h.generation===final.generation&&h.event===final.stage&&h.statePin===parent(final)&&Number.isSafeInteger(h.sequence)&&h.sequence>=0&&hex(h.eventPin,64));
@@ -75,7 +87,10 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
     if(!fixture){
       binding(event.authority,initial,admission);
       assert(typeof fetchOfficialRun==='function','NATIONAL_RUN_PROOF_MISSING');
-      officialRun(await fetchOfficialRun(event.run),{id:event.run,workflowId:admission.workflowId,workflowHead:admission.workflowHead});
+      const run=await fetchOfficialRun(event.run);
+      // Only a completed failed run requires job proof; it can never be inferred from local data.
+      const jobsProof=run.conclusion==='failure'&&typeof fetchOfficialJobs==='function'?await fetchOfficialJobs(event.run):undefined;
+      officialRun(run,{id:event.run,workflowId:admission.workflowId,workflowHead:admission.workflowHead,jobsProof});
     }
     const c=event.result.checkpoint,p=event.result.proof;
     // The reducer independently verifies every terminal location, EVSE and connector and partitions all requested IDs.

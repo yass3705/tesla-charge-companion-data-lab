@@ -43,7 +43,8 @@ assert.equal(api(base+'compare/'+issuer+'...'+main+'?per_page=1','--jq','.merge_
 const nativeTip=api(base+'git/ref/heads/ev-fr-national-v2/'+reviewed.generation,'--jq','.object.sha');
 assert.match(nativeTip,/^[a-f0-9]{40}$/);assert.equal(api(base+'compare/'+rev+'...'+nativeTip+'?per_page=1','--jq','.merge_base_commit.sha'),rev,'journal commit not in native ref');
 const sourceView=await inspectNational({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
-  fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'}))});
+  fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'})),
+  fetchOfficialJobs:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id+'/jobs?per_page=100'],{encoding:'utf8'}))});
 assert(sourceView.chain===pin&&sourceView.generation===reviewed.generation);
 const input=qualificationInput(sourceView,offset);
 const {locations,verified,targetIds}=input,targetReceipt=input.receipt,previous=sourceView.eventChain;
