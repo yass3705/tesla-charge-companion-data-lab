@@ -78,9 +78,11 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
       officialRun(await fetchOfficialRun(event.run),{id:event.run,workflowId:admission.workflowId,workflowHead:admission.workflowHead});
     }
     const c=event.result.checkpoint,p=event.result.proof;
-    const complete=!state.stop&&state.due<=event.finishedAt&&!c.halt&&c.pending.length===0&&c.verified.length>0&&p.verified===p.requested&&p.requested===c.verified.length;
+    // The reducer independently verifies every terminal location, EVSE and connector and partitions all requested IDs.
+    // Pending locations never enter qualificationInput; a completed native event is not a nationwide-complete lot.
+    const complete=c.verified.length>0&&p.verified===c.verified.length&&p.pending===c.pending.length&&p.requested===p.verified+p.pending;
     const eligible=!fixture&&complete&&event.finishedAt<=now&&now-event.finishedAt<=7*86400000;
-    entries.push({schema,lot:state.lot,eventSequence:seq,receipt:eventPin,rawSha256:eventPin,run:String(event.run),complete,eligible,sites:c.verified.length});
+    entries.push({schema,lot:state.lot,eventSequence:seq,receipt:eventPin,rawSha256:eventPin,run:String(event.run),complete,eligible,sites:c.verified.length,pending:c.pending.length,fullyComplete:c.pending.length===0&&!c.halt});
     for(const row of c.verified){assert(!targetIds.has(row.id));targetIds.add(row.id);verified.push({...row,nativeReceipt:eventPin,nativeRawSha256:eventPin,origin:'native-v2'})}
     lastRun=event.run;
   }
