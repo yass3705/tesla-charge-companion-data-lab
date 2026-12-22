@@ -39,21 +39,23 @@ function base({generation,selected,inventoryPin,geometryPin,sourceReceipt,done=[
 }
 export async function initializeFromPilot({root,generation,selected,geometryPin,inventoryPin,journalPin}){
   assert(gid(generation)&&hex(geometryPin)&&hex(inventoryPin)&&hex(journalPin));
-  const first=JSON.parse(readFileSync(resolve(root,'lot-000000/raw.json')));
+  const bytes=readFileSync(resolve(root,'lot-000000/raw.json'));
+  assert(createHash('sha256').update(bytes).digest('hex')===inventoryPin,'inventory pin mismatch');
+  const first=JSON.parse(bytes);
   const expected=Object.keys(first.inventory.tiles);
   const {state,parent:receipt,count}=await readV1(root,'fr-live-20261221-02',expected,journalPin);
   assert(count===112&&receipt===journalPin&&state.done.length===5369&&state.queue.length===0&&state.deferred.length===323);
   const offered=new Set(first.inventory.allIds);assert(ids(selected)&&selected.every(id=>offered.has(id)));
   const done=state.done.filter(id=>selected.includes(id));
   assert(done.length===state.done.length,'pilot success outside national selection must be reviewed');
+  const deferred=new Set(state.deferred),latest=new Map();
+  for(let i=1;i<count;i++){
+    const raw=JSON.parse(readFileSync(resolve(root,'lot-'+String(i).padStart(6,'0')+'/raw.json')));
+    for(const row of raw.result.checkpoint.pending)if(deferred.has(row.id)&&row.reason!=='not_attempted')latest.set(row.id,row);
+  }
   const reports=state.deferred.map(id=>{
-    // Source classification requires the exact pending row in immutable raw, not a generic retry.
-    for(let i=count-1;i>0;i--){
-      const raw=JSON.parse(readFileSync(resolve(root,'lot-'+String(i).padStart(6,'0')+'/raw.json')));
-      const row=raw.result.checkpoint.pending.find(x=>x.id===id&&x.reason!=='not_attempted');
-      if(row)return {id,reason:row.reason,attempts:state.attempts[id],resolution:null,originReceipt:journalPin};
-    }
-    throw Error('missing deferred evidence');
+    const row=latest.get(id);assert(row,'missing deferred evidence');
+    return {id,reason:row.reason,attempts:state.attempts[id],resolution:null,originReceipt:journalPin};
   });
   assert(reports.every(r=>selected.includes(r.id)));
   return base({generation,selected,geometryPin,inventoryPin,sourceReceipt:receipt,done,reports,due:state.due});
