@@ -109,6 +109,7 @@ jobs:
               inc(groups,'homogeneousUnresolvedGroups');inc(groups,'homogeneousUnresolvedTargetPdc',missingTargets.length);
               if(examples.length<10)examples.push({kind:'group',site:site.id,profile:key,total:a.length,unresolved:missingTargets.length});
               const hold=why=>inc(groupHeld,why);
+              if(hav(src,site)>15){hold('current_detail_gps_drift');continue;}
               if(omittedProfiles.has(key)){hold('multi_connector_member_not_counted');continue;}
               const physical=a.map(x=>x.ref).filter(Boolean);if(new Set(physical).size!==physical.length){hold('duplicate_source_physical_reference');continue;}
               if(a.some(({ref})=>ref&&pointsById.has(ref)&&(pointsById.get(ref).size!==1||!b.has(ref)))){hold('known_reference_conflict');continue;}
@@ -122,6 +123,7 @@ jobs:
               const known=missingTargets.filter(x=>previous.has(x));
               if(known.some(x=>{const offers=previous.get(x);return offers.length!==1||offers[0].verifiedScope!=='exact_evse'||String(offers[0].metadata?.electroverseLocationPk)!==String(row.id)||offers[0].subscriptionId||offers[0].countries?.length!==1||offers[0].countries[0]!=='FR';})){hold('previous_tariff_scope_conflict');continue;}
               inc(groups,'fullyCompiledEquivalentGroups');inc(groups,'fullyCompiledEquivalentTargets',missingTargets.length);inc(groups,'newCandidateTargets',missingTargets.length-known.length);inc(groups,'existingCandidateTargets',known.length);
+              for(const k of known){const prior=previous.get(k)[0];if(canonical(prior.pricing)===canonical(grids[0].offer.pricing)){inc(groups,'existingFullGridUnchanged');continue;}inc(groups,'existingFullGridChanged');const before=Date.parse(prior.metadata?.checkedAt??prior.metadata?.fetchedAt??'');const after=Date.parse(row.observedAt);if(Number.isFinite(before)&&before<after)inc(groups,'existingChangedNewerSource');else inc(groups,'existingChangedTimeUnproved');}
               qualified.push({station:site.id,providerLocation:row.id,profile:key,targets:missingTargets,existing:known,sourceUnits:a.map(x=>String(x.u.pk)).sort(),sourceObservationAt:row.observedAt,pricing:grids[0].offer.pricing,simulation:simulations[0].map(x=>x.totalEur),assignment:'common tariff only; no physical one-to-one mapping or individual status inferred'});
             }
           }
