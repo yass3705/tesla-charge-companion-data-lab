@@ -2,7 +2,7 @@ name: France nationwide offline geometry and deferred audit
 on:
   push:
     branches: [review/ev-fr-national-offline-20261222]
-    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
+    paths: [.github/workflows/ev-fr-national-offline.yml, .github/workflows/ev-fr-national-v2-inactive.yml, scripts/ev_fr_national_v2.mjs, tests/ev_fr_national_v2.test.mjs, scripts/ev_fr_national_entry.mjs, tests/ev_fr_national_native.test.mjs, scripts/ev_fr_national_tcc_source.mjs, scripts/ev_fr_national_tcc_stage.mjs, scripts/ev_fr_incremental_replay_v2.mjs, scripts/ev_fr_incremental_rehearsal_v2.mjs]
 permissions:
   contents: read
 jobs:
@@ -162,6 +162,8 @@ jobs:
           JOURNAL_GENERATION=fr-live-20261221-02 node issuer/scripts/ev_fr_lot_review_queue.mjs live-review journal ae60a5d9342c374d827f838575d59135eed1830b ac44eeff0dbf53ed04dde22d632dd38caea5fa20 missing issuer-queue.json
           jq -e '.generation=="fr-live-20261221-02" and .publication==false and .lastKnownLot==111 and ([.qualify[],.held[]]|length)+.backlog==111' issuer-queue.json >/dev/null
           node --check scripts/ev_fr_national_tcc_source.mjs
+          node --check scripts/ev_fr_national_tcc_stage.mjs
+          test "$(git -C issuer hash-object scripts/ev_fr_existing_replacement.mjs)" = ac51ac4ec561b4db89240cf308fbe1db23422c36
           node --check scripts/ev_fr_incremental_replay_v2.mjs
           node --check scripts/ev_fr_incremental_rehearsal_v2.mjs
           node --input-type=module <<'JS'
