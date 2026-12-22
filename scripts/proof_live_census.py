@@ -8,7 +8,7 @@ def raw(name):
     return json.loads(gzip.decompress(z.read(f)))['locations']
 def sha(b):return hashlib.sha256(b).hexdigest()
 body=Path('live/data-manifest.json').read_bytes()
-assert sha(body)=='751156724f36256128a688465a606b10f8fe7798a9e96e5251a39b7dd46df0a5'
+assert sha(body)=='468bcf9d9ffed11f9f9b55845e28994da707e27398ecba9500d79d85f4bc3c9e'
 def read(name):
     b=Path('live',name).read_bytes()
     assert sha(b)==json.loads(body)['files'][name]
@@ -110,7 +110,7 @@ assert len(bench['Leclerc'])==26
 cases={site:{channel:dict(collections.Counter(classify(c,channel) for c in ids if c in irve)) for channel in platforms} for site,ids in bench.items()}
 print('BENCHMARKS',json.dumps(cases,sort_keys=True))
 assert cases['Leclerc']=={'electra':{'admitted':26},'electroverse':{'admitted':26}}
-Path('proof19.json').write_text(json.dumps(dict(revision='2f7614edfe5b57e75c78a26ec00d1c7b32bf0a87',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
+Path('proof19.json').write_text(json.dumps(dict(revision='96c77d74917ad6fa6e054ea3cf52d2c9b94396b1',counts=counts,signals=signals,rows=out,census=census,benchmarks=cases),sort_keys=True))
 
 # Diagnostic only: replay the historical compiler's singleton-grid branch;
 # its technical reading is not a provider contract or a freshness assertion.
@@ -216,3 +216,37 @@ doc=json.loads(Path('proof19.json').read_bytes())
 doc['electraAlternateDiagnostic']={'counts':variant,'tariffAssociationsAdded':0}
 Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
 print('ALTERNATE_SCREEN',dict(variant))
+
+# Structural verification for alternative physical refs; never manufacture EVSE identity.
+ledger=json.loads(Path('verified-electra.json').read_text())
+verified={(entry['locationId'],pdc(link['evseId'])):(entry,link) for entry in ledger['verifiedLinks'] for link in entry['mappings']}
+alt_reasons=collections.Counter(); alt_cases=[]
+for code in sorted(irve):
+    if classify(code,'electra')!='no_exact_archive_id' or code not in physical_only:continue
+    records=physical_only[code]
+    station=next(iter(irve[code]))
+    row=rows[station]
+    locid,provider_code=records[0]
+    site=loc[locid]
+    group=[g for g in row[8] if code in {pdc(v) for v in g[6]}]
+    coords=site.get('coordinates') or {}
+    d=111320*math.hypot(coords['latitude']-row[3],(coords['longitude']-row[4])*math.cos(math.radians(row[3]))) if all(type(coords.get(k)) in (int,float) for k in ('latitude','longitude')) else math.inf
+    owner=any(pdc(row[5]) and pdc(row[5])==pdc((site.get(k) or {}).get('name')) for k in ('operator','cpo'))
+    peers={pdc(e.get('evseId')) for e in site['evses']}
+    peer_anchor=any(k and k!=provider_code and set(irve[k])=={station} and len(archive[k])==1 for k in peers.intersection(irve))
+    types=({'AC':['type2'],'DC':['combo-ccs-eu']}.get(group[0][2]) if len(group)==1 else None)
+    matched=next((e for e in site['evses'] if pdc(e.get('evseId'))==provider_code and pdc(e.get('physicalReference'))==code),{})
+    if len(records)!=1: reason='ambiguous_raw_physical_reference'
+    elif provider_code and provider_code in irve and irve[provider_code]!={station}:reason='conflicting_published_evse_id'
+    elif not owner or d>10:reason='operator_or_location_disagrees'
+    elif not peer_anchor:reason='no_independent_exact_site_anchor'
+    elif not types or site.get('maxPower')!=group[0][3]*1000 or types!=site.get('connectorTypes'):reason='type_power_or_connector_group_not_proven'
+    else:
+        scope=matched.get('tariffId') or matched.get('tariffIds') or (verified.get((locid,provider_code)) or [None,None])[1]
+        reason='requires_tariff_and_channel_validation' if scope else 'no_scoped_tariff_in_approved_evidence'
+    alt_reasons[reason]+=1
+    alt_cases.append({'pdc':code,'station':station,'providerId':provider_code,'sourceLocation':locid,'classification':reason})
+doc=json.loads(Path('proof19.json').read_bytes())
+doc['electraPhysicalEvidence']={'counts':alt_reasons,'cases':alt_cases,'publicationAllowed':False}
+Path('proof19.json').write_text(json.dumps(doc,sort_keys=True))
+print('PHYSICAL_ALTERNATE_PROOF',dict(alt_reasons))
