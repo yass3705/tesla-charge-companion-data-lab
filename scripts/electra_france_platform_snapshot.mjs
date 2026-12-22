@@ -39,8 +39,8 @@ async function page(offset,attempt=1){
     if([401,403,429].includes(r.status)){
       const retry=String(r.headers?.get('Retry-After')??'').trim();
       const delay=/^\d+$/.test(retry)?Number(retry):Date.parse(retry)-Date.now();
-      const seconds=/^\d+$/.test(retry)?delay:Math.ceil(delay/1000);
-      providerStop??={offset,status:r.status,data:null,retryAfterSeconds:Number.isSafeInteger(seconds)&&seconds>=0?seconds:null};
+      const seconds=/^\d+$/.test(retry)?delay:Math.max(0,Math.ceil(delay/1000));
+      providerStop??={offset,status:r.status,data:null,retryAfterSeconds:Number.isSafeInteger(seconds)&&seconds>=0?seconds:(r.status===429?900:null)};
       return providerStop;
     }
     if(providerStop)return providerStop;
