@@ -25,7 +25,7 @@ jobs:
           python - <<'PY'
           import json, math, collections, pathlib, hashlib, re
           from shapely import unary_union, make_valid
-          from shapely.geometry import shape, Point
+          from shapely.geometry import shape, Point, box
           from shapely.prepared import prep
           root=pathlib.Path('journal')
           read=lambda i: json.loads((root/f'lot-{i:06d}'/'raw.json').read_text())
@@ -41,6 +41,17 @@ jobs:
           assert inner.covers(Point(2.35,48.85)) and inner.covers(Point(9.15,42.31))
           assert not outer.covers(Point(4.35,50.85)) and not outer.covers(Point(6.14,46.2))
           inv=read(0)['inventory']; all_ids=set(inv['allIds']); assert len(all_ids)==170523
+          def tile_geom(t):
+              z,x,y=map(int,(t['z'],t['x'],t['y'])); size=2**z
+              assert z>=0 and 0<=x<size and 0<=y<size
+              long=lambda a: a/size*360-180
+              lat=lambda a: math.degrees(math.atan(math.sinh(math.pi*(1-2*a/size))))
+              return box(long(x),lat(y+1),long(x+1),lat(y))
+          tiles=unary_union([tile_geom(t) for t in inv['tiles'].values()])
+          # Approximate angular area is diagnostic only; geometric tile coverage is not provider completeness.
+          gap=land.difference(tiles)
+          gaps={code:round(make_valid(shape(f['geometry'])).difference(tiles).area,9) for code,f in found.items()}
+          envelope={'fully_covers_metropolitan_geometry':tiles.covers(land),'angular_area_uncovered_deg2':round(gap.area,9),'uncovered_region_angular_area_deg2':gaps}
           pos={}; missing=set(); conflicts=set(); conflict_tiles=0
           for tile in inv['tiles'].values():
               seen=set()
@@ -104,5 +115,5 @@ jobs:
           assert len(set.union(resume,classify,restart,untouched))==sum(map(len,[resume,classify,restart,untouched]))
           assert not done.intersection(resume|classify|restart|untouched)
           assert len(selected)==len(selected&done)+len(resume)+len(classify)+len(restart)+len(untouched)
-          print(json.dumps({'scope':'metropolitan FR including Corsica; overseas not represented by this qualified tile envelope','geometry_sha256':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest(),'inventory_total':len(all_ids),'classification':counts,'position_conflict_tiles':conflict_tiles,'pilot_done':len(done),'pilot_done_in_scope':len(done&selected),'pilot_done_held_by_geometry':len(done-selected),'deferred_total':len(pending),'deferred_structural_cursor_chains':sum(p[1] for p in pending.values()),'deferred_cursor_structural_in_scope':len(resume),'deferred_site_error_needs_classification':len(classify),'deferred_site_restart_only_if_authorized':len(restart),'deferred_held_by_geometry':len(set(pending)-selected),'new_confirmed_fr_ids':len(untouched),'provider_calls':0,'published':False,'national_coverage_validated':False,'execution_queue':False,'no_completed_site_rescheduled':True,'cursor_current_validity_verified':False},sort_keys=True))
+          print(json.dumps({'scope':'metropolitan FR including Corsica; overseas not represented by this qualified tile envelope','geometry_sha256':hashlib.sha256(pathlib.Path('regions.json').read_bytes()).hexdigest(),'inventory_total':len(all_ids),'classification':counts,'tile_envelope':envelope,'position_conflict_tiles':conflict_tiles,'pilot_done':len(done),'pilot_done_in_scope':len(done&selected),'pilot_done_held_by_geometry':len(done-selected),'deferred_total':len(pending),'deferred_structural_cursor_chains':sum(p[1] for p in pending.values()),'deferred_cursor_structural_in_scope':len(resume),'deferred_site_error_needs_classification':len(classify),'deferred_site_restart_only_if_authorized':len(restart),'deferred_held_by_geometry':len(set(pending)-selected),'new_confirmed_fr_ids':len(untouched),'provider_calls':0,'published':False,'national_coverage_validated':False,'execution_queue':False,'no_completed_site_rescheduled':True,'cursor_current_validity_verified':False},sort_keys=True))
           PY
