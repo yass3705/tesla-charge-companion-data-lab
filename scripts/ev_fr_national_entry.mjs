@@ -28,10 +28,10 @@ function checkRemote(url,gen,fixture){
 export function admitProvider({manifest,profile,state,codeHashes,branchHead,workflowHead,now}){
   assert(manifest?.schema==='fr-national-admission/v2'&&manifest.approved===true&&manifest.repository===repo,'NO_REVIEWED_NATIONAL_ADMISSION');
   assert(generationPattern.test(state.generation)&&manifest.generation===state.generation&&profile.kind==='provider'&&profile.approved===true&&profile.coversAutomatedCollection===true&&profile.redactionReviewed===true&&profile.generation===state.generation,'NATIONAL_PROFILE_SCOPE');
-  assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&profile.proof===manifest.profileProof,'NATIONAL_ACCESS_PROOF');
+  assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&profile.proof===manifest.profileProof&&profile.transport===manifest.profileTransport,'NATIONAL_ACCESS_PROOF');
   assert(manifest.geometryPin===state.geometryPin&&manifest.inventoryPin===state.inventoryPin&&manifest.selectionPin===digest(state.selected),'NATIONAL_GEOMETRY_SCOPE');
   assert(sha(branchHead)&&branchHead===workflowHead&&manifest.source===SOURCE&&hex(manifest.workflowHash)&&sha(manifest.reviewCommit));
-  const required=['adapter','reducer','access','after','diagnostics','historical','workflow'];
+  const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow'];
   assert(required.every(k=>hex(manifest.codeHashes?.[k])&&manifest.codeHashes[k]===codeHashes[k])&&manifest.workflowHash===codeHashes.workflow,'NATIONAL_CODE_VERSION');
   assert(Date.parse(profile.validFrom)<=now&&now<Date.parse(profile.expires),'EXPIRED_PROFILE');
 }
@@ -169,8 +169,9 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       access:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_access.mjs'))),
       after:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_after.mjs'))),
       diagnostics:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_diagnostics.mjs'))),
+      registry:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_profiles/registry.json'))),
       historical:hashBytes(SOURCE),workflow:hashBytes(workflow)};
-    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs']])
+    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs'],['registry','scripts/ev_fr_profiles/registry.json']])
       assert(hashBytes(gitBytes(cwd,'show',main+':'+path))===hashes[name],'UNREVIEWED_CODE');
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
