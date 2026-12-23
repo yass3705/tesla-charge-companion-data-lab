@@ -71,6 +71,12 @@ jobs:
     if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true) || github.event.schedule == '37 3 * * *')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: v9-ionity-native-acquisition
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -80,9 +86,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 00b3ef4228e5c8ce30013f2f8c2527340dd03f86
+          ref: ef00e375bf057cd135fed048433286d402b9adad
           persist-credentials: false
+      - name: Respect the verified provider stop window
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/v9_ionity_cooldown.py
       - name: Renew the approved method in temporary storage
+        id: acquisition
         env:
           SOURCE_ID: ${{ matrix.source }}
         run: python3 -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
@@ -93,6 +104,20 @@ jobs:
           path: |
             ${{ runner.temp }}/v9/manifest.json
             ${{ runner.temp }}/v9/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify the independent IONITY partial evidence
+        id: partial
+        if: failure() && steps.acquisition.outcome == 'failure'
+        run: |
+          test -f "$RUNNER_TEMP/v9/failures/FR_ionity_direct_family/attempt-1/ionity-partial/receipt.json"
+          python3 scripts/public_safety_check.py "$RUNNER_TEMP/v9/failures/FR_ionity_direct_family/attempt-1/ionity-partial"
+      - name: Retain IONITY partial evidence
+        if: failure() && steps.partial.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-ionity-partial-evidence
+          path: ${{ runner.temp }}/v9/failures/FR_ionity_direct_family/attempt-1/ionity-partial
           if-no-files-found: error
           retention-days: 30
   import:
