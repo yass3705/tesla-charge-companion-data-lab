@@ -89,6 +89,7 @@ def decide(current,prior):
 def advance(out,current,prior=None,restored=None,*,runner=subprocess.run):
     require(not out.exists(),"bump_new_work")
     out.mkdir();mode=decide(current,prior);proof={"source":SID,"runId":current["id"],"headSha":current["head_sha"],"mode":mode,"publication":False}
+    if mode=="skip_review_hold":return {**proof,"status":"held","reason":"previous_failure_requires_review"}
     if mode.startswith("skip"):return {**proof,"status":"skipped"}
     state=out/"state";state.mkdir()
     start=prior["generationStartedAt"] if mode in ("resume","retry") else current["created_at"]
@@ -126,5 +127,6 @@ def main():
     if selection:prior=restore(selection,a.out/"prior")
     result=advance(a.out/"result",current,prior,a.out/"prior/restored.json" if prior else None)
     write(a.out/"result.json",result)
+    print("Bump scheduled renewal:",result["status"],result.get("failureKind",result.get("mode")))
     with open(os.environ["GITHUB_OUTPUT"],"a") as f:print("status="+result["status"],file=f)
 if __name__=="__main__":main()
