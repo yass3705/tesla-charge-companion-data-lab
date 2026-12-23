@@ -1693,7 +1693,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 502830c9782d219d611daf5c31127b5bd7b57bf6
+          ref: 475bd21022321bde9516da527a7806f7b4af438c
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -1707,7 +1707,7 @@ jobs:
         run: python scripts/v9_bump_scheduled.py --out "$RUNNER_TEMP/bump"
       - name: Verify state and complete collection
         id: safe
-        if: steps.collect.outputs.status != 'skipped'
+        if: steps.collect.outputs.status != 'skipped' && steps.collect.outputs.status != 'held'
         run: |
           python scripts/public_safety_check.py "$RUNNER_TEMP/bump/result/state"
           if test "${{ steps.collect.outputs.status }}" = complete; then python scripts/public_safety_check.py "$RUNNER_TEMP/bump/result/collection"; fi
@@ -1729,7 +1729,7 @@ jobs:
             ${{ runner.temp }}/bump/result/collection/objects
           if-no-files-found: error
           retention-days: 30
-      - name: Require complete or intentionally skipped renewal
+      - name: Require complete or intentionally skipped renewal (held and incomplete remain visible)
         if: always()
         run: test '${{ steps.collect.outputs.status }}' = 'complete' || test '${{ steps.collect.outputs.status }}' = 'skipped'
 
