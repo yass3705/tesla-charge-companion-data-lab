@@ -80,6 +80,15 @@ class History(unittest.TestCase):
     def test_incomplete_prior_not_skipped(self):
         self.run["status"]="in_progress"
         with self.assertRaisesRegex(ValueError,"prior_run_identity"):f.latest(CURRENT,SID,self.get)
+    def test_exact_reviewed_anchor_without_log_permission(self):
+        run=dict(RUN,id=47041317903,head_sha="a34c4da87534d39bd112fc8ea1d4a11161cf27d8")
+        j=dict(JOB,id=146999019682,run_id=run["id"],head_sha=run["head_sha"])
+        a=dict(ART,id=15687669464,digest="sha256:81dbaf5f5e02774abbd8ca30c5fad0761660aa0a0b6b43499923b22fef206649",size_in_bytes=10168)
+        def no_log(*args,**kwargs):raise AssertionError("historical log not requested")
+        f.verify_rerun_artifact(run,j,a,SID,no_log)
+        a["id"]+=1
+        with self.assertRaisesRegex(ValueError,"reviewed_rerun_anchor_mismatch"):
+            f.verify_rerun_artifact(run,j,a,SID,no_log)
     def test_first_attempt_unchanged(self):
         self.run["run_attempt"]=1
         self.jobs[1][0].update(conclusion="success")
