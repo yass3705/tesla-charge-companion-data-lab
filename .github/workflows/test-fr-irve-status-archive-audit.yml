@@ -18,22 +18,34 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17643258866/zip" > "$zip"
           printf '%s  %s\n' 0bb64172fb17984ec7bf7c3647e8fd788cb49e32988cb2d04c04be3f6436d887 "$zip" | sha256sum -c
           python3 - "$zip" <<'PY'
-          import hashlib,zipfile,sys,json,gzip
+          import hashlib,zipfile,sys,json,gzip,csv,io,re,collections
+          candidates=["FRECHECMAFN2","FRECHECMAFN3","FRECHECMAFN1","FRECHECFHJT1","FRECHECFHJT3","FRECHECFHJT2","FRECHECBBJQ1","FRECHECBBJQ3","FRECHECBBJQ2","FRECHECMRNV3","FRECHECMRNV2","FRECHECMRNV1","FRECHECGSJT1","FRECHECJAJK1","FRECHECJAJK3","FRECHECJAJK2"]
+          def norm(x):return re.sub('[^A-Z0-9]','',str(x or '').upper())
+          want=set(candidates)
           with zipfile.ZipFile(sys.argv[1]) as z:
               assert z.testzip() is None
-              for x in z.infolist():
-                  if x.is_dir():continue
-                  b=z.read(x)
-                  h=hashlib.sha256(b).hexdigest()
-                  print(x.filename,x.file_size,h)
-                  if h=='1c19ebc8ff68173f6692ac5065376eb1353e02fd32ecb3972c740e61b9c91a19':
-                      data=gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b
-                      try:
-                          v=json.loads(data)
-                          print('dynamic schema',type(v).__name__,len(v))
-                          print('keys',list(v)[:20] if isinstance(v,dict) else list(v[0]) if isinstance(v,list) and isinstance(v[0],dict) else None)
-                          if isinstance(v,dict):
-                              print('field shape',[(k,type(o).__name__,len(o) if isinstance(o,(list,dict)) else None,list(o[0]) if isinstance(o,list) and o and isinstance(o[0],dict) else None) for k,o in list(v.items())[:20]])
-                      except ValueError:
-                          print('dynamic csv header',data.splitlines()[0][:2000].decode('utf-8','replace'))
+              def match(suffix,digest):
+                  names=[x.filename for x in z.infolist() if x.filename.endswith(suffix)]
+                  assert len(names)==1
+                  b=z.read(names[0]); assert hashlib.sha256(b).hexdigest()==digest
+                  return b
+              d=json.loads(gzip.decompress(match('/data/national/france-irve-dynamic-status-v9.json.gz','1c19ebc8ff68173f6692ac5065376eb1353e02fd32ecb3972c740e61b9c91a19')))
+              active=collections.Counter(norm(x) for x in d['enServicePdcIds'])
+              rejected=collections.defaultdict(list)
+              for x in d['records']:
+                  if norm(x['id_pdc_itinerance']) in want:rejected[norm(x['id_pdc_itinerance'])].append(x)
+              static=match('/raw/france-irve/static.csv','04a5ea3c1f29b39cd7eba3d8b1771089370d6077b0f8331f363f663bae49abc9')
+              dynamic=match('/raw/france-irve/dynamic.csv','471c28dc542ec8bce9fc1e9eebfc4b4dd5736e1aaab52a0e2f51768e09578fac')
+              def read_rows(b,keys):
+                  text=b.decode('utf-8-sig'); dialect=csv.Sniffer().sniff(text[:20000],delimiters=',;\t')
+                  rows=csv.DictReader(io.StringIO(text),dialect=dialect)
+                  result=collections.defaultdict(list)
+                  for row in rows:
+                      key=norm(row.get('id_pdc_itinerance'))
+                      if key in want:result[key].append({k:row.get(k) for k in keys})
+                  return result
+              public=read_rows(static,['id_pdc_itinerance','id_station_itinerance','nom_station','nom_operateur','condition_acces','horaires','date_maj'])
+              exact=read_rows(dynamic,['id_pdc_itinerance','id_station_itinerance','etat_pdc','horodatage'])
+              for key in candidates:
+                  print('EXACT_CENSUS',json.dumps({'pdc':key,'activeMembership':active[key],'compiledExcluded':rejected[key],'staticPublicRows':public[key],'rawDynamicRows':exact[key]},ensure_ascii=False))
           PY
