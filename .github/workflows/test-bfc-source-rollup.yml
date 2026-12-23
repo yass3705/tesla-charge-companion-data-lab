@@ -1,0 +1,58 @@
+name: Offline BFC same-run source receipt verification
+on:
+  push:
+    branches: [fix/bfc-source-rollup]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/fix/bfc-source-rollup'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          mkdir -p "$RUNNER_TEMP/changed"
+          cp scripts/v9_bfc_same_run_proof.py "$RUNNER_TEMP/changed/"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
+      - name: Validate real six source receipts and injected rejection cases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,copy
+          from pathlib import Path
+          from scripts.v9_global_closure import gh
+          from scripts import v9_bfc_same_run_proof as b
+          run=gh("actions/runs/51106565351")
+          p=Path(os.environ["RUNNER_TEMP"])/"proof"
+          report=b.check(run,p/"proof.json")
+          expected={"FR:sdey":17567372721,"FR:siceco_cotedor":17568011991,"FR:sieeen_nievre":17566859673,
+                    "FR:tde90_belfort":17567506658,"FR:syded_doubs":17568715050,"FR:sied70":17568115916}
+          assert {r["source"]:r.get("artifactId") for r in report["results"]}==expected,report
+          assert all(r["status"]=="verified_independent_source" for r in report["results"])
+          print(json.dumps(report))
+          def bad_job(path,*,binary=False):
+              data=gh(path,binary=binary)
+              if "/jobs?" in path:
+                  for j in data["jobs"]:
+                      if j["name"]=="direct-evidence (FR:sdey, FR_sdey)":j["conclusion"]="failure"
+              return data
+          report=b.check(run,p/"bad-job.json",get=bad_job)
+          assert [r["source"] for r in report["results"] if r["status"]!="verified_independent_source"]==["FR:sdey"]
+          def bad_archive(path,*,binary=False):
+              data=gh(path,binary=binary)
+              if "/artifacts?" in path:
+                  for a in data["artifacts"]:
+                      if a["id"]==17568115916:a["expired"]=True
+              return data
+          report=b.check(run,p/"bad-archive.json",get=bad_archive)
+          assert [r["source"] for r in report["results"] if r["status"]!="verified_independent_source"]==["FR:sied70"]
+          print(json.dumps({"syntheticRejections":2,"scopeUnchanged":True,"providerCalls":0}))
+          PY
