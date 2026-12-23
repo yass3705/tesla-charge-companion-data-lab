@@ -1,0 +1,39 @@
+name: Lidl Plus reviewed scoped correction
+run-name: Lidl Plus reviewed correction 20261223
+on:
+  workflow_dispatch:
+    inputs:
+      core_recovery:
+        description: Verified recovery parent for one FAQ re-read
+        required: true
+        type: choice
+        options: ['51352128081']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-verified-23 5 * * 3
+  cancel-in-progress: false
+jobs:
+  collect-lidl-plus:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.core_recovery == '51352128081'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6188db0d28d861d8a5e4d467530870facc40aeeb
+          persist-credentials: false
+      - name: Read the single reviewed public Lidl Plus FAQ
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -m scripts.v9_lidl_plus_scoped --out "$RUNNER_TEMP/lidl-plus/receipt.json"
+      - name: Verify the safe scoped receipt
+        run: python3 scripts/public_safety_check.py "$RUNNER_TEMP/lidl-plus"
+      - name: Retain the exact Lidl Plus scoped proof
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-lidl-plus-scoped-proof
+          path: ${{ runner.temp }}/lidl-plus/receipt.json
+          if-no-files-found: error
+          retention-days: 30
