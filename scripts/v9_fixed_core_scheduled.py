@@ -81,7 +81,7 @@ def verify_rerun_artifact(run,j,a,sid,get):
     matches=list(proof.finditer(log));sizes=list(size.finditer(log))
     require(len(matches)==1 and len(sizes)==1 and matches[0].end()<=sizes[0].start() and "\n" not in log[matches[0].end():sizes[0].start()],"retry_artifact_upload_proof")
 
-def latest(current,sid,get=gh):
+def _latest_schedule(current,sid,get=gh):
     # Runs ordered newest-first by the API; stop before the rollout boundary.
     require(identity(current),"current_run_identity")
     seen=set()
@@ -110,6 +110,62 @@ def latest(current,sid,get=gh):
             return run,j,a
         if len(runs)<100:return None
     raise ValueError("history_pagination_limit")
+
+# The one reviewed manual recovery is part of the chronological parent chain,
+# not a second acquisition or permission to replay manual runs.
+RECOVERY_CORE = {"run":51352128081,"created":"2026-12-23T14:09:06Z",
+    "head":"af4169c48709854dbb2656d8593bef71bdabfabb","job":158650221347,
+    "artifact":17670633257,"zip":"ff26e540269b11ccf2b7c7c216772645f65f9e2dcd417c86021c4787068d2895","size":10172,
+    "proof":17670638154,"proofZip":"c070aff2de737a7c3c4daa82faa659b6fb74806ca850c2d1580b5d248e91bae9","proofSize":486,
+    "set":"73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1"}
+def recovery_core(get=gh):
+    from scripts.v9_electroverse_cycle_history import all_items
+    r=RECOVERY_CORE;sid="FR:fixed_tariff_core"
+    run=get(f"actions/runs/{r['run']}")
+    require((run["id"],run["workflow_id"],run["head_sha"],run["head_branch"],run["event"],run["run_attempt"],
+            run["repository"]["id"],run["created_at"],run["status"],run["path"],run["display_title"])==
+        (r["run"],465529243,r["head"],"main","workflow_dispatch",1,REPO_ID,r["created"],"completed",
+         ".github/workflows/fr-fixed-recovery-20261223.yml","FR fixed tariffs recovery 20261223"),"recovery_parent_run_identity")
+    jobs=all_items(get,f"actions/runs/{r['run']}/jobs?per_page=100","jobs")
+    matches=[j for j in jobs if j["name"]==job_name(sid)]
+    require(len(matches)==1,"recovery_parent_job")
+    j=matches[0]
+    require((j["id"],j["run_id"],j["head_sha"],j["status"],j["conclusion"])==
+        (r["job"],r["run"],r["head"],"completed","success"),"recovery_parent_job")
+    for step in ("Retain verified generation","Retain renewal provenance"):
+        selected=[s for s in j["steps"] if s["name"]==step]
+        require(len(selected)==1 and selected[0]["status"]=="completed" and selected[0]["conclusion"]=="success","recovery_parent_upload")
+    arts=all_items(get,f"actions/runs/{r['run']}/artifacts?per_page=100","artifacts")
+    def artifact(name,id,sha,size):
+        candidates=[a for a in arts if a["name"]==name]
+        require(len(candidates)==1,"recovery_parent_artifact_unique")
+        a=candidates[0];o=a["workflow_run"]
+        require(not a["expired"] and (a["id"],a["digest"],a["size_in_bytes"])==(id,"sha256:"+sha,size)
+            and (o["id"],o["head_sha"],o["head_branch"],o["repository_id"])==(r["run"],r["head"],"main",REPO_ID),
+            "recovery_parent_artifact_identity")
+        return a
+    arc=artifact(artifact_name(sid),r["artifact"],r["zip"],r["size"])
+    proof=artifact("tcc-v9-fixed-proof-FR_fixed_tariff_core",r["proof"],r["proofZip"],r["proofSize"])
+    raw=get(f"actions/artifacts/{proof['id']}/zip",binary=True)
+    require(len(raw)==r["proofSize"] and digest(raw)==r["proofZip"],"recovery_parent_proof_integrity")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(z.namelist()==["renewal-proof.json"] and z.testzip() is None
+            and not stat.S_ISLNK(z.infolist()[0].external_attr>>16),"recovery_parent_proof_zip")
+        p=json.loads(z.read("renewal-proof.json"))
+    require(p=={"source":sid,"recoveryRunId":r["run"],"recoveryHead":r["head"],"failedScheduleRunId":51332321825,
+         "parent":{"runId":47041317903,"jobId":146999019682,"artifactId":15687669464,
+             "artifactSetSha256":"2d5e8848d8b69f26201364c5ae710ec353858f6747ac2032793f08c61929c8a7","mode":"last_good"},
+         "result":{"source":sid,"status":"ok","artifactSetSha256":r["set"]},"publication":False},
+         "recovery_parent_proof_contract")
+    return run,j,arc
+
+def latest(current,sid,get=gh):
+    scheduled=_latest_schedule(current,sid,get)
+    if (sid=="FR:fixed_tariff_core" and current["created_at"]>RECOVERY_CORE["created"]
+            and (scheduled is None or scheduled[0]["created_at"]<RECOVERY_CORE["created"])):
+        return recovery_core(get)
+    return scheduled
+
 def restore(selected,out,spec,get=gh):
     run,job,a=selected
     raw=get("actions/artifacts/"+str(a["id"])+"/zip",binary=True)
@@ -127,6 +183,8 @@ def restore(selected,out,spec,get=gh):
         for name in names:
             p=out/safe_relative(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(name))
     state=verified_state(out,spec)
+    if run["id"]==RECOVERY_CORE["run"]:
+        require(sid=="FR:fixed_tariff_core" and artifact_digest(state)[0]==RECOVERY_CORE["set"],"recovery_parent_set")
     return {"runId":run["id"],"jobId":job["id"],"artifactId":a["id"],"artifactSetSha256":artifact_digest(state)[0],"mode":"last_good"}
 def bootstrap(out,spec,module):
     out.mkdir();stage=out/"staged";stage.mkdir()

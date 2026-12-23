@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,re,urllib.request,html
+import json,re,urllib.request,html,hashlib
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -10,10 +10,51 @@ REPORT=ROOT/"reports"/"fixed-tariff-refresh-france-core-latest.json"
 HIST.mkdir(parents=True,exist_ok=True)
 REPORT.parent.mkdir(parents=True,exist_ok=True)
 
-def fetch(url):
+# Preserve rendered tariff meaning before dropping HTML tags.
+# Never count prices inside obsolete/struck-through markup.
+from html.parser import HTMLParser
+class VisibleTariffText(HTMLParser):
+    VOID={"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
+    BLOCK={"p","div","section","li","br","h1","h2","h3","h4","td","tr"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.stack=[]; self.text=[]
+    def handle_starttag(self,tag,attrs):
+        attrs=dict(attrs); style=re.sub(r"\s+","",attrs.get("style","").lower())
+        blocked=tag in {"s","strike","del","script","style"} or "line-through" in style or "hidden" in attrs or attrs.get("aria-hidden")=="true"
+        if tag in self.BLOCK and not any(b for _,b in self.stack): self.text.append(" ")
+        if tag not in self.VOID: self.stack.append((tag,blocked))
+    def handle_endtag(self,tag):
+        for i in range(len(self.stack)-1,-1,-1):
+            if self.stack[i][0]==tag:
+                self.stack=self.stack[:i]; break
+        if tag in self.BLOCK and not any(b for _,b in self.stack): self.text.append(" ")
+    def handle_startendtag(self,tag,attrs):
+        self.handle_starttag(tag,attrs)
+        if tag not in self.VOID:self.handle_endtag(tag)
+    def handle_data(self,data):
+        if not any(b for _,b in self.stack):self.text.append(data)
+def visible_tariff_text(raw):
+    p=VisibleTariffText();p.feed(raw);p.close()
+    return re.sub(r"\s+"," ","".join(p.text).replace("\xa0"," ")).strip()
+def parse_lidl_plus(text):
+    # Source-specific bounded channel, not the unrelated standard-price rows.
+    blocks=re.findall(r"En utilisant l['’]application Lidl Plus\s*:\s*(.*?)\s*Autres options\s*:",text,re.I|re.S)
+    if len(blocks)!=1: raise ValueError("lidl_plus_scope_missing_or_duplicate")
+    scope=blocks[0]
+    if len(scope)>1200: raise ValueError("lidl_plus_scope_bound")
+    prices={}
+    for mode in ("AC","DC"):
+        pattern=rf"Sur une borne de type {mode}\s*:\s*([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h\s*\(prolongement exceptionnel du prix\)"
+        values=re.findall(pattern,scope,re.I)
+        if len(values)!=1:raise ValueError("lidl_plus_active_promotion_not_unique")
+        prices[mode]=sanity(num(values[0]))
+    return prices,{"parser":"lidl-plus-visible-promotion-v2","scopeSha256":hashlib.sha256(scope.encode()).hexdigest(),"rates":prices,"promotion":"prolongement exceptionnel du prix"}
+
+def fetch(url,*,visible=False):
     req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"text/html,*/*"})
     with urllib.request.urlopen(req,timeout=30) as r:
         raw=r.read().decode("utf-8","ignore")
+    if visible:return visible_tariff_text(raw)
     txt=re.sub(r"<script[^>]*>.*?</script>"," ",raw,flags=re.I|re.S)
     txt=re.sub(r"<style[^>]*>.*?</style>"," ",txt,flags=re.I|re.S)
     txt=re.sub(r"<[^>]+>"," ",txt)
@@ -68,21 +109,14 @@ try:
     standard_url="https://www.lidl.fr/c/tarifs-bornes/s10027299"
     promo_url="https://www.lidl.fr/c/e-mobilite-faq/s10037617"
     t=fetch(standard_url)
-    promo_t=fetch(promo_url)
+    promo_t=fetch(promo_url,visible=True)
 
     ac=sanity(find_one(t,[r"AC\s*[:\-]?\s*([0-9]+[,.][0-9]+)\s*€\s*par\s*kWh",r"AC\s*[:\-]?\s*([0-9]+[,.][0-9]+)\s*€.*?kWh"],"lidl standard AC"))
     dc=sanity(find_one(t,[r"DC\s*[:\-]?\s*([0-9]+[,.][0-9]+)\s*€\s*par\s*kWh",r"DC\s*[:\-]?\s*([0-9]+[,.][0-9]+)\s*€.*?kWh"],"lidl standard DC"))
 
-    promo_ac=sanity(find_one(promo_t,[
-        r"application\s+Lidl\s+Plus.*?borne\s+de\s+type\s+AC.*?([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h",
-        r"type\s+AC\s*:.*?([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h"
-    ],"lidl plus AC"))
-    promo_dc=sanity(find_one(promo_t,[
-        r"application\s+Lidl\s+Plus.*?borne\s+de\s+type\s+DC.*?([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h",
-        r"type\s+DC\s*:.*?([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h"
-    ],"lidl plus DC"))
-
-    promo_label="prolongement exceptionnel du prix" if re.search(r"prolongement\s+exceptionnel\s+du\s+prix",promo_t,re.I) else "official Lidl Plus promotional price"
+    promo,plus_evidence=parse_lidl_plus(promo_t)
+    promo_ac,promo_dc=promo["AC"],promo["DC"]
+    promo_label="prolongement exceptionnel du prix"
 
     for rel,mode in [
       ("data/operator_direct/lidl_tariff_rules_france.json","rules"),
@@ -121,7 +155,7 @@ try:
         results.append({
             "operator":"Lidl France","path":rel,
             "status":"changed" if changed else "unchanged",
-            "values":{"standard":{"AC":ac,"DC":dc},"lidlPlus":{"AC":promo_ac,"DC":promo_dc,"active":True}}
+            "values":{"standard":{"AC":ac,"DC":dc},"lidlPlus":{"AC":promo_ac,"DC":promo_dc,"active":True}},"plusEvidence":plus_evidence
         })
 except Exception as e:
     results.append({"operator":"Lidl France","status":"failed_keep_last_valid","error":str(e)})

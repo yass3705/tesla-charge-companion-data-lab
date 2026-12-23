@@ -43,7 +43,7 @@ def seeds_and_pages(base: Path):
         ep.append(f"Charge {label} Abonné à la carte {carte} Non abonné {euro(row['nonSubscriberEurPerKwh'])} € TTC / kWh")
     pages = {
         "tarifs-bornes": f"AC {euro(direct['AC']['eurPerKwh'])} € par kWh DC {euro(direct['DC']['eurPerKwh'])} € par kWh",
-        "e-mobilite-faq": f"prolongement exceptionnel du prix application Lidl Plus borne de type AC {euro(promo['AC']['eurPerKwh'])} € par kWh application Lidl Plus borne de type DC {euro(promo['DC']['eurPerKwh'])} € par kWh",
+        "e-mobilite-faq": f"En utilisant l’application Lidl Plus : Sur une borne de type AC : {euro(promo['AC']['eurPerKwh'])} € par kWh (prolongement exceptionnel du prix) Sur une borne de type DC : {euro(promo['DC']['eurPerKwh'])} € par kWh (prolongement exceptionnel du prix) Autres options : Sur une borne de type AC : {euro(direct['AC']['eurPerKwh'])} € par kWh Sur une borne de type DC : {euro(direct['DC']['eurPerKwh'])} € par kWh",
         "stations-e.com": f"Bornes 22AC ou 24DC {euro(stations['ac22OrDc24EurPerKwh'])} € / kWh Bornes 50DC {euro(stations['dc50EurPerKwh'])} € / kWh",
         "eborn.fr": " ".join(ep),
     }
@@ -86,6 +86,35 @@ class FranceFixedCoreTests(unittest.TestCase):
 
             self.assertEqual(run_source(source, base / "artifacts", attempts=1, runner=process)["status"], "ok")
 
+
+    def test_struck_prices_excluded_from_exact_app_scope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);seeds,pages=seeds_and_pages(base)
+            pages["e-mobilite-faq"] = """
+                <p>En utilisant l'application Lidl Plus :</p>
+                <p>Sur une borne de type AC : <del><strong>0,29€ par kW/h</strong></del> 0,18€ par kW/h (prolongement exceptionnel du prix)</p>
+                <p>Sur une borne de type DC : <span style="text-decoration: line-through">0,39€ par kW/h</span> 0,29€ par kW/h (prolongement exceptionnel du prix)</p>
+                <p>Autres options :</p><p>Sur une borne de type AC : 0,29€ par kW/h</p><p>Sur une borne de type DC : 0,39€ par kW/h</p>
+            """
+            out=base/"price"
+            france_fixed_core.run(out,seeds=seeds,runner=runner_for(pages))
+            report=france_fixed_core.validate_output(out,seeds)
+            self.assertEqual([x["status"] for x in report["results"]],["changed","changed","unchanged","unchanged"])
+            for p,k in [(france_fixed_core.DATA[0],["lidlPlusActiveOffer"]),(france_fixed_core.DATA[1],["operatorDirect","lidlPlusActiveOffer"])]:
+                d=json.loads((out/p).read_text())
+                for field in k:d=d[field]
+                self.assertEqual((d["AC"]["eurPerKwh"],d["DC"]["eurPerKwh"]),(.18,.29))
+            report["results"][0]["plusEvidence"]["rates"]["AC"]=.19
+            (out/france_fixed_core.REPORT).write_text(json.dumps(report))
+            with self.assertRaisesRegex(ValueError,"scope unverified"):
+                france_fixed_core.validate_output(out,seeds)
+
+    def test_missing_app_scope_not_filled_by_standard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);seeds,pages=seeds_and_pages(base)
+            pages["e-mobilite-faq"]=pages["tarifs-bornes"]
+            with self.assertRaises(RuntimeError):
+                france_fixed_core.run(base/"price",seeds=seeds,runner=runner_for(pages))
     def test_reviewed_stations_e_delta_only_with_exact_history(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -41,6 +42,35 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
             before.pop(key, None)
             after.pop(key, None)
         if before == after and row.get("status") == "unchanged":
+            continue
+        if index in (0,1) and row.get("status")=="changed":
+            evidence=row.get("plusEvidence")
+            values=row.get("values",{})
+            if (not isinstance(evidence,dict) or set(evidence)!={"parser","scopeSha256","rates","promotion"}
+                    or evidence["parser"]!="lidl-plus-visible-promotion-v2"
+                    or evidence["promotion"]!="prolongement exceptionnel du prix"
+                    or re.fullmatch(r"[a-f0-9]{64}",evidence["scopeSha256"]) is None
+                    or set(evidence["rates"])!={"AC","DC"}
+                    or any(type(v) not in (int,float) or not .01<=v<=5 for v in evidence["rates"].values())
+                    or values.get("lidlPlus")!={**evidence["rates"],"active":True}
+                    or any(rows[i].get("plusEvidence")!=evidence or rows[i].get("values")!=values for i in (0,1))):
+                raise ValueError("Lidl Plus current promotion scope unverified")
+            std="directPayment" if index==0 else "operatorDirect.standard"
+            plus="lidlPlusActiveOffer" if index==0 else "operatorDirect.lidlPlusActiveOffer"
+            def get(obj,key):
+                for part in key.split("."):obj=obj[part]
+                return obj
+            expected=json.loads(json.dumps(before))
+            # Only the observed Plus quoted rates, never a changed plan, tariff label,
+            # standard rate, validity, access, fees or eMSP policy.
+            for mode in ("AC","DC"):
+                get(expected,plus)[mode]["eurPerKwh"]=evidence["rates"][mode]
+                if get(expected,std)[mode]["eurPerKwh"]!=values["standard"][mode]:
+                    raise ValueError("Lidl standard scope changed")
+            if after!=expected or get(after,plus)["active"] is not True:
+                raise ValueError("Lidl Plus fields changed outside scoped rate evidence")
+            keys=[std+".AC.eurPerKwh",std+".DC.eurPerKwh",plus+".AC.eurPerKwh",plus+".DC.eurPerKwh",plus+".active"]
+            expected_history[path.stem+".jsonl"]=({k:get(before,k) for k in keys},{k:get(after,k) for k in keys})
             continue
         if path != STATIONS or row.get("status") != "changed":
             raise ValueError("France core archived tariff changed\n" + emit_contract("fixed_core_seed_changed", sourceIndex=index))
