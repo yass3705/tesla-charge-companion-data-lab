@@ -47,5 +47,6 @@ export async function stageNational({view,proposal,parent,base,dest,issuerRoot,n
   generation:view.generation,journal:view.journalCommit,chain:view.chain,eventChain:view.eventChain,
   nativeRef:'refs/heads/ev-fr-national-v2/'+view.generation,run:target.run,
   inventoryCommit:view.inventoryCommit,inventoryPin:view.inventoryPin,geometryPin:view.geometryPin,selectionPin:view.selectionPin,
-  issuer:issuerPin,foundation:foundationPin,consumerCommit:consumerPin,consumer:TCC_CONSUMER};
+  issuer:issuerPin,foundation:foundationPin,consumerCommit:consumerPin,consumer:TCC_CONSUMER,
+  ...(unknown.length?{unknownNationalPricePolicy:unknown[0].nationalStatusProof.schema,unknownNationalPriceProofs:unknown.map(x=>x.nationalStatusProof)}:{})};
 }
