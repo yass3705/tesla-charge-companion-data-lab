@@ -13,12 +13,13 @@ import unicodedata
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from v9_rebuild.failure_diagnostics import emit_contract
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36"
 
 SOURCES = {
     "pricing": "https://driveco.com/borne-recharge-voiture-electrique/",
-    "drivers": "https://driveco.com/conducteurs/",
+    "drivers": "https://driveco.com/funnel-b2c-step-1-fr-new/",
     "howTo": "https://driveco.com/comment-recharger-borne-de-recharge-driveco/",
     "terms": "https://driveco.com/cgvu/",
     "inventoryDataset": "https://www.data.gouv.fr/datasets/liste-des-bornes-de-recharge-ouvertes-au-public",
@@ -115,6 +116,8 @@ def parse_inventory(raw: bytes) -> dict:
     except csv.Error:
         reader = csv.DictReader(io.StringIO(text), delimiter=";")
     rows = list(reader)
+    if not rows:
+        raise RuntimeError("DRIVECO inventory CSV empty")
     if reader.fieldnames is None or not any(name in reader.fieldnames for name in ("id_pdc_itinerance", "id_station_itinerance", "id_pdc_local", "id_station_local")):
         raise RuntimeError("DRIVECO inventory CSV has no usable station or EVSE identifier column")
 
@@ -157,14 +160,39 @@ def parse_inventory(raw: bytes) -> dict:
             if len(preferred) >= 3:
                 break
 
+    dates = []
+    for row in rows:
+        raw_date = first_matching(row, ("date_maj", "date_de_mise_a_jour", "date_mise_a_jour"))
+        if raw_date:
+            try:
+                observed = datetime.fromisoformat(raw_date[:10]).date()
+                if observed <= datetime.now(timezone.utc).date(): dates.append(observed.isoformat())
+            except ValueError:
+                pass
     return {
         "rowCount": len(rows),
         "publisher": "DRIVECO",
-        "publisherLastUpdateKnown": "2026-07-21",
-        "freshnessStatus": "official_static_inventory_recent_not_live_availability",
+        "publisherLastUpdateKnown": None,
+        "latestRowUpdateObserved": max(dates) if dates else None,
+        "freshnessStatus": "official_static_inventory_observation_not_live_availability",
         "samples": preferred[:3],
     }
 
+
+
+def parse_reference_pricing(text):
+    """Only labelled consumer references; explicitly never station rates."""
+    n=norm(text)
+    pattern=(r"a chacun son rythme\s+recharge lente\s+.{1,200}?\s+(\d+[,.]\d+)\s*€\s*/\s*kwh\s+"
+             r"recharge rapide\s+.{1,200}?\s+(\d+[,.]\d+)\s*€\s*/\s*kwh\s+"
+             r"recharge ultra rapide\s+.{1,200}?\s+(\d+[,.]\d+)\s*€\s*[-–—]\s*(\d+[,.]\d+)\s*€\s*/\s*kwh")
+    rows=re.findall(pattern,n)
+    if len(rows)!=1: raise RuntimeError("Missing or ambiguous DRIVECO labelled reference pricing")
+    a,b,c,d=[float(v.replace(",",".")) for v in rows[0]]
+    if not (0<a<5 and 0<b<5 and 0<c<=d<5): raise RuntimeError("Invalid DRIVECO reference price")
+    return {"classification":"operator_published_reference_not_station_guarantee",
+            "slow":{"eurPerKwh":a},"fast":{"eurPerKwh":b},"ultraFast":{"eurPerKwhMin":c,"eurPerKwhMax":d},
+            "mustNotReplaceExactStationPrice":True}
 
 def main() -> None:
     ap = argparse.ArgumentParser()
@@ -175,12 +203,15 @@ def main() -> None:
 
     texts: dict[str, str] = {}
     statuses: dict[str, int] = {}
+    hashes = {}
     inventory_raw: bytes | None = None
-    for key, url in SOURCES.items():
+    for source_index, (key, url) in enumerate(SOURCES.items()):
         status, raw, charset = fetch(url)
         if status != 200:
             raise RuntimeError(f"{key}: HTTP {status}")
         statuses[key] = status
+        hashes[key] = hashlib.sha256(raw).hexdigest()
+        emit_contract("manifest_http", sourceIndex=source_index, httpStatus=status, retryPass=1, phase="response")
         if key == "inventoryCsv":
             inventory_raw = raw
         else:
@@ -191,11 +222,7 @@ def main() -> None:
     how_to = texts["howTo"]
     terms = texts["terms"]
 
-    for value in ("0.39", "0.51"):
-        if not find_price(pricing, value):
-            raise RuntimeError(f"DRIVECO published reference price {value} EUR/kWh not found")
-    if not find_price_range(pricing, "0.55", "0.59"):
-        raise RuntimeError("DRIVECO published ultrafast 0.55-0.59 EUR/kWh range not found")
+    reference = parse_reference_pricing(pricing)
 
     require_any(drivers, ("chaque borne possede sa propre grille tarifaire",), "DRIVECO station-specific tariff")
     require_any(drivers, ("affiches avant le demarrage de la recharge", "affiche avant le demarrage de la recharge"), "DRIVECO pre-charge price display")
@@ -217,7 +244,7 @@ def main() -> None:
     )
     require_any(
         terms,
-        ("duree inferieure a deux minutes", "moins de 500 wh"),
+        ("duree inferieure a deux minutes et ayant donne lieu a la delivrance de moins de 500 wh",),
         "DRIVECO short-session billing exemption",
     )
 
@@ -231,13 +258,7 @@ def main() -> None:
             "stationLevelPriceLookupRequiredForExactSimulation": True,
             "reason": "DRIVECO publishes consumer reference prices but explicitly states that each charger has its own tariff grid and exact pricing is shown before charging.",
         },
-        "publishedReferencePricing": {
-            "classification": "operator_published_reference_not_station_guarantee",
-            "slow": {"eurPerKwh": 0.39},
-            "fast": {"eurPerKwh": 0.51},
-            "ultraFast": {"eurPerKwhMin": 0.55, "eurPerKwhMax": 0.59},
-            "mustNotReplaceExactStationPrice": True,
-        },
+        "publishedReferencePricing": reference,
         "operatorDirect": {
             "application": {"available": True, "exactStationPriceShownBeforeCharge": True},
             "qrWebPortal": {"available": True, "exactStationPriceShownBeforeCharge": True},
@@ -293,17 +314,17 @@ def main() -> None:
             "officialOnly": True,
             "drivecoOfficialPages": True,
             "technicalInventoryPublishedByDrivecoOnDataGouv": True,
-            "sources": [{"key": key, "url": url, "httpStatus": statuses.get(key)} for key, url in SOURCES.items()],
+            "sources": [{"key": key, "url": url, "httpStatus": statuses.get(key), "rawSha256": hashes[key]} for key, url in SOURCES.items()],
             "relevantTariffFingerprintSha256": fingerprint,
         },
         "publicationStatus": "candidate_validated_source",
         "notes": [
-            "Do not use the 0.39/0.51/0.55-0.59 EUR/kWh consumer references as universal station tariffs.",
+            "Do not use consumer references as universal station tariffs.",
             "Exact DRIVECO direct price must be resolved from the selected charge point before simulation.",
             "Third-party badge pricing belongs to the eMSP and must remain separate from DRIVECO direct pricing.",
             "Extended-parking fees and local parking penalties require station/site-level resolution.",
             "Sessions shorter than two minutes AND delivering less than 500 Wh are not billed, except abusive/misused service.",
-            "The official static IRVE inventory is recent but is not live availability.",
+            "The publisher static IRVE file must not be interpreted as live availability or as freshly updated by the retrieval timestamp.",
         ],
     }
 
@@ -311,7 +332,7 @@ def main() -> None:
     summary = (
         "# DRIVECO France official check\n\n"
         "- Guaranteed national tariff: **none**; exact station lookup required.\n"
-        "- Published consumer references: **0.39 / 0.51 / 0.55-0.59 EUR/kWh**.\n"
+        f"- Published consumer references: **{reference['slow']['eurPerKwh']:.2f} / {reference['fast']['eurPerKwh']:.2f} / {reference['ultraFast']['eurPerKwhMin']:.2f}-{reference['ultraFast']['eurPerKwhMax']:.2f} EUR/kWh**.\n"
         "- Direct access: **app, QR/web, bank card where present, DRIVECO badge, Autocharge where configured**.\n"
         "- Third-party badge: **eMSP roaming price**, not DRIVECO direct.\n"
         "- Preauthorization: **amount shown per flow**, no network-wide amount asserted.\n"
