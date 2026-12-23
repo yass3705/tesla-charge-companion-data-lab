@@ -127,12 +127,13 @@ jobs:
             test ! -f "$tmp/$mode/manifest.json"
           done
           grep -Fx 'TCC_ELECTRA_CENSUS=electra_duplicate_location:200:1' "$tmp/overlap.log"
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_identity_drift_partial' "$tmp/overlap.log"
           test -f "$tmp/overlap/partial-source-locations.json.gz"
           TMP="$tmp" python - <<'PY'
           import json, gzip, os
           from pathlib import Path
           partial=json.loads(gzip.decompress((Path(os.environ['TMP'])/'overlap/partial-source-locations.json.gz').read_bytes()))
-          assert partial['mode']=='partial_non_publishable'
+          assert partial['mode']=='partial_non_publishable' and partial['checkpointReason']=='identity_drift_partial'
           assert [x['id'] for x in partial['locations']]==['1']
           PY
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_page_incomplete' "$tmp/malformed.log"
@@ -187,6 +188,35 @@ jobs:
               assert retained.read_bytes()==fixture.read_bytes()
               assert old.read_bytes()==b'old preserved'
               assert sorted(x.name for x in old.parent.iterdir())==['old-valid']
+          # The same small-gap case becomes an explicit partial; attempts>1
+          # must not trigger another national/global source pass.
+          overlap=Path(os.environ['TMP'])/'overlap/partial-source-locations.json.gz'
+          assert validate_review_checkpoint(overlap)['smallIdentityDrift'] is True
+          from types import SimpleNamespace
+          for reason in ('electra_identity_drift_partial','electra_access_denied','electra_rate_limited','electra_collection_deadline'):
+              with tempfile.TemporaryDirectory() as name:
+                  out=Path(name); calls=[]
+                  source=next(x for x in read_sources() if x['id']=='FR:electra_platform')
+                  old=out/'objects/FR_electra_platform/old-valid'
+                  old.parent.mkdir(parents=True)
+                  old.write_bytes(b'old preserved')
+                  def stop_once(cmd,**kwargs):
+                      calls.append(cmd)
+                      if reason=='electra_identity_drift_partial':
+                          staged=Path(cmd[cmd.index('--out')+1]);file=staged/OUTPUT/overlap.name
+                          file.parent.mkdir(parents=True,exist_ok=True)
+                          shutil.copy2(overlap,file)
+                      return SimpleNamespace(returncode=1,stderr='TCC_ELECTRA_FAILURE='+reason)
+                  result=run_source(source,out,attempts=2,runner=stop_once)
+                  assert len(calls)==1 and result['attempts']==1 and result['reason']==reason
+                  if reason=='electra_identity_drift_partial':
+                      assert result['status']=='partial' and result['reviewCheckpoint']['smallIdentityDrift']
+                      retained=out/'failures/FR_electra_platform/attempt-1'/overlap.name
+                      assert retained.read_bytes()==overlap.read_bytes()
+                      assert 'artifact' not in result
+                  else: assert result['status']=='failed'
+                  assert old.read_bytes()==b'old preserved'
+                  assert sorted(x.name for x in old.parent.iterdir())==['old-valid']
           PY
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/401.log"
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/403.log"

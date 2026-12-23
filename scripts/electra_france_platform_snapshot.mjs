@@ -247,7 +247,7 @@ function failProviderStop(){
   failureCode(pageFailure(providerStop));
 }
 function failureCode(code){
-  const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape','electra_collection_deadline']);
+  const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape','electra_collection_deadline','electra_identity_drift_partial']);
   if(!allowed.has(code))throw new Error('Unexpected collector failure category');
   emitFailureCounts();
   console.error('TCC_ELECTRA_FAILURE='+code);
@@ -323,8 +323,12 @@ const contiguous=offsetCounts.size===expectedOffsets&&Array.from({length:expecte
 if(!contiguous||ids.size!==total){rejectPage('electra_pagination_total','electra_coverage_gap');}
 console.error('TCC_ELECTRA_COVERAGE='+[initialTotal,minObserved,maxObserved,total??0,ids.size,offsetCounts.size,totalPages].join(':'));
 if(failures.length){
-  // Completed observations remain review-only even when other pages time out or fail.
-  writeCheckpoint(failures.some(r=>r.code==='electra_collection_deadline')?'collection_deadline':'coverage_incomplete',true);
+  // A full offset traversal with only a small live identity drift is a
+  // reviewable partial, not a transport failure or a stable snapshot.
+  const onlyIdentityDrift=contiguous&&[...failureCounts.keys()].every(k=>k==='electra_duplicate_location:200'||k==='electra_coverage_gap:200');
+  const smallIdentityDrift=onlyIdentityDrift&&Number.isSafeInteger(total)&&duplicateIds<=maxDrift&&Math.abs(ids.size-total)<=maxDrift;
+  writeCheckpoint(smallIdentityDrift?'identity_drift_partial':failures.some(r=>r.code==='electra_collection_deadline')?'collection_deadline':'coverage_incomplete',true);
+  if(smallIdentityDrift)failureCode('electra_identity_drift_partial');
   const codes=failures.map(r=>r.code);
   failureCode(['electra_access_denied','electra_rate_limited','electra_collection_deadline','electra_transport_error','electra_page_incomplete','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
 }

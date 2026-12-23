@@ -52,7 +52,24 @@ def validate_review_checkpoint(path: Path) -> dict:
                 or not any(re.search(r"combo|ccs|type.?2|schuko", str(v), re.I) for v in location.get("connectorTypes") or [])):
             raise ValueError("Invalid location in Electra provisional checkpoint")
         seen.add(key)
-    return {"sha256": _digest(path), "locationCount": len(locations), "pagesRead": read, "pagesExpected": expected}
+    fields = ("initialTotal", "minObserved", "maxObserved", "terminalTotal", "uniqueLocations", "duplicates")
+    values = [coverage.get(k) for k in fields]
+    small = False
+    if all(type(v) is int and v >= 0 for v in values):
+        initial, low, high, terminal, unique, duplicates = values
+        drift = max(2, (initial + 999) // 1000)
+        small = (data.get("checkpointReason") == "identity_drift_partial"
+                 and read == expected == max(1, (high+99)//100)
+                 and sorted(offsets) == list(range(0, expected*100, 100))
+                 and low <= initial <= high and low <= terminal <= high
+                 and abs(low-initial) <= drift and abs(high-initial) <= drift
+                 and duplicates <= drift and abs(unique-terminal) <= drift
+                 and (duplicates > 0 or unique != terminal))
+    return {"sha256": _digest(path), "locationCount": len(locations), "pagesRead": read,
+            "pagesExpected": expected, "smallIdentityDrift": small,
+            "checkpointReason": data.get("checkpointReason") if data.get("checkpointReason") in {
+                "in_progress", "collection_deadline", "coverage_incomplete", "identity_drift_partial",
+                "provider_refusal", "collection_finished_unvalidated"} else "unknown"}
 
 
 def validate_output(out: Path) -> dict:
@@ -169,7 +186,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     retry = re.search(r"^TCC_ELECTRA_RETRY_AFTER_SECONDS=([0-9]{1,15})$", stderr, re.MULTILINE)
     if retry:
         diagnostic["retryAfterSeconds"] = int(retry.group(1))
-    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error|electra_duplicate_offset|electra_invalid_identity|electra_duplicate_location|electra_coverage_gap|electra_collection_deadline|electra_wrapper_deadline)"
+    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error|electra_duplicate_offset|electra_invalid_identity|electra_duplicate_location|electra_coverage_gap|electra_collection_deadline|electra_wrapper_deadline|electra_identity_drift_partial)"
     census = {}
     for category, status, count in re.findall(
             rf"^TCC_ELECTRA_CENSUS={categories}:(0|[1-5][0-9][0-9]):([1-9][0-9]{{0,8}})$",

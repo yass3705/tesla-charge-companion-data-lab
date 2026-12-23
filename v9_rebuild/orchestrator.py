@@ -34,7 +34,7 @@ def collector_failure_reason(source_id: str, stderr: str) -> str:
         return "collector_exit_nonzero"
     allowed = {"electra_rate_limited", "electra_access_denied", "electra_transport_error",
                "electra_pagination_total", "electra_page_incomplete", "electra_page_failed", "electra_source_shape",
-               "electra_collection_deadline", "electra_wrapper_deadline"}
+               "electra_collection_deadline", "electra_wrapper_deadline", "electra_identity_drift_partial"}
     codes = [line.removeprefix("TCC_ELECTRA_FAILURE=") for line in (stderr or "").splitlines()
              if line.startswith("TCC_ELECTRA_FAILURE=")]
     return codes[0] if codes and all(code == codes[0] for code in codes) and codes[0] in allowed else "collector_exit_nonzero"
@@ -1161,6 +1161,22 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
             output = staged / spec["output_file"]
             if completed.returncode != 0:
                 reason = collector_failure_reason(source_id, completed.stderr)
+                if electra_france_module:
+                    # An Electra run scans thousands of global pages to collect
+                    # France. Never repeat the entire scan mechanically within
+                    # this invocation, particularly after provider refusal.
+                    if reason == "electra_identity_drift_partial":
+                        from v9_rebuild.electra_france import validate_review_checkpoint
+                        partial = staged / "data/platforms/electra/france/partial-source-locations.json.gz"
+                        try:
+                            info = validate_review_checkpoint(partial)
+                            if not info["smallIdentityDrift"]:
+                                raise ValueError("Partial identity-drift proof incomplete")
+                            return {"source": source_id, "status": "partial", "reason": reason,
+                                    "attempts": attempt, "reviewCheckpoint": info}
+                        except (ValueError, KeyError, TypeError, OSError, AttributeError):
+                            reason = "collector_checkpoint_invalid"
+                    return {"source": source_id, "status": "failed", "reason": reason, "attempts": attempt}
                 if checkpoint_module and (output.is_file() or status_module or (waat_monta_module and any((staged / f"data/shards/waat_monta_shard_{index}.json.gz").is_file() for index in range(4)))):
                     from v9_rebuild.electroverse import validate_state
                     from v9_rebuild.electroverse_status import validate_partial
@@ -1792,6 +1808,8 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
             }
         except subprocess.TimeoutExpired:
             reason = "collector_timeout"
+            if electra_france_module:
+                return {"source": source_id, "status": "failed", "reason": reason, "attempts": attempt}
         finally:
             if staged.exists() and staged.name.startswith("attempt-"):
                 if belib_module and (staged / "reports/belib/latest_diagnostic.json").is_file():
