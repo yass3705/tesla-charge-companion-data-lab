@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs, reve_job_succeeded
+from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs, reve_job_succeeded, inherited_wait
 from reve_dispatch import advance, send
 
 REPO_ID = 1339783323
@@ -146,6 +146,36 @@ def handoff(parent, *, polls=6, run=advance, queue=bound_runs, dispatch=send,
     return follow(parent, polls=8)
 
 
+def eligible_inherited_wait(parent, *, runs=visible_runs, report=report_for,
+                            job_ok=reve_job_succeeded, now=lambda: datetime.now(timezone.utc)):
+    """Find an eligible unchanged checkpoint descended from this already armed timer."""
+    rows = runs()
+    if not rows or any(r["status"] in ACTIVE for r in rows):
+        return None
+    latest = rows[0]
+    if latest["id"] == parent:
+        return None
+    # Reuse the same verified ZIP receipts in each lineage and cadence check.
+    cache = {}
+    def get(row):
+        if row["id"] not in cache:
+            cache[row["id"]] = report(row)
+        return cache[row["id"]]
+    for i, row in enumerate(rows):
+        if row.get("status") != "completed" or not job_ok(row):
+            return None
+        receipt, log = get(row)
+        if row["id"] == parent:
+            if i == 0 or receipt.get("state") != "partial" or type(log.get("requestsSucceeded")) is not int or log["requestsSucceeded"] <= 0:
+                return None
+            decision = decide(rows, now(), get, job_ok=job_ok)
+            if (decision.get("decision"), decision.get("run"), decision.get("requestsSucceeded")) == ("eligible", latest["id"], 0):
+                return latest["id"]
+            return None
+        if receipt.get("state") not in {"partial", "quota"} or not inherited_wait(rows[i:], receipt, log, get, job_ok):
+            return None
+    return None
+
 def require_timer():
     if not valid_timer(payload(f"environments/{ENVIRONMENT}")):
         raise ValueError("REVE environment must have an exact 62-minute wait timer")
@@ -160,7 +190,9 @@ def main(mode):
     parent = live_parent()
     if mode == "dispatch" and type(parent) is int and state.get("run") != parent:
         require_timer()
-        print(json.dumps(rearm_after(parent, polls=12), sort_keys=True))
+        inherited = eligible_inherited_wait(parent)
+        result = handoff(inherited) if inherited is not None else rearm_after(parent, polls=12)
+        print(json.dumps(result, sort_keys=True))
         return
     if not advancing(state, parent):
         print(json.dumps({"decision": "no_handoff", "reason": state["decision"]}))
