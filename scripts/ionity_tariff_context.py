@@ -1,8 +1,8 @@
 """Preserve only public direct-charge business fields from already-read IONITY details."""
 import math,re
 FIELD=re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
-BUSINESS=re.compile(r"fee|price|pricing|tariff|cost|grace|blocking|parking|idle|occupancy",re.I)
-PRIVATE=re.compile(r"token|secret|credential|password|account|customer|email|telephone|session|authorization|subscription|subscriber|roaming|personal",re.I)
+BUSINESS=re.compile(r"fee|price|pricing|tariff|cost|grace|blocking|parking|idle|occupancy|^status$|^availability$|^isAvailable$|^isOperational$",re.I)
+PRIVATE=re.compile(r"token|secret|credential|password|account|customer|email|telephone|sessionId|authorization|subscription|subscriber|roaming|personal",re.I)
 # Multiple-price arrays may contain non-direct or personalised offers. Record their
 # presence but do not copy them into the direct evidence channel.
 MIXED={"prices","tariffs","pricing","tariff","price","priceList","tariffList","paymentMethods"}
