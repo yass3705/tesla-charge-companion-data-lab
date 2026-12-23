@@ -76,6 +76,28 @@ class BelibMigrationTests(unittest.TestCase):
                 self.assertFalse(Path("out/belib/belib_official_paris.json").exists())
             finally:os.chdir(original)
 
+
+    def test_scheduled_partial_pdf_provenance_on_later_failure(self):
+        from scripts import v9_residual_renewals as renewal
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/"fresh"
+            current={"id":123,"head_sha":"a"*40}
+            parent={"runId":456,"artifactId":789,"artifactSetSha256":"b"*64}
+            def fail(collection,old):
+                scope=collection/"staged/out/belib/pdf-scoped";scope.mkdir(parents=True)
+                (scope/"receipt.json").write_text(json.dumps({"status":"verified_public_pdf_tariffs","publication":False}))
+                raise RuntimeError("later HTML refusal")
+            with patch.dict(os.environ,{"GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"schedule","GITHUB_RUN_ID":"123","GITHUB_SHA":"a"*40}), \
+                 patch.object(sys,"argv",["v9_residual_renewals.py","--source","FR:belib","--out",str(out)]), \
+                 patch.object(renewal,"gh",return_value=current),patch.object(renewal,"identity",return_value=True), \
+                 patch.object(renewal,"latest",return_value=object()),patch.object(renewal,"restore",return_value=parent), \
+                 patch.object(renewal,"belib_advance",side_effect=fail):
+                with self.assertRaises(RuntimeError):renewal.main()
+            p=json.loads((out/"collection/staged/out/belib/pdf-scoped/provenance.json").read_text())
+            self.assertEqual(p["parent"],parent)
+            self.assertEqual(p["runId"],123)
+            self.assertFalse(p["publication"])
+            self.assertFalse((out/"collection/manifest.json").exists())
     def test_chain_transmits_tariff_to_real_station_builder_and_rejects_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)

@@ -65,7 +65,17 @@ def main():
     prior=latest(current,BELIB)
     proof=restore(prior,parent,S[BELIB]) if prior else bootstrap_belib(parent)
     os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
-    result=belib_advance(collection,parent)
+    try:
+        result=belib_advance(collection,parent)
+    except (RuntimeError,ValueError,OSError):
+        # A failed later HTML/inventory read must not erase the already valid
+        # independent public charging and booking PDF observations.
+        scope=collection/"staged/out/belib/pdf-scoped"
+        if (scope/"receipt.json").is_file():
+            write(scope/"provenance.json",{"source":BELIB,"runId":current["id"],"head":current["head_sha"],"parent":proof,"publication":False})
+            diagnostic=collection/"staged/reports/belib/latest_diagnostic.json"
+            if diagnostic.is_file():shutil.copy2(diagnostic,scope/"diagnostic.json")
+        raise
     write(a.out/"renewal-proof.json",{"parent":proof,"result":result,"publication":False})
     print(json.dumps(result))
 if __name__=="__main__":main()
