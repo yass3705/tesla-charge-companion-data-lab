@@ -1,0 +1,47 @@
+name: Qwello France public AFIR exact tariff evidence
+on:
+  push:
+    branches:
+      - qualify/qwello-public-afir-20261223
+    paths:
+      - scripts/qwello_public_afir_tariff.py
+      - tests/test_qwello_public_afir_tariff.py
+      - .github/workflows/qwello-public-afir.yml
+  pull_request:
+    paths:
+      - scripts/qwello_public_afir_tariff.py
+      - tests/test_qwello_public_afir_tariff.py
+      - .github/workflows/qwello-public-afir.yml
+  schedule:
+    - cron: "11 8 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: qwello-public-afir-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_qwello_public_afir_tariff.py -v
+  collect:
+    needs: offline
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 scripts/qwello_public_afir_tariff.py --collect --out "${RUNNER_TEMP}/qwello"
+      - name: Save raw data and exact France review receipt (never publish)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwello-public-afir-review
+          path: ${{ runner.temp }}/qwello
+          if-no-files-found: warn
+          retention-days: 30
