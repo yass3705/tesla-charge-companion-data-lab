@@ -1,0 +1,39 @@
+name: IRVE signed dynamic source offline schema
+on:
+  push:
+    branches: [review/fr-irve-status-archive-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          zip="$RUNNER_TEMP/irve.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17643258866/zip" > "$zip"
+          printf '%s  %s\n' 0bb64172fb17984ec7bf7c3647e8fd788cb49e32988cb2d04c04be3f6436d887 "$zip" | sha256sum -c
+          python3 - "$zip" <<'PY'
+          import hashlib,zipfile,sys,json,gzip
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None
+              for x in z.infolist():
+                  if x.is_dir():continue
+                  b=z.read(x)
+                  h=hashlib.sha256(b).hexdigest()
+                  print(x.filename,x.file_size,h)
+                  if h=='1c19ebc8ff68173f6692ac5065376eb1353e02fd32ecb3972c740e61b9c91a19':
+                      data=gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b
+                      try:
+                          v=json.loads(data)
+                          print('dynamic schema',type(v).__name__,len(v))
+                          print('keys',list(v)[:20] if isinstance(v,dict) else list(v[0]) if isinstance(v,list) and isinstance(v[0],dict) else None)
+                          if isinstance(v,dict):
+                              print('field shape',[(k,type(o).__name__,len(o) if isinstance(o,(list,dict)) else None,list(o[0]) if isinstance(o,list) and o and isinstance(o[0],dict) else None) for k,o in list(v.items())[:20]])
+                      except ValueError:
+                          print('dynamic csv header',data.splitlines()[0][:2000].decode('utf-8','replace'))
+          PY
