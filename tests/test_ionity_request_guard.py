@@ -29,4 +29,9 @@ class GuardTests(unittest.TestCase):
                 verified_map(list(range(20)),lambda _:request_json(URL,{},g),1,g)
         self.assertEqual(calls,[URL])
         self.assertEqual(g.report()["reason"],"provider_rate_limited")
+    def test_longest_wait_and_refusal_take_precedence(self):
+        g=Guard()
+        for reason,status,wait in [("provider_rate_limited",429,10),("provider_rate_limited",429,400),("provider_refused",403,None)]:
+            with self.assertRaises(AcquisitionStopped):g.stop(reason,status,wait)
+        self.assertEqual(g.report(),{"reason":"provider_refused","httpStatus":403,"retryAfterSeconds":400,"requestsStarted":0})
 if __name__=="__main__":unittest.main()
