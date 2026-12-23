@@ -27,6 +27,20 @@ def zip_member(path,expected,suffix):
         members=[n for n in archive.namelist() if n==suffix or n.endswith("/"+suffix)]
         assert len(members)==1
         return archive.read(members[0])
+def operator_proof(row,source,pdc):
+    names={label((source.get(k) or {}).get("name")) for k in ("cpo","operator")}
+    if label(row[5]) and label(row[5]) in names:return "exact_normalized_name"
+    # Verified legal French entity and network brand. Exact FRPD1 identity,
+    # location/address/profile checks are independently required downstream.
+    if label(row[5])=="powerdotfrance" and "powerdot" in names and norm(row[0]).startswith("FRPD1") and pdc.startswith("FRPD1"):
+        return "powerdot_france_verified_legal_brand"
+    return None
+def source_status_policy(evse):
+    raw=evse.get("status")
+    status=re.sub("[ _-]","",str(raw or "").upper())
+    if status in {"INOPERATIVE","OUTOFORDER","OUTOFSERVICE","OFFLINE","REMOVED","PLANNED"}:return "confirmed_nonactive"
+    if status in ACTIVE:return "observed_active"
+    return "unknown_no_availability_inference"
 def distance(s,row):
     g=s.get("coordinates") or {}
     vals=[g.get("latitude"),g.get("longitude"),row[3],row[4]]
@@ -201,12 +215,16 @@ def main():
         if len(irve[key])!=1:counts["irve_code_collision"]+=1;continue
         s,evse=rows[0];row,group=irve[key][0];p=profile(group)
         if not p:counts["incompatible_irve_profile"]+=1;continue
-        if not any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator")):counts["operator_conflict"]+=1;continue
+        operator_receipt=operator_proof(row,s,key)
+        if not operator_receipt:counts["operator_conflict"]+=1;continue
         if distance(s,row)>10:counts["coordinate_conflict"]+=1;continue
         if not active_irve(row,key):counts["irve_not_active"]+=1;continue
         if p[0] not in (s.get("connectorTypes") or []):counts["location_profile_conflict"]+=1;continue
         if not isinstance(s.get("maxPower"),(int,float)) or s["maxPower"]<p[1]*1000:counts["location_power_conflict"]+=1;continue
-        if (evse.get("status") or "").upper() not in ACTIVE:counts["source_status_not_active"]+=1;continue
+        state_policy=source_status_policy(evse)
+        if state_policy=="confirmed_nonactive":counts["source_status_confirmed_nonactive"]+=1;continue
+        if state_policy=="unknown_no_availability_inference":counts["source_status_unknown_price_only"]+=1
+        if operator_receipt!="exact_normalized_name":counts["operator_alias_identity_pass"]+=1
         counts["strict_identity_current"]+=1
         state="admitted" if any(not x[1] for x in offers[key]) else "held" if offers[key] else "missing"
         counts["strict_identity_"+state]+=1
@@ -251,23 +269,23 @@ def main():
                 row,group=irve[k][0];p=profile(group);evse=raw_codes[k][0][1]
                 sitechecks={"nameNormalized":label(s.get("name"))==label(entry["locationName"]),
                             "sourceCpo":label((s.get("cpo") or {}).get("name"))==label(entry["cpo"]),
-                            "irveOperator":any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator")),
+                            "irveOperator":bool(operator_proof(row,s,k)),
                             "gps10m":distance(s,row)<=10,"profilePower":bool(p and abs(p[1]-proof["powerKw"])<=1e-8),
                             "profileType":bool(p and p[0] in (s.get("connectorTypes") or [])),
-                            "irveActive":active_irve(row,k),"sourceActive":(evse.get("status") or "").upper() in ACTIVE}
+                            "irveActive":active_irve(row,k),"sourceNotConfirmedNonactive":source_status_policy(evse)!="confirmed_nonactive"}
                 identity_details={"sourceName":s.get("name"),"appName":entry["locationName"],"sourceCpo":(s.get("cpo") or {}).get("name"),
                                   "sourceOperator":(s.get("operator") or {}).get("name"),"irveOperator":row[5],
-                                  "distanceMeters":round(distance(s,row),2),"evseStatus":evse.get("status"),"profile":p,
+                                  "distanceMeters":round(distance(s,row),2),"evseStatus":evse.get("status"),"availabilityDisposition":source_status_policy(evse),"operatorProof":operator_proof(row,s,k),"profile":p,
                                   "sourceAddress":s.get("address"),"sourcePostcode":s.get("postalCode"),"sourceCity":s.get("city"),
                                   "irveStationFields":row[:8]}
                 if not all(sitechecks.values()):result="current_station_profile_not_proven"
                 elif len(offers[k])>1:result="existing_offer_collision"
                 elif any(not x[1] for x in offers[k]):result="already_admitted_preserve"
                 else:
-                    positive.append({"pdc":k,"station":row[0],"location":s["id"],"rateEurPerKwh":proof["rateEurPerKwh"],"screenshotSha256":entry["screenshotSha256"],"currentState":"held" if offers[k] else "missing",
+                    positive.append({"pdc":k,"station":row[0],"location":s["id"],"rateEurPerKwh":proof["rateEurPerKwh"],"screenshotSha256":entry["screenshotSha256"],"sourceStatus":evse.get("status"),"availabilityDisposition":source_status_policy(evse),"operatorProof":operator_proof(row,s,k),"currentState":"held" if offers[k] else "missing",
                                      **(rekey if rekey else {"tariffId":proof["chargeTariffId"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"scope":"exact_app_proof_same_complete_grid"})})
             proof_report.append({"pdc":k,"disposition":result,**({"economicEquivalence":rekey} if rekey else {}),**({"economicRekeyReason":rekey_reason} if rekey_reason else {}),**({"siteChecks":sitechecks,"identityDetails":identity_details} if sitechecks else {}),**({"gridDifference":difference} if difference else {})})
-    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates","groupReviewCandidates")},ensure_ascii=False,sort_keys=True))
     print("additiveCandidates",len(positive))
