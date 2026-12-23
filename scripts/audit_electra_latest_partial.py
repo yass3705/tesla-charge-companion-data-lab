@@ -208,7 +208,7 @@ def main():
     for s in locations:
         for evse in s.get("evses") or []:
             if key:=norm(evse.get("evseId")):raw_codes[key].append((s,evse))
-    counts=collections.Counter();group_counts=collections.Counter();admitted_grid=collections.Counter();admitted_scope=collections.Counter();positive=[];proof_report=[];group_candidates=[];changed_scope_rows=[]
+    counts=collections.Counter();group_counts=collections.Counter();admitted_grid=collections.Counter();admitted_scope=collections.Counter();positive=[];proof_report=[];group_candidates=[];changed_scope_rows=[];independent_anchor_rows=[]
     for key,rows in raw_codes.items():
         if len(rows)!=1:counts["source_code_collision"]+=1;continue
         if key not in irve:counts["no_exact_irve"]+=1;continue
@@ -237,6 +237,8 @@ def main():
             elif len(prev)!=1 or len([e for e in prev[0].get("evses") or [] if norm(e.get("evseId"))==key])!=1:grid_state="previous_source_identity_unproven"
             else:grid_state=site_grid_state(prev[0],s)
             admitted_grid[grid_state]+=1;admitted_scope[scope+":"+grid_state]+=1
+            if scope in ('user_electra_app_verified_per_power','powerdot_verified_acdc_family_exact_evse_connector_kind') and len(admitted)==1 and admitted[0][3]==s['id']:
+                independent_anchor_rows.append({'location':s['id'],'profile':p,'operator':(s.get('operator') or s.get('cpo') or {}).get('name'),'pdc':key,'grids':s.get('chargeTariffs') or [],'scope':scope})
             if scope in ("powerdot_verified_acdc_family_exact_evse_connector_kind","user_electra_app_verified_per_power") and grid_state=="policy_changed":
                 changed_scope_rows.append({"pdc":key,"station":row[0],"name":s.get("name"),"location":s["id"],"profile":p,"sourceStatus":evse.get("status"),"scope":scope,"servedOfferId":admitted[0][0],"servedPricing":admitted[0][4],"oldGrids":[grid_summary(t) for t in prev[0].get("chargeTariffs") or []],"currentGrids":[grid_summary(t) for t in s.get("chargeTariffs") or []]})
             continue
@@ -287,7 +289,24 @@ def main():
                     positive.append({"pdc":k,"station":row[0],"location":s["id"],"rateEurPerKwh":proof["rateEurPerKwh"],"screenshotSha256":entry["screenshotSha256"],"sourceStatus":evse.get("status"),"availabilityDisposition":source_status_policy(evse),"operatorProof":operator_proof(row,s,k),"currentState":"held" if offers[k] else "missing",
                                      **(rekey if rekey else {"tariffId":proof["chargeTariffId"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"scope":"exact_app_proof_same_complete_grid"})})
             proof_report.append({"pdc":k,"disposition":result,**({"economicEquivalence":rekey} if rekey else {}),**({"economicRekeyReason":rekey_reason} if rekey_reason else {}),**({"siteChecks":sitechecks,"identityDetails":identity_details} if sitechecks else {}),**({"gridDifference":difference} if difference else {})})
-    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"changedPriorIndependentScopeRows":changed_scope_rows,"appProofReview":proof_report,"additiveCandidates":positive}
+    anchor_index=collections.defaultdict(list)
+    for a in independent_anchor_rows:
+        for g in a["grids"]:
+            if g.get("chargeTariffId"):anchor_index[g["chargeTariffId"]].append((a,g))
+    reuse_counts=collections.Counter(); examples={}; same_id_operators=collections.Counter()
+    for c in group_candidates:
+        g=by_loc[c["location"]]["chargeTariffs"][0];matches=anchor_index.get(g["chargeTariffId"],[])
+        exact=[(a,h) for a,h in matches if canonical(economic_policy(g))==canonical(economic_policy(h))]
+        same_operator=[(a,h) for a,h in exact if label(c["operator"])==label(a["operator"])]
+        same_profile=[(a,h) for a,h in same_operator if c["profile"]==a["profile"]]
+        same_loc=[(a,h) for a,h in same_profile if c["location"]==a["location"]]
+        reuse_counts.update({"same_id":bool(matches),"same_id_economic_profile":bool(exact),"same_id_economic_same_operator":bool(same_operator),"same_id_economic_same_operator_profile":bool(same_profile),"same_location":bool(same_loc)})
+        if matches:same_id_operators[c["operator"]]+=1
+        sig=(c["operator"],tuple(c["profile"]),g["chargeTariffId"]);ex=examples.setdefault(sig,{"candidateRows":0,"locations":set(),"example":c})
+        ex["candidateRows"]+=1;ex["locations"].add(c["location"])
+    example_summary=[{**x,"locations":len(x["locations"])} for x in examples.values()]
+    example_summary.sort(key=lambda x:(-x["candidateRows"],x["example"]["operator"]))
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"scopeAnchorReuse":dict(reuse_counts),"scopeAnchorReuseOperators":dict(same_id_operators),"representativeExamples":example_summary,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"changedPriorIndependentScopeRows":changed_scope_rows,"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates","groupReviewCandidates")},ensure_ascii=False,sort_keys=True))
     print("additiveCandidates",len(positive))
