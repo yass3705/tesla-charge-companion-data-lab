@@ -32,6 +32,27 @@ def distance(s,row):
     vals=[g.get("latitude"),g.get("longitude"),row[3],row[4]]
     if any(type(x) not in (int,float) or not math.isfinite(x) for x in vals):return float("inf")
     return 111320*math.hypot(vals[0]-vals[2],(vals[1]-vals[3])*math.cos(math.radians(vals[2])))
+def normalized_restrictions(value):
+    if not isinstance(value,dict):return {} if value is None else value
+    out={k:v for k,v in value.items() if v not in (None,"",[])}
+    if isinstance(out.get("dayOfWeek"),list) and set(out["dayOfWeek"])=={"MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"}:
+        out.pop("dayOfWeek")
+    return out
+def tariff_policy(t):
+    # currentPricePerKwh is instantaneous display metadata. Preserve all policy
+    # components, meaningful restrictions, ordering and other top-level fields.
+    result={k:v for k,v in t.items() if k not in ("currentPricePerKwh","elements")}
+    result["elements"]=[{**e,"restrictions":normalized_restrictions(e.get("restrictions"))} for e in t.get("elements") or []]
+    return result
+def site_grid_state(old,current):
+    a=old.get("chargeTariffs") or [];b=current.get("chargeTariffs") or []
+    ids=lambda rows:[t.get("chargeTariffId") for t in rows]
+    if not a or not b or not all(ids(a)+ids(b)) or len(set(ids(a)))!=len(a) or len(set(ids(b)))!=len(b):
+        return "grid_missing_or_ambiguous"
+    sa=sorted(a,key=lambda t:t["chargeTariffId"]);sb=sorted(b,key=lambda t:t["chargeTariffId"])
+    if canonical(sa)==canonical(sb):return "raw_identical"
+    if canonical([tariff_policy(t) for t in sa])==canonical([tariff_policy(t) for t in sb]):return "policy_identical_metadata_or_null_shape"
+    return "policy_changed"
 def grid_valid(t,proof):
     if t.get("currency")!="EUR" or t.get("chargeTariffId")!=proof["chargeTariffId"]:return False
     elements=t.get("elements") or []
@@ -39,16 +60,35 @@ def grid_valid(t,proof):
     components=[p for e in elements for p in (e.get("priceComponents") or [])]
     # The five actual user evidences are pure-energy tariffs only. No extra
     # time windows or fees may be silently dropped from the complete policy.
-    if any(any(v not in (None,"",[]) for v in (e.get("restrictions") or {}).values()) for e in elements):return False
+    if any(normalized_restrictions(e.get("restrictions")) for e in elements):return False
     if len(components)!=1 or components[0].get("type")!="ENERGY":return False
     if sorted(proof.get("components",[]))!=["ENERGY"]:return False
     p=components[0].get("price")
-    return type(p) in (float,int) and math.isfinite(p) and abs(p-proof["rateEurPerKwh"])<1e-8
+    display=t.get("currentPricePerKwh")
+    return (type(p) in (float,int) and math.isfinite(p) and abs(p-proof["rateEurPerKwh"])<1e-8
+            and (display is None or (type(display) in (int,float) and math.isfinite(display) and abs(display-p)<1e-8)))
 def uniquely(items,key,value): return [x for x in items if x.get(key)==value]
 def tariff_scope(old,current,proof):
     a=uniquely(old.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
     b=uniquely(current.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
-    return len(a)==len(b)==1 and grid_valid(a[0],proof) and grid_valid(b[0],proof) and canonical(a[0])==canonical(b[0])
+    return len(a)==len(b)==1 and grid_valid(a[0],proof) and grid_valid(b[0],proof) and canonical(tariff_policy(a[0]))==canonical(tariff_policy(b[0]))
+def grid_summary(t):
+    if not t:return None
+    elements=t.get("elements") or []
+    restrictions=[e.get("restrictions") for e in elements]
+    return {"currency":t.get("currency"),"currentPricePerKwh":t.get("currentPricePerKwh"),
+            "components":[p for e in elements for p in (e.get("priceComponents") or [])],
+            "restrictions":restrictions,"policySha":sha(canonical(t).encode()),
+            "tariffKeys":sorted(t)}
+def grid_difference(old,current,proof):
+    a=uniquely(old.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
+    b=uniquely(current.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
+    return {"oldMatches":len(a),"currentMatches":len(b),
+            "old":grid_summary(a[0]) if len(a)==1 else None,
+            "current":grid_summary(b[0]) if len(b)==1 else None,
+            "oldPureEnergyScope":len(a)==1 and grid_valid(a[0],proof),
+            "currentPureEnergyScope":len(b)==1 and grid_valid(b[0],proof),
+            "policyIdentical":len(a)==len(b)==1 and canonical(tariff_policy(a[0]))==canonical(tariff_policy(b[0]))}
 def active_irve(row,key):
     # When the live IRVE record explicitly identifies active PDCs, respect it.
     fields=[x for x in row[9:] if isinstance(x,dict) and isinstance(x.get("enServicePdcIds"),list)]
@@ -90,7 +130,7 @@ def main():
     for tile in served_manifest["tiles"]:
         for o in read(prefix+tile["file"])["emspOffers"]:
             for code in o["evseIds"]:
-                if key:=norm(code):offers[key].append((o["id"],o["id"] in held))
+                if key:=norm(code):offers[key].append((o["id"],o["id"] in held,(o.get("metadata") or {}).get("tariffAttributionEvidence"),(o.get("metadata") or {}).get("electraLocationId")))
     irve=collections.defaultdict(list);station_keys=collections.defaultdict(set)
     for row in national:
         for group in row[8] or []:
@@ -104,7 +144,7 @@ def main():
     for s in locations:
         for evse in s.get("evses") or []:
             if key:=norm(evse.get("evseId")):raw_codes[key].append((s,evse))
-    counts=collections.Counter();group_counts=collections.Counter();positive=[];proof_report=[]
+    counts=collections.Counter();group_counts=collections.Counter();admitted_grid=collections.Counter();admitted_scope=collections.Counter();positive=[];proof_report=[]
     for key,rows in raw_codes.items():
         if len(rows)!=1:counts["source_code_collision"]+=1;continue
         if key not in irve:counts["no_exact_irve"]+=1;continue
@@ -120,7 +160,16 @@ def main():
         counts["strict_identity_current"]+=1
         state="admitted" if any(not x[1] for x in offers[key]) else "held" if offers[key] else "missing"
         counts["strict_identity_"+state]+=1
-        if state=="admitted":continue
+        if state=="admitted":
+            admitted=[x for x in offers[key] if not x[1]]
+            prev=previous_locs.get(s["id"],[])
+            scope=admitted[0][2] if len(admitted)==1 else "multiple_existing"
+            scope=scope if scope in ("user_electra_app_verified_per_power","powerdot_verified_acdc_family_exact_evse_connector_kind") else ("multiple_existing" if scope=="multiple_existing" else "no_independent_scope_metadata")
+            if len(admitted)!=1 or admitted[0][3]!=s["id"]:grid_state="published_location_changed_or_ambiguous"
+            elif len(prev)!=1 or len([e for e in prev[0].get("evses") or [] if norm(e.get("evseId"))==key])!=1:grid_state="previous_source_identity_unproven"
+            else:grid_state=site_grid_state(prev[0],s)
+            admitted_grid[grid_state]+=1;admitted_scope[scope+":"+grid_state]+=1
+            continue
         raw_keys=[norm(e.get("evseId")) for e in s.get("evses") or []]
         same_profiles={profile(g) for g in row[8] if len(g)>6 and any(norm(v) in station_keys[row[0]] for v in g[6] or [])}
         if (raw_keys and all(raw_keys) and len(raw_keys)==len(set(raw_keys)) and set(raw_keys)==station_keys[row[0]]
@@ -138,11 +187,12 @@ def main():
         for proof in entry["mappings"]:
             k=norm(proof["evseId"]);s=by_loc.get(entry["locationId"])
             old_rows=previous_locs.get(entry["locationId"],[])
-            result="candidate"
+            result="candidate"; difference=None
             if not entry.get("verifiedForPublishedSource") or entry.get("requiresSourceTariffUnchanged") is not True or not re.fullmatch("[a-f0-9]{64}",entry.get("screenshotSha256") or ""):result="app_proof_not_valid"
             elif not s or len(old_rows)!=1:result="location_missing_or_ambiguous"
             elif len(raw_codes[k])!=1 or raw_codes[k][0][0]["id"]!=entry["locationId"] or len(irve[k])!=1:result="exact_identity_not_unique"
-            elif not tariff_scope(old_rows[0],s,proof):result="complete_grid_changed_or_unproven"
+            elif not tariff_scope(old_rows[0],s,proof):
+                result="complete_grid_changed_or_unproven";difference=grid_difference(old_rows[0],s,proof)
             else:
                 row,group=irve[k][0];p=profile(group);evse=raw_codes[k][0][1]
                 if (s.get("name")!=entry["locationName"] or (s.get("cpo") or {}).get("name")!=entry["cpo"]
@@ -154,8 +204,8 @@ def main():
                 elif any(not x[1] for x in offers[k]):result="already_admitted_preserve"
                 else:
                     positive.append({"pdc":k,"station":row[0],"location":s["id"],"tariffId":proof["chargeTariffId"],"rateEurPerKwh":proof["rateEurPerKwh"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"screenshotSha256":entry["screenshotSha256"],"scope":"exact_app_proof_same_complete_grid","currentState":"held" if offers[k] else "missing"})
-            proof_report.append({"pdc":k,"disposition":result})
-    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"appProofReview":proof_report,"additiveCandidates":positive}
+            proof_report.append({"pdc":k,"disposition":result,**({"gridDifference":difference} if difference else {})})
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates",)},ensure_ascii=False,sort_keys=True))
     print("additiveCandidates",len(positive))
