@@ -1,3 +1,7 @@
+## 23 décembre 2026 — reprise des trois collectes de tarifs fixes France
+
+La garde historique de Bélib, core FR et watch FR bloquait sur la deuxième tentative du 3 décembre malgré trois jobs sources réussis. Le correctif distingue l'identité/numéro de tentative et les preuves exactes d'upload; trois archives historiques sont explicitement attestées, sans les qualifier de fraîches. [Recette verte #51349475983](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51349475983), 16 tests et trois ZIP restaurés en recette hors ligne, aucune acquisition. Voir [preuves et suite](../docs/v9-rebuild/evidence/fr-fixed-history-repair-20261223.md). L'activation n'affecte que les trois pins FR; prochaine vérification native nécessaire.
+
 ## 10 décembre 2026 — réarmement après un départ du contrôleur
 
 ### 15 décembre 2026 : lecture directe du manifeste Tesla
