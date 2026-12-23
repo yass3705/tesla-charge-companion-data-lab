@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 from datetime import datetime, timezone
-from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs, reve_job_succeeded
+from reve_cadence_shadow import ACTIVE, REPO, WORKFLOW, TITLE, decide, payload, report_for, visible_runs, reve_job_succeeded, inherited_wait
 from reve_dispatch import advance, send
 
 REPO_ID = 1339783323
