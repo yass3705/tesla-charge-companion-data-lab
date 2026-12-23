@@ -13,10 +13,13 @@ class Guard:
             if self.event.is_set():raise AcquisitionStopped("acquisition_stopped")
             self.calls+=1
     def stop(self,reason,status=None,retry=None):
-        priority={"country_data_shape":1,"transport":2,"response_unparseable":2,"provider_http_error":3,"provider_refused":4,"provider_rate_limited":4,"provider_retry_after":4}
+        priority={"country_data_shape":1,"transport":2,"response_unparseable":2,"provider_http_error":3,"provider_retry_after":4,"provider_rate_limited":5,"provider_refused":6}
         with self.lock:
-            if self.result is None or priority[reason]>priority[self.result["reason"]]:
+            previous=self.result
+            waits=[x for x in (retry,previous["retryAfterSeconds"] if previous else None) if x is not None]
+            if previous is None or priority[reason]>priority[previous["reason"]]:
                 self.result={"reason":reason,"httpStatus":status,"retryAfterSeconds":retry}
+            self.result["retryAfterSeconds"]=max(waits) if waits else None
             self.event.set()
         raise AcquisitionStopped("acquisition_stopped")
     def report(self):
