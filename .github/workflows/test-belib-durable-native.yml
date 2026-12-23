@@ -20,7 +20,7 @@ jobs:
       - run: |
           python -m unittest discover -s tests -p test_belib_pdf_cells.py -v
           python -m unittest discover -s tests -p test_v9_belib.py -v
-          python -m unittest discover -s tests -p test_belib_station_base.py -v
+          PYTHONPATH="$PWD/scripts:$PYTHONPATH" python -m unittest discover -s tests -p test_belib_station_base.py -v
           mkdir -p "$RUNNER_TEMP/changed"
           cp scripts/belib_official.py scripts/belib_pdf_cells.py tests/test_v9_belib.py "$RUNNER_TEMP/changed/"
           python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
