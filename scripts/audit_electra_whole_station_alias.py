@@ -29,6 +29,12 @@ def compact(x):
     if not re.fullmatch(r"[A-Z0-9 .*/:_-]+",q):return ""
     y=re.sub(r"[ .*/:_-]","",q)
     return y if re.fullmatch(r"FR[A-Z0-9]{6,}",y) else ""
+def country_prefix_zunder(x):
+    if not isinstance(x,str):return ''
+    q=unicodedata.normalize('NFKC',x).upper()
+    if not re.fullmatch(r'[A-Z0-9 .*/:_-]+',q):return ''
+    key=re.sub(r'[ .*/:_-]','',q)
+    return 'FR'+key[2:] if re.fullmatch(r'ESZUNEFR[0-9]{4}ER[0-9]{2}',key) else ''
 def spatial(lat,lon):return int(math.floor(lat*1000)),int(math.floor(lon*1000))
 def coordinate(s):
     c=s.get("coordinates") or {};lat=c.get("latitude");lon=c.get("longitude")
@@ -74,11 +80,12 @@ def main():
         d=json.loads(p.read_bytes()); cols=d.get("evidenceColumns"); i=cols.index("electraLocationId") if cols else 0;j=cols.index("nationalEvseIds") if cols else 2
         for r in d["associations"]:
             historical[r[i]].update(x for z in r[j] if (x:=compact(z)))
-    source_codes=collections.defaultdict(set);pairs={};reverse=collections.defaultdict(set);counts=collections.Counter();reason=collections.Counter();examples=collections.defaultdict(list)
+    source_codes=collections.defaultdict(set);prefix_codes=collections.defaultdict(set);pairs={};reverse=collections.defaultdict(set);counts=collections.Counter();reason=collections.Counter();examples=collections.defaultdict(list)
     for s in locs:
         for evse in s.get("evses") or []:
             for v in (evse.get("evseId"),evse.get("physicalReference")):
                 if k:=compact(v):source_codes[k].add(s["id"])
+                if k:=country_prefix_zunder(v):prefix_codes[k].add(s["id"])
         c=coordinate(s)
         if c is None:continue
         lat,lon=spatial(*c);matches=[]
@@ -121,6 +128,9 @@ def main():
         if any(len(code_to_rows[k])!=1 or code_to_rows[k][0][0][0]!=sid for k in historical_codes|old_codes if k in code_to_rows):
             competing=True
         if competing:counts["conflicting_exact_source_or_historical_identity"]+=1;continue
+        transformed=[country_prefix_zunder(e.get('evseId')) for e in members]
+        prefix_exact=bool(all(transformed) and len(set(transformed))==len(members) and set(transformed)==set(codes) and all(prefix_codes[k]=={s['id']} and len(code_to_rows[k])==1 for k in transformed) and a.label((s.get('operator') or s.get('cpo'))['name'])=='zunder' and a.label(row[5])=='zunder')
+        if any(transformed) and not prefix_exact:counts['zunder_prefix_set_disagreement']+=1;continue
         # A known nonoperational source unit cannot be assigned to an anonymous target subset.
         # Hold the whole unresolved group instead of inferring which PDC is broken.
         if any(a.source_status_policy(e)=="confirmed_nonactive" for e in members):counts["nonactive_unresolved_group"]+=1;continue
@@ -139,9 +149,9 @@ def main():
         if conflict:counts["existing_offer_conflict"]+=1;continue
         if not pending:counts["all_existing_or_held"]+=1;continue
         # Count only as a site tariff, not per-source-PDC identity mapping.
-        classification="all_physical_refs_exact" if physical_exact==set(codes) else "some_exact_code_or_physical_ref" if known else "historical_site_association" if historical_codes and set(codes)==historical_codes else "old_source_code_overlap" if set(codes)&old_codes else "no_exact_current_code"
+        classification="country_prefix_only_exact_full_set_not_physical_claim" if prefix_exact else "all_physical_refs_exact" if physical_exact==set(codes) else "some_exact_code_or_physical_ref" if known else "historical_site_association" if historical_codes and set(codes)==historical_codes else "old_source_code_overlap" if set(codes)&old_codes else "no_exact_current_code"
         counts["qualified_groups"]+=1;counts["qualified_missing_pdcs"]+=len(pending);reason[classification]+=len(pending)
-        receipt={"scope":"owner_approved_homogeneous_no_physical_mapping","sourceRunId":51341324432,"sourceArtifactId":17670985073,"sourceGzipSha256":a.PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE,"liveManifestSha":MANIFEST,"locationId":s["id"],"stationId":sid,"sourceName":s["name"],"sourceAddress":s["address"],"sourceOperator":(s.get("operator") or s.get("cpo"))["name"],"cpo":s["cpo"]["name"],"sourceCoordinates":list(coordinate(s)),"irveName":row[1],"irveAddress":row[2],"irveOperator":row[5],"irveCoordinates":row[3:5],"distanceM":round(a.distance(s,row),3),"sourceGroupCount":len(members),"connector":p[0],"powerKw":p[1],"tariff":grids[0],"memberProofs":all_members,"eligibleMembers":pending,"codeEvidenceClass":classification,"exactCurrentOverlap":sorted(known),"historicSiteMapOverlap":sorted(historical_codes&set(codes)),"priorSourceCodeOverlap":sorted(old_codes&set(codes)),"sourceUnits":[{"id":e.get("id"),"evseId":e.get("evseId"),"physicalReference":e.get("physicalReference")} for e in members],"physicalCorrespondenceInferred":False,"availabilityInferred":False}
+        receipt={"scope":"owner_approved_homogeneous_no_physical_mapping","sourceRunId":51341324432,"sourceArtifactId":17670985073,"sourceGzipSha256":a.PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE,"liveManifestSha":MANIFEST,"locationId":s["id"],"stationId":sid,"sourceName":s["name"],"sourceAddress":s["address"],"sourceOperator":(s.get("operator") or s.get("cpo"))["name"],"cpo":s["cpo"]["name"],"sourceCoordinates":list(coordinate(s)),"irveName":row[1],"irveAddress":row[2],"irveOperator":row[5],"irveCoordinates":row[3:5],"distanceM":round(a.distance(s,row),3),"sourceGroupCount":len(members),"connector":p[0],"powerKw":p[1],"tariff":grids[0],"memberProofs":all_members,"eligibleMembers":pending,"codeEvidenceClass":classification,"countryPrefixNormalizedSet":sorted(transformed) if prefix_exact else [],"exactCurrentOverlap":sorted(known),"historicSiteMapOverlap":sorted(historical_codes&set(codes)),"priorSourceCodeOverlap":sorted(old_codes&set(codes)),"sourceUnits":[{"id":e.get("id"),"evseId":e.get("evseId"),"physicalReference":e.get("physicalReference")} for e in members],"physicalCorrespondenceInferred":False,"availabilityInferred":False}
         qualified.append(receipt)
         if len(examples[classification])<2:examples[classification].append({"station":sid,"name":s["name"],"power":p[1],"rate":rate,"count":len(pending),"sourceCount":len(members)})
     report={"scope":"offline_review_no_publication","counts":dict(counts),"codeClasses":dict(reason),"examples":dict(examples),"groups":qualified}
