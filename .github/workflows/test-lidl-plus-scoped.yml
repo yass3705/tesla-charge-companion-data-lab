@@ -1,0 +1,55 @@
+name: Offline scoped Lidl Plus correction proof
+on:
+  push:
+    branches: [fix/lidl-plus-one-scope]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/fix/lidl-plus-one-scope'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m unittest discover -s tests -p test_v9_france_fixed_core.py -v
+          mkdir -p "$RUNNER_TEMP/changed"
+          cp scripts/refresh_fixed_tariffs_france_core.py scripts/v9_lidl_plus_scoped.py "$RUNNER_TEMP/changed/"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
+      - name: Replay real archived parent and one controlled fixture FAQ
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from scripts.v9_global_closure import gh,REPO_ID
+          from scripts import v9_lidl_plus_scoped as l
+          run={"head_branch":"main","event":"workflow_dispatch","path":l.PATH,"display_title":l.TITLE,
+               "repository":{"id":REPO_ID},"run_attempt":1,"status":"in_progress","workflow_id":999,
+               "head_sha":"a"*40,"id":888}
+          def get(path,*,binary=False):
+              if path.startswith("actions/workflows/999/runs?"): return {"total_count":1,"workflow_runs":[run]}
+              return gh(path,binary=binary)
+          calls=[]
+          def fixture(url,*,visible):
+              assert visible and url==l.URL
+              calls.append(url)
+              return l.tariff.visible_tariff_text("<p>En utilisant l’application Lidl Plus :</p><p>Sur une borne de type AC : <del>0,29€ par kW/h</del> 0,18€ par kW/h (prolongement exceptionnel du prix)</p><p>Sur une borne de type DC : <s>0,39€ par kW/h</s> 0,29€ par kW/h (prolongement exceptionnel du prix)</p><p>Autres options :</p>")
+          r=l.collect(run,Path(os.environ["RUNNER_TEMP"])/"proof.json",get=get,fetch=fixture)
+          assert calls==[l.URL] and r["rates"]=={"AC":.18,"DC":.29} and r["priorRates"]=={"AC":.29,"DC":.39}
+          assert r["standardRatesRefreshed"] is False and r["publication"] is False
+          print(json.dumps({"fixtureCalls":len(calls),"realProviderCalls":0,"parent":r["priorCore"],"rates":r["rates"]}))
+          try:
+              l.collect(run,Path(os.environ["RUNNER_TEMP"])/"duplicate.json",get=lambda p:{"total_count":2,"workflow_runs":[run,run]},fetch=fixture)
+          except ValueError as exc:
+              assert str(exc)=="lidl_scope_already_attempted"
+          else: raise AssertionError("duplicate accepted")
+          assert len(calls)==1
+          PY
