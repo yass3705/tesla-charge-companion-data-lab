@@ -76,7 +76,7 @@ def grid_summary(t):
     if not t:return None
     elements=t.get("elements") or []
     restrictions=[e.get("restrictions") for e in elements]
-    return {"currency":t.get("currency"),"currentPricePerKwh":t.get("currentPricePerKwh"),
+    return {"chargeTariffId":t.get("chargeTariffId"),"currency":t.get("currency"),"currentPricePerKwh":t.get("currentPricePerKwh"),
             "components":[p for e in elements for p in (e.get("priceComponents") or [])],
             "restrictions":restrictions,"policySha":sha(canonical(t).encode()),
             "tariffKeys":sorted(t)}
@@ -84,11 +84,53 @@ def grid_difference(old,current,proof):
     a=uniquely(old.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
     b=uniquely(current.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
     return {"oldMatches":len(a),"currentMatches":len(b),
+            "oldLocationGrids":[grid_summary(t) for t in old.get("chargeTariffs") or []],
+            "currentLocationGrids":[grid_summary(t) for t in current.get("chargeTariffs") or []],
             "old":grid_summary(a[0]) if len(a)==1 else None,
             "current":grid_summary(b[0]) if len(b)==1 else None,
             "oldPureEnergyScope":len(a)==1 and grid_valid(a[0],proof),
             "currentPureEnergyScope":len(b)==1 and grid_valid(b[0],proof),
             "policyIdentical":len(a)==len(b)==1 and canonical(tariff_policy(a[0]))==canonical(tariff_policy(b[0]))}
+def economic_policy(t):
+    return {k:v for k,v in tariff_policy(t).items() if k!="chargeTariffId"}
+def matches_app_economics(t,proof):
+    candidate_id=t.get("chargeTariffId")
+    return bool(candidate_id) and grid_valid(t,{**proof,"chargeTariffId":candidate_id})
+def rekey_equivalence(old,current,entry,proof,row,irve,raw_codes,station_keys):
+    # Re-key only an exact user-evidenced EVSE in a complete site profile.
+    # This proves the economic policy, not equality of provider tariff IDs.
+    old_grid=old.get("chargeTariffs") or [];new_grid=current.get("chargeTariffs") or []
+    if not old_grid or not new_grid:return None
+    ids=lambda items:[t.get("chargeTariffId") for t in items]
+    if not all(ids(old_grid)+ids(new_grid)) or len(set(ids(old_grid)))!=len(old_grid) or len(set(ids(new_grid)))!=len(new_grid):return None
+    old_policies={canonical(economic_policy(t)) for t in old_grid}
+    new_policies={canonical(economic_policy(t)) for t in new_grid}
+    if old_policies!=new_policies:return None
+    proofs=entry["mappings"]
+    # No extra competing tariff policy, unknown fee, schedule, or incomplete
+    # source price grid at the site.
+    if any(not any(matches_app_economics(t,p) for p in proofs) for t in old_grid+new_grid):return None
+    if any(not any(matches_app_economics(t,p) for t in new_grid) for p in proofs):return None
+    raw_keys=[norm(e.get("evseId")) for e in current.get("evses") or []]
+    if not raw_keys or not all(raw_keys) or len(raw_keys)!=len(set(raw_keys)) or set(raw_keys)!=station_keys[row[0]]:return None
+    if any(len(raw_codes[k])!=1 or len(irve[k])!=1 or irve[k][0][0][0]!=row[0] for k in raw_keys):return None
+    profiles={k:profile(irve[k][0][1]) for k in raw_keys}
+    if not all(profiles.values()):return None
+    if set(current.get("connectorTypes") or [])!={p[0] for p in profiles.values()}:return None
+    if current.get("maxPower")!=1000*max(p[1] for p in profiles.values()):return None
+    k=norm(proof["evseId"])
+    p=profiles.get(k)
+    if not p or abs(p[1]-proof["powerKw"])>1e-8:return None
+    group={code for code,prof in profiles.items() if prof==p}
+    mapped={norm(x["evseId"]) for x in proofs if x["powerKw"]==proof["powerKw"] and x["rateEurPerKwh"]==proof["rateEurPerKwh"]}
+    if not group<=mapped:return None
+    matches=[t for t in new_grid if matches_app_economics(t,proof)]
+    old_matches=[t for t in old_grid if matches_app_economics(t,proof)]
+    if not matches or not old_matches or len({canonical(economic_policy(t)) for t in matches+old_matches})!=1:return None
+    return {"currentTariffIds":sorted(t["chargeTariffId"] for t in matches),
+            "previousTariffIds":sorted(t["chargeTariffId"] for t in old_matches),
+            "economicPolicySha":sha(canonical(economic_policy(matches[0])).encode()),
+            "scope":"exact_app_same_complete_economic_policy_rekey_review"}
 def active_irve(row,key):
     # When the live IRVE record explicitly identifies active PDCs, respect it.
     fields=[x for x in row[9:] if isinstance(x,dict) and isinstance(x.get("enServicePdcIds"),list)]
@@ -126,9 +168,11 @@ def main():
     held={r["offerId"] for r in review["platforms"]["electra"]["review"]}
     prefix="snapshot-inputs/FR/platforms/electra/"
     served_manifest=read(prefix+"manifest.json")
-    offers=collections.defaultdict(list)
+    offers=collections.defaultdict(list);offer_keys=collections.Counter();metadata_keys=collections.Counter();scope_metadata=collections.Counter()
     for tile in served_manifest["tiles"]:
         for o in read(prefix+tile["file"])["emspOffers"]:
+            offer_keys.update(o.keys());metadata_keys.update((o.get("metadata") or {}).keys())
+            if (o.get("metadata") or {}).get("verifiedScope"):scope_metadata[str((o.get("metadata") or {}).get("verifiedScope"))]+=1
             for code in o["evseIds"]:
                 if key:=norm(code):offers[key].append((o["id"],o["id"] in held,(o.get("metadata") or {}).get("tariffAttributionEvidence"),(o.get("metadata") or {}).get("electraLocationId")))
     irve=collections.defaultdict(list);station_keys=collections.defaultdict(set)
@@ -187,13 +231,16 @@ def main():
         for proof in entry["mappings"]:
             k=norm(proof["evseId"]);s=by_loc.get(entry["locationId"])
             old_rows=previous_locs.get(entry["locationId"],[])
-            result="candidate"; difference=None
+            result="candidate"; difference=None; rekey=None
             if not entry.get("verifiedForPublishedSource") or entry.get("requiresSourceTariffUnchanged") is not True or not re.fullmatch("[a-f0-9]{64}",entry.get("screenshotSha256") or ""):result="app_proof_not_valid"
             elif not s or len(old_rows)!=1:result="location_missing_or_ambiguous"
             elif len(raw_codes[k])!=1 or raw_codes[k][0][0]["id"]!=entry["locationId"] or len(irve[k])!=1:result="exact_identity_not_unique"
             elif not tariff_scope(old_rows[0],s,proof):
-                result="complete_grid_changed_or_unproven";difference=grid_difference(old_rows[0],s,proof)
-            else:
+                difference=grid_difference(old_rows[0],s,proof)
+                row,group=irve[k][0]
+                rekey=rekey_equivalence(old_rows[0],s,entry,proof,row,irve,raw_codes,station_keys)
+                if rekey is None:result="complete_grid_changed_or_unproven"
+            if result=="candidate":
                 row,group=irve[k][0];p=profile(group);evse=raw_codes[k][0][1]
                 if (s.get("name")!=entry["locationName"] or (s.get("cpo") or {}).get("name")!=entry["cpo"]
                         or not any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator"))
@@ -203,9 +250,10 @@ def main():
                 elif len(offers[k])>1:result="existing_offer_collision"
                 elif any(not x[1] for x in offers[k]):result="already_admitted_preserve"
                 else:
-                    positive.append({"pdc":k,"station":row[0],"location":s["id"],"tariffId":proof["chargeTariffId"],"rateEurPerKwh":proof["rateEurPerKwh"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"screenshotSha256":entry["screenshotSha256"],"scope":"exact_app_proof_same_complete_grid","currentState":"held" if offers[k] else "missing"})
-            proof_report.append({"pdc":k,"disposition":result,**({"gridDifference":difference} if difference else {})})
-    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
+                    positive.append({"pdc":k,"station":row[0],"location":s["id"],"rateEurPerKwh":proof["rateEurPerKwh"],"screenshotSha256":entry["screenshotSha256"],"currentState":"held" if offers[k] else "missing",
+                                     **(rekey if rekey else {"tariffId":proof["chargeTariffId"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"scope":"exact_app_proof_same_complete_grid"})})
+            proof_report.append({"pdc":k,"disposition":result,**({"economicEquivalence":rekey} if rekey else {}),**({"gridDifference":difference} if difference else {})})
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates",)},ensure_ascii=False,sort_keys=True))
     print("additiveCandidates",len(positive))
