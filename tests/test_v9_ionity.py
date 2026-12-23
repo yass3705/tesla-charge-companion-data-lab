@@ -129,7 +129,7 @@ class IonityFamilyTests(unittest.TestCase):
             p=root/"failures/FR_ionity_direct_family/attempt-1/ionity-partial"
             self.assertTrue((p/"receipt.json").is_file())
             self.assertEqual(len(list((p/"verified").iterdir())),1)
-            self.assertFalse((root/"objects/FR_ionity_direct_family").exists())
+            self.assertEqual(list((root/"objects/FR_ionity_direct_family").iterdir()),[])
     def test_failure_keeps_unfinished_family_out_of_validated_objects(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
