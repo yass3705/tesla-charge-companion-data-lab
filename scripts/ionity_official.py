@@ -11,15 +11,16 @@ import unicodedata
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from v9_rebuild.failure_diagnostics import emit_contract
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
 
 SOURCES = {
-    "access": "https://www.ionity.eu/fr/reseau/acces-et-paiements",
-    "pricingFaq": "https://support.ionity.eu/fr/faqs/combien-coute-la-recharge-chez-ionity",
-    "subscriptions": "https://support.ionity.eu/fr/faqs/ionity-motion-et-power-abonnements",
-    "terms": "https://support.ionity.eu/fr/faqs/what-are-the-conditions-of-ionity-subscriptions",
-    "preauth": "https://support.ionity.eu/fr/faqs/pourquoi-ma-carte-de-credit-est-elle-preautorisee-ai-je-ete-debite-deux-fois",
+    "access": "https://www.ionity.eu/fr/abonnements",
+    "pricingFaq": "https://support.ionity.eu/fr/faqs/combien-coute-une-recharge",
+    "subscriptions": "https://support.ionity.eu/fr/faqs/de-quel-abonnement-ai-je-besoin",
+    "terms": "https://support.ionity.eu/fr/faqs/labonnement-se-renouvelle-t-il-automatiquement",
+    "preauth": "https://support.ionity.eu/fr/faqs/pourquoi-40-euros-gbp-nok-sont-ils-retenus-sur-mon-compte",
     "priceChange": "https://www.ionity.eu/fr/stories/pourquoi-les-prix-de-recharge-evoluent-ils-en-europe",
 }
 
@@ -65,20 +66,18 @@ def number_before_label(block: str, label: str, currency: bool = False) -> float
         pat = rf"(?:€\s*)?(\d+(?:[.,]\d+)?)\s*{lbl}"
     else:
         pat = rf"(\d+(?:[.,]\d+)?)\s*€?\s*/\s*kwh\s*{lbl}"
-    m = re.search(pat, n, flags=re.I)
-    if not m:
+    matches = re.findall(pat, n, flags=re.I)
+    if len(matches) != 1:
         raise RuntimeError(f"IONITY France pricing label not found: {label}")
-    return float(m.group(1).replace(",", "."))
+    return float(matches[0].replace(",", "."))
 
 
 def france_block(text: str) -> str:
     n = norm(text)
-    candidates = [m.start() for m in re.finditer(r"\bfrance\b", n)]
-    for pos in candidates:
-        chunk = n[pos:pos + 1800]
-        if "prix direct en kwh" in chunk and "motion-monthly-kwh-price" in chunk and "power-monthly-kwh-price" in chunk:
-            return chunk
-    raise RuntimeError("IONITY France tariff block not found in official pricing page")
+    blocks = re.findall(r"blocking-fee-text\s+france\s+(\d+[,.]\d+\s*€/kwh\s+puissance-kwh-prix.*?)\s+blocking-fee-text", n)
+    if len(blocks) != 1:
+        raise RuntimeError("IONITY France tariff block missing or ambiguous")
+    return blocks[0]
 
 
 def parse_france_tariffs(text: str) -> dict:
@@ -112,7 +111,28 @@ def parse_france_tariffs(text: str) -> dict:
     ]
     if not all(0.10 <= x <= 2.0 for x in vals):
         raise RuntimeError(f"IONITY France implausible kWh tariff values: {vals}")
+    for monthly, annual in (("powerMonthly","power365"),("motionMonthly","motion365")):
+        if not (0 < result[monthly]["monthlyFeeEur"] < 100 and
+                 0 < result[annual]["currentReducedAnnualFeeEur"] <= result[annual]["regularAnnualFeeEur"] < 1000):
+            raise RuntimeError("IONITY France subscription fee inconsistent")
     return result
+
+
+def conditional_fees(text):
+    """Both variants are rendered in the country template; exact EVSE is authority."""
+    b = france_block(text)
+    pattern = r"des frais d'occupation peuvent s'appliquer\s*:\s*(\d+[,.]\d+)\s*eur/min a partir de (\d+)\s*min actuellement\s*\(pour une recharge debutant entre (\d+)h-(\d+)h;\s*plafond de (\d+)\s*eur\)"
+    m = re.findall(pattern,b)
+    if len(m) != 1 or "des frais d'occupation pourront s'appliquer dans le pays selectionne" not in b or "tous les prix incluent la tva locale" not in b or "tarifs de recharge et les frais d'occupation varient selon le pays et les points de charge" not in b:
+        raise RuntimeError("IONITY conditional fee evidence missing or ambiguous")
+    amount, minutes, start, end, cap = m[0]
+    amount, minutes, start, end, cap = float(amount.replace(",",".")), int(minutes), int(start), int(end), int(cap)
+    if not (0 < amount < 10 and 0 < minutes < 720 and 0 <= start < end <= 24 and 0 < cap <= 1000):
+        raise RuntimeError("IONITY conditional fee values invalid")
+    return {"status":"conditional_template_not_station_applicability", "eurPerMin":None,
+            "stationSpecificLookupRequired":True, "conditionalPublishedTemplate":{
+                "eurPerMin":amount,"fromConnectionMinute":minutes,"sessionStartWindow":f"{start:02}:00-{end:02}:00","capEur":cap,
+                "applicabilityToFranceOrEachStationNotEstablished":True}}
 
 
 def require(text: str, phrase: str, source: str) -> None:
@@ -127,25 +147,32 @@ def main() -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    statuses, texts = {}, {}
-    for key, url in SOURCES.items():
+    statuses, texts, raw_hash = {}, {}, {}
+    for source_index, (key, url) in enumerate(SOURCES.items()):
         status, raw = fetch(url)
         if status != 200:
             raise RuntimeError(f"{key}: unexpected HTTP status {status}")
         statuses[key] = status
+        raw_hash[key] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        emit_contract("manifest_http", sourceIndex=source_index, httpStatus=status, retryPass=1, phase="response")
         texts[key] = text_from_html(raw)
 
     tariffs = parse_france_tariffs(texts["access"])
+    fees = conditional_fees(texts["access"])
 
-    require(texts["pricingFaq"], "les prix peuvent varier d'un site à l'autre", "IONITY pricing FAQ")
+    require(texts["pricingFaq"], "Les prix peuvent varier d’une station à l’autre", "IONITY pricing FAQ")
     require(texts["pricingFaq"], "fournisseur de services de mobilité", "IONITY pricing FAQ")
-    require(texts["subscriptions"], "IONITY Motion", "IONITY subscriptions")
-    require(texts["subscriptions"], "IONITY Power", "IONITY subscriptions")
+    require(texts["subscriptions"], "Motion365", "IONITY subscriptions")
+    require(texts["subscriptions"], "Power365", "IONITY subscriptions")
+    require(texts["pricingFaq"], "frais de blocage", "IONITY pricing FAQ")
+    require(texts["pricingFaq"], "frais de stationnement supplémentaires", "IONITY pricing FAQ")
     if not (0.0 < tariffs["motionMonthly"]["monthlyFeeEur"] < 100.0):
         raise RuntimeError("IONITY Motion monthly fee missing/implausible on current pricing page")
     if not (0.0 < tariffs["powerMonthly"]["monthlyFeeEur"] < 100.0):
         raise RuntimeError("IONITY Power monthly fee missing/implausible on current pricing page")
-    require(texts["terms"], "24 pays", "IONITY subscription terms")
+    require(texts["terms"], "365 jours complets", "IONITY subscription terms")
+    require(texts["terms"], "vous devez souscrire un nouvel abonnement", "IONITY subscription terms")
+    require(texts["terms"], "vous l’annuliez manuellement", "IONITY subscription terms")
     require(texts["preauth"], "40 EUR", "IONITY preauthorization")
     require(texts["priceChange"], "1er juillet 2026", "IONITY price change")
 
@@ -153,9 +180,10 @@ def main() -> None:
         "tariffs": tariffs,
         "stationSpecific": True,
         "preauthorizationEur": 40.0,
-        "monthlyNoMinimumTerm": True,
+        "monthlyNoMinimumTerm": None,
         "annualTermMonths": 12,
         "annualAutoRenew": False,
+        "conditionalFees": fees,
     }
     fingerprint = hashlib.sha256(json.dumps(facts, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -174,7 +202,7 @@ def main() -> None:
             "directAdHoc": {
                 "eurPerKwhFrom": tariffs["directEurPerKwhFrom"],
                 "subscriptionFeeEur": 0.0,
-                "payment": ["contactless card", "QR/payment site"],
+                "payment": ["contactless card where available", "QR/payment site"],
             },
             "appNoSubscription": {
                 "eurPerKwhFrom": tariffs["appEurPerKwhFrom"],
@@ -189,6 +217,8 @@ def main() -> None:
                 "stationPriceMayBeHigher": True,
                 "exactPriceShownBeforeSession": True,
                 "newPriceRegimeEffective": "2026-07-01",
+                "reducedAnnualFeeEligibilityMustBeChecked": True,
+                "pricesIncludeLocalVat": True,
             },
         },
         "payment": {
@@ -203,21 +233,19 @@ def main() -> None:
             "stationLevelLookupRequired": True,
         },
         "fees": {
-            "idleOrOccupation": {
-                "status": "not_stated_network_wide_on_current_official_pricing_support_pages",
-                "eurPerMin": None,
-            },
+            "idleOrOccupation": fees,
+            "siteParking": {"status":"site_specific_not_charged_by_IONITY","amountEur":None},
         },
         "sourceEvidence": {
             "officialOnly": True,
-            "sources": [{"key": k, "url": u, "httpStatus": statuses[k]} for k, u in SOURCES.items()],
+            "sources": [{"key": k, "url": u, "httpStatus": statuses[k], "decodedDocumentSha256": raw_hash[k]} for k, u in SOURCES.items()],
             "relevantTariffFingerprintSha256": fingerprint,
         },
         "publicationStatus": "candidate_validated_source",
         "notes": [
             "IONITY Direct, IONITY App, Motion/Power subscriptions and third-party MSP roaming are separate tariff families.",
             "All France kWh values stored here are official current minimums; exact station price must still be looked up before simulation.",
-            "No network-wide idle/occupation fee is asserted because none is stated on the current official pricing/support pages checked by this extractor.",
+            "The current public template states conditional occupation fees but renders both applicability variants. Exact site/EVSE price policy is required; no network-wide rate or zero is asserted.",
         ],
     }
 
@@ -228,7 +256,7 @@ def main() -> None:
         f"- IONITY App: from **{tariffs['appEurPerKwhFrom']:.2f} EUR/kWh**\n"
         f"- Motion monthly: **{tariffs['motionMonthly']['monthlyFeeEur']:.2f} EUR/month** + from **{tariffs['motionMonthly']['eurPerKwhFrom']:.2f} EUR/kWh**\n"
         f"- Power monthly: **{tariffs['powerMonthly']['monthlyFeeEur']:.2f} EUR/month** + from **{tariffs['powerMonthly']['eurPerKwhFrom']:.2f} EUR/kWh**\n"
-        f"- Motion 365: current annual fee **{tariffs['motion365']['currentReducedAnnualFeeEur']:.2f} EUR**, from **{tariffs['motion365']['eurPerKwhFrom']:.2f} EUR/kWh**\n"
+        f"- Motion 365: published reduced annual fee (eligibility to verify) **{tariffs['motion365']['currentReducedAnnualFeeEur']:.2f} EUR**, from **{tariffs['motion365']['eurPerKwhFrom']:.2f} EUR/kWh**\n"
         f"- Power 365: current annual fee **{tariffs['power365']['currentReducedAnnualFeeEur']:.2f} EUR**, from **{tariffs['power365']['eurPerKwhFrom']:.2f} EUR/kWh**\n"
         "- Exact station price lookup remains required.\n"
         "- Card preauthorization: **40 EUR**\n"
