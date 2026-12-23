@@ -111,11 +111,16 @@ def parse_charging(xml):
     return {"effectiveFrom":effective,"rows":result,"longConnection":{"thresholdHours":hours,"eurPerHourAfterThreshold":fee,
       "basis":"connection_time","scope":"published Belib tariff sheet; not further narrowed on sheet"}}
 def parse_booking(xml):
-    rows=words(xml);ln=lines(rows);alltext=" ".join(x[1] for x in ln)
+    # The one-page official sheet is bilingual. Bind the French block by its
+    # title and explicit 15-minute reservation sentence, not page-wide headers.
+    rows=words(xml);ln=lines(rows)
+    title=one_y(ln,r"\bTarifs de r[ée]servation\b")
+    end=one_y(ln,r"La r[ée]servation bloque l['’]acc[èe]s .*? pour\s+15\s+minutes")
+    if title>=end:raise ValueError("pdf_booking_scope_order")
+    scoped=[w for w in rows if title<(w[3]+w[4])/2<end]
+    ln=lines(scoped);alltext=" ".join(x[1] for x in ln)
     effective=get_date(alltext)
-    if not re.search(r"r[ée]servation bloque l['’]acc[èe]s .*? pour\s+15\s+minutes",alltext,re.I):
-        raise ValueError("pdf_booking_block")
-    head,=headers(rows,1)
+    head,=headers(scoped,1)
     result={}
     for y,text,pos in ln:
         if y<=head[0]:continue

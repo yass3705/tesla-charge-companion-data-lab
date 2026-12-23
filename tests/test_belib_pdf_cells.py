@@ -32,9 +32,9 @@ def charging(new=True):
     rates(452,None,None,"0,25","2,00","0,38")
     return page(rows)
 def booking():
-    rows=[(10,20,"En vigueur à partir du 2 Juin 2025"),(25,10,"La réservation bloque l’accès à la borne pour 15 minutes et est facturée selon les tarifs ci-dessus.")]
+    rows=[(3,20,"Tarifs de réservation"),(10,20,"En vigueur à partir du 2 Juin 2025"),(110,10,"La réservation bloque l’accès à la borne pour 15 minutes et est facturée selon les tarifs ci-dessus.")]
     for x,label,amount in zip([100,250,400,550],["MOTO","FLEX","BOOST","BOOST+"],["0.17","0.37","2.00","5.70"]):
-        rows.extend([(50,x,label),(80,x,amount+" € TTC")])
+        rows.extend([(50,x,label),(80,x,amount+" € TTC"),(170,x,label),(200,x,amount+" EUR")])
     return page(rows)
 class Cells(unittest.TestCase):
     def test_previous_and_current_tables(self):

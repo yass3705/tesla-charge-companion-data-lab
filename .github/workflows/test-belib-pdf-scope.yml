@@ -22,6 +22,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/changed"
           cp scripts/belib_pdf_cells.py scripts/v9_belib_pdf_scope.py tests/test_belib_pdf_cells.py "$RUNNER_TEMP/changed/"
           python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
+      - name: Replay exact real retained public PDF layouts (no provider call)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m scripts.v9_belib_pdf_replay --out "$RUNNER_TEMP/actual-pdf-proof"
+          python3 scripts/public_safety_check.py "$RUNNER_TEMP/actual-pdf-proof"
+      - name: Retain qualified exact source receipt and layout
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-belib-pdf-offline-qualified
+          path: ${{ runner.temp }}/actual-pdf-proof/
+          if-no-files-found: error
+          retention-days: 30
       - name: Replay real prior Bélib archive with two isolated fixture PDFs
         env:
           GH_TOKEN: ${{ github.token }}
