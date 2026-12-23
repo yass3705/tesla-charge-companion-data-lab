@@ -13,6 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure
+GUARD=Guard()
+
 BASE_URL="https://adhoc-bff.ionity.cloud/api"
 STATIC_URL=f"{BASE_URL}/v1/location/static"
 DETAIL_URL=f"{BASE_URL}/v3/location/{{uuid}}"
@@ -34,19 +37,7 @@ def now_iso():
  return datetime.now(timezone.utc).isoformat().replace("+00:00","Z")
 
 def request_json(url, attempts=4):
- last=None
- for attempt in range(attempts):
-  try:
-   req=urllib.request.Request(url,headers=HEADERS,method="GET")
-   with urllib.request.urlopen(req,timeout=35) as r:
-    if int(getattr(r,"status",200))!=200: raise RuntimeError(f"unexpected HTTP status for {url}")
-    return json.loads(r.read().decode("utf-8"))
-  except (OSError,ValueError,urllib.error.HTTPError) as exc:
-   last=exc
-   if isinstance(exc,urllib.error.HTTPError) and exc.code in (401,403,412):
-    raise RuntimeError(f"IONITY API rejected app contract (HTTP {exc.code}); verify official app version and access terms") from exc
-   if attempt+1<attempts: time.sleep(0.75*(2**attempt))
- raise RuntimeError(f"IONITY request failed after {attempts} attempts: {url}: {last}")
+ return guarded_request(url,HEADERS,GUARD,attempts)
 
 def finite(v):
  try: n=float(v)
@@ -102,20 +93,22 @@ def hydrate(static):
  }
 
 def main():
+ global GUARD
+ GUARD=Guard()
  static_payload=request_json(STATIC_URL)
- all_locs=static_payload.get("locations") or []
+ all_locs=static_payload.get("locations")
+ if not isinstance(all_locs,list) or not all_locs:GUARD.stop("response_unparseable")
+ if any(not isinstance(x,dict) for x in all_locs):GUARD.stop("response_unparseable")
  operated=[x for x in all_locs if x.get("cpoIdentifier")==CANONICAL_CPO]
+ if not operated:GUARD.stop("response_unparseable")
  south,west,north,east=COUNTRY_BOUNDS
  candidates=[]
  for x in operated:
   lat=finite(x.get("latitude")); lon=finite(x.get("longitude"))
   if lat is not None and lon is not None and south<=lat<=north and west<=lon<=east: candidates.append(x)
- locs=[]
- with ThreadPoolExecutor(max_workers=16) as pool:
-  fs={pool.submit(hydrate,x):x for x in candidates}
-  for f in as_completed(fs):
-   v=f.result()
-   if v: locs.append(v)
+ if not candidates:raise ValueError("IONITY country candidates absent")
+ locs=verified_map(candidates,hydrate,16,GUARD)
+ if not locs:raise ValueError("IONITY country priced locations absent")
  locs=sorted(locs,key=lambda x:(x["name"].lower(),x["uuid"]))
  conns=[c for l in locs for c in l["connectors"]]
  prices=Counter(f"{c['pricePerKwhGbp']:.3f}" for c in conns)
@@ -140,4 +133,11 @@ def main():
  print(json.dumps(payload["counts"],indent=2))
  print(f"IONITY Direct GB: {len(locs)} locations / {len(conns)} priced connectors / sha256={digest}")
 
-if __name__=="__main__": main()
+if __name__=="__main__":
+ try:main()
+ except AcquisitionStopped:
+  emit_failure("GB",GUARD);raise SystemExit(2)
+ except (ValueError,KeyError,TypeError,AttributeError):
+  emit_failure("GB",GUARD,"country_data_shape");raise SystemExit(2)
+ except Exception:
+  emit_failure("GB",GUARD,"transport");raise SystemExit(2)

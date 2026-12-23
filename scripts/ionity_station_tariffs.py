@@ -22,6 +22,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure
+GUARD=Guard()
 
 BASE_URL = "https://adhoc-bff.ionity.cloud/api"
 STATIC_URL = f"{BASE_URL}/v1/location/static"
@@ -50,21 +52,7 @@ def now_iso() -> str:
 
 
 def request_json(url: str, attempts: int = 4) -> Any:
-    last: Exception | None = None
-    for attempt in range(attempts):
-        try:
-            req = urllib.request.Request(url, headers=HEADERS, method="GET")
-            with urllib.request.urlopen(req, timeout=35) as response:
-                if int(getattr(response, "status", 200)) != 200:
-                    raise RuntimeError(f"unexpected HTTP status for {url}")
-                return json.loads(response.read().decode("utf-8"))
-        except (OSError, ValueError, urllib.error.HTTPError) as exc:
-            last = exc
-            if isinstance(exc, urllib.error.HTTPError) and exc.code in (401, 403, 412):
-                raise RuntimeError(f"IONITY API rejected app contract (HTTP {exc.code}); verify official app version and access terms") from exc
-            if attempt + 1 < attempts:
-                time.sleep(0.75 * (2**attempt))
-    raise RuntimeError(f"IONITY request failed after {attempts} attempts: {url}: {last}")
+    return guarded_request(url,HEADERS,GUARD,attempts)
 
 
 def finite_number(value: Any) -> float | None:
@@ -152,8 +140,11 @@ def hydrate_location(static: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def build(static_payload: dict[str, Any], detail_payloads: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    static_locations = static_payload.get("locations") or []
+    static_locations = static_payload.get("locations")
+    if not isinstance(static_locations,list) or not static_locations:GUARD.stop("response_unparseable")
+    if any(not isinstance(item,dict) for item in static_locations):GUARD.stop("response_unparseable")
     operated = [item for item in static_locations if item.get("cpoIdentifier") == CANONICAL_CPO]
+    if not operated:GUARD.stop("response_unparseable")
     locations = []
     for static in operated:
         uuid = str(static.get("uuid") or "")
@@ -233,20 +224,17 @@ def live_build(workers: int) -> dict[str, Any]:
         if latitude is not None and longitude is not None and south <= latitude <= north and west <= longitude <= east:
             candidates.append(item)
 
-    locations: list[dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=max(1, min(workers, 24))) as pool:
-        futures = {pool.submit(hydrate_location, item): item for item in candidates}
-        for future in as_completed(futures):
-            normalized = future.result()
-            if normalized:
-                locations.append(normalized)
+    if not candidates:raise ValueError("IONITY country candidates absent")
+    locations=verified_map(candidates,hydrate_location,max(1,min(workers,24)),GUARD)
+    if not locations:raise ValueError("IONITY country priced locations absent")
     payload = make_payload(static_locations, operated, locations)
     payload["counts"]["geographicCandidateLocationCount"] = len(candidates)
     return payload
 
 
 def main() -> None:
-    global TARGET_COUNTRY
+    global TARGET_COUNTRY,GUARD
+    GUARD=Guard()
     parser = argparse.ArgumentParser()
     parser.add_argument("--country", choices=("FR", "IT", "DE"), default="FR")
     parser.add_argument("--out", type=Path)
@@ -278,4 +266,10 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:main()
+    except AcquisitionStopped:
+        emit_failure(TARGET_COUNTRY,GUARD);raise SystemExit(2)
+    except (ValueError,KeyError,TypeError,AttributeError):
+        emit_failure(TARGET_COUNTRY,GUARD,"country_data_shape");raise SystemExit(2)
+    except Exception:
+        emit_failure(TARGET_COUNTRY,GUARD,"transport");raise SystemExit(2)

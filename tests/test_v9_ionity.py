@@ -6,6 +6,7 @@ import json
 import sys
 import tempfile
 import unittest
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -34,15 +35,18 @@ def payloads(country: str):
 
 
 class OfflineIonityRunner:
-    def __init__(self, fail_country: str | None = None):
+    def __init__(self, fail_country: str | None = None, reason: str | None = None):
         self.fail_country = fail_country
+        self.reason=reason
         self.seen = []
 
     def __call__(self, command, **kwargs):
         country = "GB" if Path(command[1]).name.endswith("_uk.py") else command[command.index("--country") + 1]
         self.seen.append(country)
         if country == self.fail_country:
-            return SimpleNamespace(returncode=2)
+            marker=("TCC_IONITY_RESULT "+json.dumps({"country":country,"reason":self.reason,"httpStatus":429 if self.reason=="provider_rate_limited" else None,"retryAfterSeconds":3600 if self.reason=="provider_rate_limited" else None,"requestsStarted":1})) if self.reason else ""
+            return SimpleNamespace(returncode=2,stdout=marker)
+
         static, detail = payloads(country)
         request = lambda url: static if url.endswith("/static") else detail
         if country == "GB":
@@ -59,7 +63,7 @@ class OfflineIonityRunner:
 
 
 class IonityFamilyTests(unittest.TestCase):
-    def test_empty_source_is_technical_output_not_volume_rejection(self):
+    def test_empty_source_not_committed_as_fresh_acquisition(self):
         prior = eu.TARGET_COUNTRY
         try:
             eu.TARGET_COUNTRY = "FR"
@@ -69,8 +73,8 @@ class IonityFamilyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp)
             with patch.object(uk, "request_json", return_value={"locations": []}), patch.object(uk, "OUT", out / output_path("GB")), patch("builtins.print"):
-                uk.main()
-            self.assertEqual(validate_country(out, "GB")["counts"]["ukLocationCount"], 0)
+                with self.assertRaises(uk.AcquisitionStopped):uk.main()
+            self.assertFalse((out/output_path("GB")).exists())
 
     def test_all_historical_scripts_run_offline_and_publish_together(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -90,6 +94,42 @@ class IonityFamilyTests(unittest.TestCase):
             self.assertEqual(len(result["files"]), 4)
             self.assertFalse((ROOT / output_path("FR")).samefile(base / "artifacts" / result["artifact"]))
 
+
+    def test_isolated_country_shape_keeps_other_complete_country_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);runner=OfflineIonityRunner("IT","country_data_shape")
+            with self.assertRaises(RuntimeError):run(root/"partial",runner=runner)
+            self.assertEqual(runner.seen,["FR","IT","DE","GB"])
+            p=root/"partial"/"ionity-partial"
+            r=json.loads((p/"receipt.json").read_text())
+            self.assertFalse(r["publication"])
+            self.assertEqual([x["status"] for x in r["countries"]],["verified_independent_country","failed","verified_independent_country","verified_independent_country"])
+            for row in r["countries"]:
+                if row["status"]=="verified_independent_country":self.assertEqual(hashlib.sha256((p/row["path"]).read_bytes()).hexdigest(),row["sha256"])
+
+    def test_provider_429_stops_all_other_countries_and_preserves_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);runner=OfflineIonityRunner("IT","provider_rate_limited")
+            with self.assertRaises(RuntimeError):run(root/"partial",runner=runner)
+            self.assertEqual(runner.seen,["FR","IT"])
+            r=json.loads((root/"partial/ionity-partial/receipt.json").read_text())
+            self.assertEqual(r["countries"][1]["retryAfterSeconds"],3600)
+            self.assertTrue(r["countries"][1]["retryAfterUntil"])
+            self.assertEqual([x["status"] for x in r["countries"][2:]],["not_attempted_shared_provider_stop"]*2)
+
+    def test_orchestrator_retains_only_scoped_partial_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);spec=next(s for s in read_sources() if s["id"]=="FR:ionity_direct_family")
+            def outer(command,**kwargs):
+                try:run(Path(command[command.index("--out")+1]),runner=OfflineIonityRunner("IT","provider_rate_limited"))
+                except RuntimeError:return SimpleNamespace(returncode=2,stdout="",stderr="")
+                return SimpleNamespace(returncode=0)
+            row=run_source(spec,root,attempts=1,runner=outer)
+            self.assertEqual(row["status"],"failed")
+            p=root/"failures/FR_ionity_direct_family/attempt-1/ionity-partial"
+            self.assertTrue((p/"receipt.json").is_file())
+            self.assertEqual(len(list((p/"verified").iterdir())),1)
+            self.assertFalse((root/"objects/FR_ionity_direct_family").exists())
     def test_failure_keeps_unfinished_family_out_of_validated_objects(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

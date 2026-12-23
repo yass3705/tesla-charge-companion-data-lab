@@ -1253,6 +1253,35 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                         if (staged / relative).is_dir():
                             shutil.copytree(staged / relative, failure_dir / "unvalidated-output" / relative,
                                             dirs_exist_ok=True)
+                if spec["module"] == "ionity_family":
+                    # Country artifacts verified independently by the isolated
+                    # collector. Keep as review evidence only, never last-good
+                    # or a successful family manifest.
+                    from v9_rebuild.ionity import COUNTRIES, output_path
+                    part=staged/"ionity-partial"
+                    if (part/"receipt.json").is_file() and not (part/"receipt.json").is_symlink():
+                        try:
+                            receipt=json.loads((part/"receipt.json").read_text())
+                            rows=receipt["countries"]
+                            if (receipt["source"]!=source_id or receipt["status"]!="partial_review_only"
+                                or receipt["publication"] is not False or [r["country"] for r in rows]!=list(COUNTRIES)):
+                                raise ValueError("ionity_partial_contract")
+                            files=[part/"receipt.json"]
+                            for row in rows:
+                                if row["status"]=="verified_independent_country":
+                                    name="verified/"+output_path(row["country"]).name
+                                    p=part/name
+                                    if row["path"]!=name or not p.is_file() or p.is_symlink() or sha256(p)!=row["sha256"]:
+                                        raise ValueError("ionity_partial_file")
+                                    files.append(p)
+                            for path in files:
+                                target=failure_dir/"ionity-partial"/path.relative_to(part)
+                                target.parent.mkdir(parents=True,exist_ok=True)
+                                shutil.copyfile(path,target)
+                        except (ValueError,TypeError,KeyError,OSError):
+                            # Do not keep ambiguous or unverified partial data.
+                            target=failure_dir/"ionity-partial"
+                            if target.exists():shutil.rmtree(target)
                 if spec["module"] == "bump_tariffs":
                     # These public, anonymous collector outputs are useful for
                     # diagnosing a rejected tile/tariff response. They remain
