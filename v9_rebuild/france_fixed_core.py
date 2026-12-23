@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -46,15 +47,20 @@ def validate_output(out: Path, seeds: dict[Path, Path] | None = None) -> dict:
         if index in (0,1) and row.get("status")=="changed":
             evidence=row.get("plusEvidence")
             values=row.get("values",{})
-            if (not isinstance(evidence,dict) or set(evidence)!={"parser","scopeSha256","rates","promotion"}
+            if (not isinstance(evidence,dict) or set(evidence)!={"parser","scopeSha256","scopeText","rates","promotion"}
                     or evidence["parser"]!="lidl-plus-visible-promotion-v2"
                     or evidence["promotion"]!="prolongement exceptionnel du prix"
-                    or re.fullmatch(r"[a-f0-9]{64}",evidence["scopeSha256"]) is None
+                    or not isinstance(evidence["scopeText"],str) or not 1<=len(evidence["scopeText"])<=1200
+                    or hashlib.sha256(evidence["scopeText"].encode()).hexdigest()!=evidence["scopeSha256"]
                     or set(evidence["rates"])!={"AC","DC"}
                     or any(type(v) not in (int,float) or not .01<=v<=5 for v in evidence["rates"].values())
                     or values.get("lidlPlus")!={**evidence["rates"],"active":True}
                     or any(rows[i].get("plusEvidence")!=evidence or rows[i].get("values")!=values for i in (0,1))):
                 raise ValueError("Lidl Plus current promotion scope unverified")
+            for mode in ("AC","DC"):
+                matches=re.findall(rf"Sur une borne de type {mode}\s*:\s*([0-9]+[,.][0-9]+)\s*€\s*par\s*kW/?h\s*\(prolongement exceptionnel du prix\)",evidence["scopeText"],re.I)
+                if len(matches)!=1 or float(matches[0].replace(",","."))!=evidence["rates"][mode]:
+                    raise ValueError("Lidl Plus retained scope evidence mismatch")
             std="directPayment" if index==0 else "operatorDirect.standard"
             plus="lidlPlusActiveOffer" if index==0 else "operatorDirect.lidlPlusActiveOffer"
             def get(obj,key):

@@ -37,9 +37,9 @@ def seal(out,spec,stage,*,parent_sha):
     (out/"manifest.json").write_text(json.dumps({"schema_version":1,"created_at":datetime.now(timezone.utc).isoformat(),"status":"complete","sources":[row],"parentSetSha256":parent_sha},indent=2)+"\n")
     verified_state(out,spec)
     return row
-def fixed_continuation(out,spec,module,parent,runner):
+def fixed_continuation(out,spec,module,parent,runner,*,parent_spec=None):
     require(not out.exists(),"new_generation_required")
-    state=verified_state(parent,spec)
+    state=verified_state(parent,parent_spec or spec)
     pd,_=artifact_digest(state)
     out.mkdir(parents=True);stage=out/"staged"
     seeds={p:state/p for p in module.DATA}

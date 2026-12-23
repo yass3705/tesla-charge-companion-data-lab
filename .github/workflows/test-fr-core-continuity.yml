@@ -33,12 +33,26 @@ jobs:
           from scripts import v9_fixed_core_scheduled as f
           from scripts.v9_global_closure import gh
           from v9_rebuild.orchestrator import read_sources
-          from scripts.v9_verified_renewal_inputs import verified_state
+          from scripts.v9_verified_renewal_inputs import verified_state, fixed_continuation
+          import sys;sys.path.insert(0,"tests")
+          from test_v9_france_fixed_core import seeds_and_pages, runner_for
           selected=f.recovery_core()
           assert selected[0]["id"]==51352128081 and selected[1]["id"]==158650221347 and selected[2]["id"]==17670633257
           registry={s["id"]:s for s in read_sources()}
           with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as td:
-              proof=f.restore(selected,Path(td)/"parent",registry["FR:fixed_tariff_core"])
+              spec=registry["FR:fixed_tariff_core"];parent=Path(td)/"parent"
+              proof=f.restore(selected,parent,spec)
               assert proof["artifactSetSha256"]==f.RECOVERY_CORE["set"]
+              assert (f.archive_parent_spec(selected,spec)["manifest_sha256"]==f.RECOVERY_CORE["manifest"]
+                     and spec["manifest_sha256"]!=f.RECOVERY_CORE["manifest"])
+              state=verified_state(parent,f.archive_parent_spec(selected,spec));fixture=Path(td)/"fixture";fixture.mkdir()
+              _,pages=seeds_and_pages(fixture)
+              pages["stations-e.com"]=pages["stations-e.com"].replace("0,54","0,59")
+              pages["e-mobilite-faq"]="En utilisant l’application Lidl Plus : Sur une borne de type AC : <del>0,29€ par kW/h</del> 0,18€ par kW/h (prolongement exceptionnel du prix) Sur une borne de type DC : <s>0,39€ par kW/h</s> 0,29€ par kW/h (prolongement exceptionnel du prix) Autres options :"
+              fresh=Path(td)/"new"
+              row,report=fixed_continuation(fresh,spec,f.MOD[spec["id"]],parent,runner_for(pages),parent_spec=f.archive_parent_spec(selected,spec))
+              assert row["manifest_sha256"]==spec["manifest_sha256"] and row["artifact_set_sha256"]!=f.RECOVERY_CORE["set"]
+              assert [r["status"] for r in report["results"]]==["changed","changed","unchanged","unchanged"]
+              assert verified_state(fresh,spec).is_dir()
               print(json.dumps({"source":"FR:fixed_tariff_core","parent":proof,"providerRequests":0,"publication":False}))
           PY

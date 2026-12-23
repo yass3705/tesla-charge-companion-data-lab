@@ -48,7 +48,7 @@ def parse_lidl_plus(text):
         values=re.findall(pattern,scope,re.I)
         if len(values)!=1:raise ValueError("lidl_plus_active_promotion_not_unique")
         prices[mode]=sanity(num(values[0]))
-    return prices,{"parser":"lidl-plus-visible-promotion-v2","scopeSha256":hashlib.sha256(scope.encode()).hexdigest(),"rates":prices,"promotion":"prolongement exceptionnel du prix"}
+    return prices,{"parser":"lidl-plus-visible-promotion-v2","scopeSha256":hashlib.sha256(scope.encode()).hexdigest(),"scopeText":scope,"rates":prices,"promotion":"prolongement exceptionnel du prix"}
 
 def fetch(url,*,visible=False):
     req=urllib.request.Request(url,headers={"User-Agent":UA,"Accept":"text/html,*/*"})

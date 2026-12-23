@@ -117,7 +117,8 @@ RECOVERY_CORE = {"run":51352128081,"created":"2026-12-23T14:09:06Z",
     "head":"af4169c48709854dbb2656d8593bef71bdabfabb","job":158650221347,
     "artifact":17670633257,"zip":"ff26e540269b11ccf2b7c7c216772645f65f9e2dcd417c86021c4787068d2895","size":10172,
     "proof":17670638154,"proofZip":"c070aff2de737a7c3c4daa82faa659b6fb74806ca850c2d1580b5d248e91bae9","proofSize":486,
-    "set":"73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1"}
+    "set":"73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1",
+    "manifest":"4919db894e093873af7fbae23ff3206fd78e14a4c1c590473e67ec16613f74a6"}
 def recovery_core(get=gh):
     from scripts.v9_electroverse_cycle_history import all_items
     r=RECOVERY_CORE;sid="FR:fixed_tariff_core"
@@ -166,6 +167,14 @@ def latest(current,sid,get=gh):
         return recovery_core(get)
     return scheduled
 
+def archive_parent_spec(selected,spec):
+    if selected and selected[0]["id"]==RECOVERY_CORE["run"]:
+        require(spec["id"]=="FR:fixed_tariff_core" and selected[2]["id"]==RECOVERY_CORE["artifact"],"recovery_parent_registry_identity")
+        # This immutable exact archive used the pre-Lidl-fix module hash.
+        # Keep the archive manifest unchanged; use its historical registry
+        # only to verify that exact parent. All new output seals current spec.
+        return dict(spec,manifest_sha256=RECOVERY_CORE["manifest"])
+    return spec
 def restore(selected,out,spec,get=gh):
     run,job,a=selected
     raw=get("actions/artifacts/"+str(a["id"])+"/zip",binary=True)
@@ -182,7 +191,7 @@ def restore(selected,out,spec,get=gh):
         require(not out.exists(),"new_parent_required")
         for name in names:
             p=out/safe_relative(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(z.read(name))
-    state=verified_state(out,spec)
+    state=verified_state(out,archive_parent_spec(selected,spec))
     if run["id"]==RECOVERY_CORE["run"]:
         require(sid=="FR:fixed_tariff_core" and artifact_digest(state)[0]==RECOVERY_CORE["set"],"recovery_parent_set")
     return {"runId":run["id"],"jobId":job["id"],"artifactId":a["id"],"artifactSetSha256":artifact_digest(state)[0],"mode":"last_good"}
@@ -208,7 +217,7 @@ def main():
     proof=restore(prior,parent,spec) if prior else bootstrap(parent,spec,module)
     # Metadata credential is not passed into the collector subprocess.
     os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
-    r,report=fixed_continuation(collection,spec,module,parent,subprocess.run)
+    r,report=fixed_continuation(collection,spec,module,parent,subprocess.run,parent_spec=archive_parent_spec(prior,spec))
     (a.out/"renewal-proof.json").write_text(json.dumps({"source":a.source,"parent":proof,"artifactSetSha256":r["artifact_set_sha256"],"publication":False},indent=2)+"\n")
     print(json.dumps({"source":a.source,"status":"ok","artifactSetSha256":r["artifact_set_sha256"]}))
 if __name__=="__main__":main()
