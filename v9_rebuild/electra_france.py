@@ -10,6 +10,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
@@ -127,7 +128,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     terminal = re.findall(rf"^TCC_ELECTRA_FAILURE={categories}$", stderr, re.MULTILINE)
     if len(terminal) == 1:
         diagnostic["failureCategory"] = terminal[0]
-        print("TCC_ELECTRA_FAILURE=" + terminal[0], flush=True)
+        print("TCC_ELECTRA_FAILURE=" + terminal[0], file=sys.stderr, flush=True)
     refusal = re.search(r"^TCC_ELECTRA_FAILURE=(electra_rate_limited|electra_access_denied)$", stderr, re.MULTILINE)
     if refusal:
         diagnostic["providerRefusal"] = refusal.group(1)

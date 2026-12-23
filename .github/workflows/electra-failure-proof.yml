@@ -33,6 +33,8 @@ jobs:
       - name: Mixed failure census through collector and wrapper
         run: |
           tmp=$(mktemp -d)
+          printf '[]' | gzip -c > "$tmp/national.gz"
+          printf '{"schemaVersion":1,"verifiedLinks":[]}' > "$tmp/links.json"
           cat >"$tmp/mock.mjs" <<'JS'
           globalThis.setTimeout=(f,delay,...args)=>{queueMicrotask(()=>f(...args));return 0;};
           globalThis.fetch=async(_,options)=>{
@@ -42,7 +44,7 @@ jobs:
             return {status,text:async()=>offset===100?'MOCK_PRIVATE_BODY':offset===200?'NOT_JSON_MOCK_PRIVATE_BODY':JSON.stringify(offset===300?{errors:[{message:'MOCK_PRIVATE_BODY'}]}:offset===400?{data:{}}:{data:{locations:{totalCount:offset===500?701:700,items:Array(100).fill({country:'XX'})}}})};
           };
           JS
-          if node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" irrelevant irrelevant irrelevant irrelevant >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
+          if node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" "$tmp/national.gz" irrelevant irrelevant "$tmp/links.json" >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
           for pair in electra_page_failed:503 electra_invalid_json:200 electra_graphql_error:200 electra_source_shape:200 electra_pagination_total:200 electra_transport_timeout:0; do
             grep -Fx "TCC_ELECTRA_CENSUS=$pair:1" "$tmp/stderr"
           done
