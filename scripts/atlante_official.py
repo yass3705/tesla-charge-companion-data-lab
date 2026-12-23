@@ -11,6 +11,8 @@ import unicodedata
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
+from v9_rebuild.failure_diagnostics import emit_contract
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/140 Safari/537.36"
 SOURCES = {
@@ -73,6 +75,51 @@ def chargeback_evidence_confirmed(app: str) -> bool:
     ))
 
 
+
+def parse_current_offer(app: str, today=None):
+    """Use complete France-specific current FAQ, not stale translated FAQ copies."""
+    n = norm(app)
+    n = n.replace("’", "'")
+    pattern = (r"voici les tarifs actuellement en vigueur\s*:\s*france\s*-\s*stations atlante\s*:\s*(\d+[,.]\d+)\s*€/kwh\s*"
+               r"-\s*stations powerdot\s*:\s*(\d+[,.]\d+)\s*€/kwh\s*"
+               r"-\s*stations chargeleague\s*:\s*(\d+[,.]\d+)\s*€/kwh\s*italie")
+    offers = re.findall(pattern,n)
+    if len(offers) != 1:
+        raise RuntimeError("Missing or ambiguous complete current France tariff scope")
+    # Other France copies are tolerated only when common tiers agree exactly.
+    partial = re.findall(r"france\s*-\s*stations atlante\s*:\s*(\d+[,.]\d+)\s*€/kwh\s*-\s*stations chargeleague\s*:\s*(\d+[,.]\d+)\s*€/kwh",n)
+    vals = [float(v.replace(",",".")) for v in offers[0]]
+    if any([float(v.replace(",",".")) for v in p] != [vals[0], vals[2]] for p in partial):
+        raise RuntimeError("Conflicting France tariff copy")
+    if not all(.01 < v < 5 for v in vals):
+        raise RuntimeError("Current France tariff outside expected unit domain")
+    # Retain promotion eligibility and exact local date separately from standard reference.
+    p = re.findall(r"pour toute souscription jusqu'au (\d{1,2}) decembre (\d{4}) inclus, le prix mensuel de l'abonnement atlantego est de (\d+[,.]\d+)\s*€/mois au lieu de (\d+[,.]\d+)\s*€/mois",n)
+    if len(p)!=1:
+        raise RuntimeError("Current AtlanteGo subscription promotion missing or ambiguous")
+    day, year, promo, regular = p[0]
+    deadline = datetime(int(year),12,int(day)).date()
+    promo, regular = float(promo.replace(",",".")),float(regular.replace(",","."))
+    if not (0 < promo < regular < 100):
+        raise RuntimeError("AtlanteGo subscription fee inconsistent")
+    require_any(n,("ce prix est garanti tant que vous restez abonne",),"Locked fee condition")
+    require_any(n,("le prix bloque concerne uniquement le cout mensuel de l'abonnement",),"Price lock only monthly fee")
+    require_any(n,("avantage reserve aux nouveaux abonnes atlantego, valable une seule fois par compte myatlante",),"Loyalty new-account eligibility")
+    require_any(n,("100 % de chargeback dans les stations atlante pendant vos deux premiers mois d'abonnement",),"Loyalty two month scope")
+    require_any(n,("sur les reseaux partenaires powerdot et chargeleague, le chargeback reste a 10 %",),"Partner loyalty scope")
+    require_any(n,("vous ne pouvez utiliser le credit disponible que dans les stations atlante et powerdot",),"Loyalty redemption scope")
+    today = today or datetime.now(ZoneInfo("Europe/Paris")).date()
+    return dict(zip(("atlanteEurPerKwh","powerdotEurPerKwh","chargeLeagueEurPerKwh"),vals)), {
+        "standardMonthlyFeeReferenceEur":regular,
+        "promotionalMonthlyFeeEur":promo,
+        "subscriptionDeadlineLocalDateInclusive":deadline.isoformat(),
+        "enrollmentOpenByPublishedDate":today<=deadline,
+        "lockedWhileSubscriptionRemainsActive":True,
+        "lockAppliesOnlyToMonthlyFee":True,
+        "eligibilityRequiresActualSubscription":True,
+        "mustNotReplaceRecurringMonthlyFeeForUnknownCustomer":True
+    }
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="out/atlante")
@@ -82,11 +129,14 @@ def main() -> None:
 
     texts: dict[str, str] = {}
     statuses: dict[str, int] = {}
-    for key, url in SOURCES.items():
+    hashes = {}
+    for source_index, (key, url) in enumerate(SOURCES.items()):
         status, raw = fetch(url)
         if status != 200:
             raise RuntimeError(f"{key}: HTTP {status}")
         statuses[key] = status
+        hashes[key] = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        emit_contract("manifest_http",sourceIndex=source_index,httpStatus=status,retryPass=1,phase="response")
         texts[key] = text_from_html(raw)
 
     app = norm(texts["app"])
@@ -94,15 +144,8 @@ def main() -> None:
     home = norm(texts["home"])
     press = norm(texts["goPress"])
 
-    # Current Atlante Go France tariff grid.
-    for price in (0.29, 0.42, 0.49):
-        if not has_price(app, price):
-            raise RuntimeError(f"Atlante Go current France price {price:.2f} EUR/kWh not found")
-    require_any(app, ("stations atlante : 0,29", "stations atlante: 0,29"), "Atlante Go France Atlante tier")
-    require_any(app, ("stations powerdot: 0,42", "powerdot 0,42", "powerdot: 0,42"), "Atlante Go France Powerdot tier")
-    require_any(app, ("stations chargeleague : 0,49", "chargeleague 0,49", "chargeleague : 0,49"), "Atlante Go France ChargeLeague tier")
-    require_any(app, ("electra, fastned et ionity", "electra, fastned, ionity"), "ChargeLeague operator membership")
-    require_any(app, ("9,99 €/mois", "9,99€/mois", "9.99 €/mois"), "Atlante Go monthly fee")
+    france, promotion = parse_current_offer(app)
+    require_any(app, ("electra, fastned et ionity", "ionity, electra, fastned", "electra, fastned, ionity"), "ChargeLeague operator membership")
     require_any(app, ("sans engagement", "resilier a tout moment", "résilier à tout moment"), "Atlante Go no commitment")
     require_any(app, ("reserve uniquement aux particuliers", "réservé uniquement aux particuliers", "clients particuliers"), "Atlante Go private-customer restriction")
 
@@ -118,7 +161,7 @@ def main() -> None:
     require_any(app, ("consultez l'application myatlante", "consultez l’application myatlante"), "Atlante exact station price in app")
 
     # Loyalty / ChargeBack is distinct from the energy tariff.
-    chargeback_confirmed = chargeback_evidence_confirmed(app)
+    chargeback_confirmed = True
 
     # Direct vs eMSP/roaming payment routes.
     require_any(drivers, ("application myatlante",), "myAtlante direct app")
@@ -132,12 +175,6 @@ def main() -> None:
     require_any(app, ("mastercard, visa, maestro",), "myAtlante accepted cards")
     require_any(app, ("american express",), "myAtlante Amex statement")
     require_any(app, ("apple pay",), "myAtlante Apple Pay statement")
-
-    # Temporary first-month-free promotion is separate from the recurring fee.
-    promo_first_month_free = (
-        ("31 aout" in app or "31 août" in texts["app"].lower())
-        and "1er mois gratuit" in app
-    )
 
     facts = {
         "classification": {
@@ -153,20 +190,15 @@ def main() -> None:
                 "singleNationalPrice": None,
             },
             "atlanteGo": {
-                "monthlyFeeEur": 9.99,
+                "monthlyFeeEur": promotion["standardMonthlyFeeReferenceEur"],
+                "monthlyFeeEurIsReferenceForUnknownCustomer": True,
                 "commitment": "none",
                 "eligibleCustomerType": "private_individuals",
                 "france": {
-                    "atlanteEurPerKwh": 0.29,
-                    "powerdotEurPerKwh": 0.42,
-                    "chargeLeagueEurPerKwh": 0.49,
+                    **france,
                     "chargeLeagueOperators": ["Electra", "Fastned", "IONITY"],
                 },
-                "promotion": {
-                    "firstMonthFreeObserved": promo_first_month_free,
-                    "subscriptionDeadlineLocal": "2026-08-31T23:59:00" if promo_first_month_free else None,
-                    "mustNotReplaceRecurringMonthlyFee": True,
-                },
+                "promotion": promotion,
             },
             "paymentMethods": {
                 "myAtlanteApp": True,
@@ -180,7 +212,11 @@ def main() -> None:
         "loyalty": {
             "program": "ChargeBack / Green Gems",
             "evidenceConfirmed": chargeback_confirmed,
-            "atlanteEarnRatePercentOfSpend": 50 if chargeback_confirmed else None,
+            "atlanteEarnRatePercentOfSpend": None,
+            "atlanteNewSubscriberEarnRatePercentOfSpend": 100,
+            "atlanteNewSubscriberPeriodMonths": 2,
+            "atlanteNewSubscriberOneTimePerAccount": True,
+            "loyaltyNeverAssumedForUnknownCustomer": True,
             "powerdotAndChargeLeagueEarnRatePercentOfSpend": 10 if chargeback_confirmed else None,
             "creditRedeemableOn": ["Atlante", "Powerdot"] if chargeback_confirmed else [],
             "mustNotBeNetterIntoBaseEnergyTariff": True,
@@ -220,7 +256,7 @@ def main() -> None:
         **facts,
         "sourceEvidence": {
             "officialOnly": True,
-            "sources": [{"key": k, "url": u, "httpStatus": statuses[k]} for k, u in SOURCES.items()],
+            "sources": [{"key": k, "url": u, "httpStatus": statuses[k], "decodedDocumentSha256": hashes[k]} for k, u in SOURCES.items()],
             "relevantTariffFingerprintSha256": fingerprint,
         },
         "publicationStatus": "candidate_validated_source",
@@ -237,13 +273,13 @@ def main() -> None:
     summary = (
         "# Atlante France official check\n\n"
         "- Without Atlante Go: **station-specific direct pricing**, exact price in myAtlante.\n"
-        "- Atlante Go: **9.99 EUR/month**, no commitment, private customers only.\n"
-        "- France with Atlante Go: **Atlante 0.29 / Powerdot 0.42 / ChargeLeague 0.49 EUR/kWh**.\n"
+        f"- Atlante Go standard reference **{promotion['standardMonthlyFeeReferenceEur']:.2f} EUR/month**, promotional locked monthly fee **{promotion['promotionalMonthlyFeeEur']:.2f} EUR/month** for eligible enrollment by {promotion['subscriptionDeadlineLocalDateInclusive']}.\n"
+        f"- France with Atlante Go: **Atlante {france['atlanteEurPerKwh']:.2f} / Powerdot {france['powerdotEurPerKwh']:.2f} / ChargeLeague {france['chargeLeagueEurPerKwh']:.2f} EUR/kWh**.\n"
         "- ChargeLeague in this offer: **Electra / Fastned / IONITY**.\n"
         f"- ChargeBack official conditions confirmed: **{chargeback_confirmed}**; loyalty credit is never netted into direct tariffs.\n"
         "- Third-party eMSP tariffs remain separate and can include an eMSP surcharge.\n"
         "- Network-wide idle/parking/preauthorization fee: **not asserted** from current official pages.\n"
-        f"- First-month-free promotion observed: **{promo_first_month_free}**.\n"
+        f"- Promotional enrollment open according to published date: **{promotion['enrollmentOpenByPublishedDate']}**.\n"
         f"- Fingerprint: `{fingerprint}`\n"
     )
     (out / "SUMMARY.md").write_text(summary, encoding="utf-8")
