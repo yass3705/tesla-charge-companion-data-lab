@@ -1,0 +1,8 @@
+# FR fixed core recovery and Lidl Plus parser correction
+
+### 2026-12-23 — FR fixed-core historical recovery, Lidl Plus scope
+- Run #51352128081, only FR fixed sources, first attempt on main af4169c. Core job158650221347 success, collection17670633257 (set73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1), proof17670638154. Watch/Bélib source execution failed; no replacement or retries. Core artifact is an immutable verified parent only, not a proof of Lidl Plus active rate: old HTML stripping lost crossed-price semantics.
+- Public Lidl Plus FAQ https://www.lidl.fr/c/e-mobilite-faq/s10037617 states current promotional rates after crossed-out standard prices; the bank card/direct standard page is separate. Corrected source parser retains the bounded visible Plus scope and exact hash, checks only scoped dynamic rates, records previous/current values and refuses missing or ambiguous scope. No price constant in implementation; no provider call in CI.
+- Offline CI #51353639144 passed on da7a88d2e869fb5854239c6783fe0b8ff393c491: 16 history tests, 6 parser tests, public safety, actual old ZIP/proof integrity and offline new-schema continuation. The one reviewed migration verifies original wrapper fingerprint only for exact successful FR core archive, then seals new output using current registry. Scheduled parent selects latest source-specific accepted generation. Production data unchanged by this pin; next natural acquisition required. ES and FR watch/Bélib pins unchanged.
+
+This restores continuity, not production admission. The independent consumer must validate tariff channel, applicable EVSE, complete fees, and the emitted source proof before updating TCC.
