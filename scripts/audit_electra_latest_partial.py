@@ -347,6 +347,43 @@ def main():
     albi_receipt={**gifi_receipt,"scope":"owner_app_reported_exact_station_homogeneous_ccs200_with_complete_raw_tariff","evidenceSha256":[],"locationId":loc2,"stationId":sid2,"sourceName":albi["name"],"address":"2 Rue de Bourdes 81000 Albi","operator":"Allego","powerKw":200,"groupCount":4,"tariffId":t_id2,"tariff":albi["chargeTariffs"][0],"memberProofs":albi_members,"publicationScope":"only exact independently verified 4 IRVE connector prices; no availability, no other site; never wholesale partial replacement"}
     Path("electra-albi-scoped-receipt.json").write_text(json.dumps(albi_receipt,ensure_ascii=False,sort_keys=True)+"\n")
     Path("electra-gifi-scoped-receipt.json").write_text(json.dumps(gifi_receipt,ensure_ascii=False,sort_keys=True)+"\n")
+    # Approved tariff-equivalence for a fully homogeneous whole station with one complete pure-energy grid.
+    # Source location has exactly the same inventory and one kind/power; we do NOT infer availability or other locations.
+    grouped_receipts=[];grouped_held=[]
+    for loc,group_rows in sorted(collections.defaultdict(list, {k:[v for v in group_candidates if v["location"]==k] for k in {v["location"] for v in group_candidates}}).items()):
+        x=by_loc[loc]; sid=group_rows[0]["station"]; p=group_rows[0]["profile"]; grids=x.get("chargeTariffs") or []
+        if len(grids)!=1 or not matches_app_economics(grids[0],{"rateEurPerKwh":grids[0].get("currentPricePerKwh"),"components":["ENERGY"]}):
+            grouped_held.append({"location":loc,"name":x["name"],"reason":"complete_pure_energy_policy_not_proven","candidateCount":len(group_rows)});continue
+        rate=grids[0]["currentPricePerKwh"]
+        raw_keys=[norm(e.get("evseId")) for e in x["evses"]]
+        if not raw_keys or not all(raw_keys) or len(raw_keys)!=len(set(raw_keys)) or set(raw_keys)!=station_keys[sid] or x["connectorTypes"]!=[p[0]] or x["maxPower"]!=1000*p[1]:
+            grouped_held.append({"location":loc,"name":x["name"],"reason":"group_inventory_profile_conflict","candidateCount":len(group_rows)});continue
+        proofs=[];conflict=False;eligible=[];all_site_members=[]
+        for key in sorted(raw_keys):
+            if len(irve[key])!=1 or len(raw_codes[key])!=1 or irve[key][0][0][0]!=sid or raw_codes[key][0][0]["id"]!=loc:
+                conflict=True;break
+            row,g=irve[key][0];e=raw_codes[key][0][1]
+            if profile(g)!=p or not operator_proof(row,x,key) or distance(x,row)>10 or norm(e["physicalReference"])!=key:
+                conflict=True;break
+            st=source_status_policy(e);active=active_irve(row,key)
+            if len(offers[key])>1:
+                conflict=True;break
+            incumbent=offers[key][0] if offers[key] else None
+            status="held" if incumbent and incumbent[1] else "already_admitted" if incumbent else "missing"
+            if incumbent and (incumbent[3]!=loc or not incumbent[4] or not all(r.get("pricePerKwh")==rate and not any(r.get(k,0) for k in ("chargePerMinute","connectionFee","idlePerMinute","afterMinutesRate","congestionTimePerMinute")) and not r.get("ocpiDurationBands") and not r.get("ocpiCongestionDurationBands") for r in incumbent[4].get("rules",[]))):
+                conflict=True;break
+            proof={"pdc":key,"status":status,"irveStation":row[0],"irveName":row[1],"irveAddress":row[2],"irveOperator":row[5],"irveCoordinates":row[3:5],"sourceEvseId":e["evseId"],"distanceM":round(distance(x,row),3),"connector":p[0],"powerKw":p[1],"availabilityNotPublished":True,"confirmedNonActive":st=="confirmed_nonactive","irveActive":active}
+            all_site_members.append(proof)
+            if st!="confirmed_nonactive" and active and status=="missing": eligible.append(proof)
+        if conflict:
+            grouped_held.append({"location":loc,"name":x["name"],"reason":"member_identity_or_existing_policy_conflict","candidateCount":len(group_rows)});continue
+        if not eligible:
+            grouped_held.append({"location":loc,"name":x["name"],"reason":"no_new_eligible_member","candidateCount":len(group_rows)});continue
+        user_hashes=gifi_receipt["evidenceSha256"] if loc==gifi_receipt["locationId"] else []
+        grouped_receipts.append({"schemaVersion":1,"scope":"owner_approved_homogeneous_single_complete_tariff_group","evidenceSha256":user_hashes,"sourceArtifactId":17670985073,"sourceRunId":51341324432,"sourceGzipSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"locationId":loc,"stationId":sid,"sourceName":x["name"],"address":x["address"],"operator":(x.get("operator") or x.get("cpo"))["name"],"cpo":x["cpo"]["name"],"sourceCoordinates":[x["coordinates"]["latitude"],x["coordinates"]["longitude"]],"connector":p[0],"powerKw":p[1],"groupCount":len(raw_keys),"tariffId":grids[0]["chargeTariffId"],"tariff":grids[0],"memberProofs":all_site_members,"eligibleMembers":[z["pdc"] for z in eligible],"publicationScope":"homogeneous complete single-grid exact source/IRVE group; no individual status inference, no other location"})
+    for group in grouped_receipts:print("homogeneousGroup",json.dumps(group,ensure_ascii=False,sort_keys=True))
+    print("homogeneousSummary",json.dumps({"held":grouped_held,"groups":len(grouped_receipts),"eligible":sum(len(x["eligibleMembers"]) for x in grouped_receipts)},ensure_ascii=False,sort_keys=True))
+    Path("electra-homogeneous-scoped-receipt.json").write_text(json.dumps({"groups":grouped_receipts,"held":grouped_held,"eligible":sum(len(x["eligibleMembers"]) for x in grouped_receipts)},ensure_ascii=False,sort_keys=True)+"\n")
     report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"gifiReceipt":gifi_receipt,"albiReceipt":albi_receipt,"scopeAnchorReuse":dict(reuse_counts),"scopeAnchorReuseOperators":dict(same_id_operators),"representativeExamples":example_summary,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"changedPriorIndependentScopeRows":changed_scope_rows,"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates","groupReviewCandidates")},ensure_ascii=False,sort_keys=True))
