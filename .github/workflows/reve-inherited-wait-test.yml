@@ -1,0 +1,20 @@
+name: REVE inherited wait offline qualification
+on:
+  push:
+    branches: [fix/reve-inherited-quota-wait-20261223]
+    paths: ['scripts/reve_chain.py','scripts/test_reve_chain.py','.github/workflows/reve-inherited-wait-test.yml']
+permissions: {contents: read}
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/fix/reve-inherited-quota-wait-20261223' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3 scripts/test_reve_chain.py
+          python3 scripts/test_reve_cadence_shadow.py
+          python3 scripts/test_reve_dispatch.py
+          python3 scripts/test_reve_wait_seed.py

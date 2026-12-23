@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from reve_chain import valid_timer, advancing, bound_runs, seed_parent, successor, rearm_after, handoff, CollectionQueueUnavailable
+from reve_chain import valid_timer, advancing, bound_runs, seed_parent, successor, rearm_after, handoff, eligible_inherited_wait, main, CollectionQueueUnavailable
 
 class ChainTests(unittest.TestCase):
     def test_timer_missing_or_changed_fails_closed(self):
@@ -43,6 +43,60 @@ class ChainTests(unittest.TestCase):
             with patch("reve_chain.payload", return_value=q):
                 with self.assertRaises(ValueError):
                     bound_runs(99)
+
+    def test_eligible_inherited_wait_and_negative_controls(self):
+        from datetime import datetime, timezone
+        from reve_chain import eligible_inherited_wait
+        old = {"id": 99, "status": "completed", "conclusion": "success"}
+        new = dict(old, id=100)
+        state = {"complete": False, "quotaUntil": "2026-12-23T18:25:20Z",
+                 "tariffPagesCollected": [1], "statusPagesCollected": [1]}
+        r0 = {"generation": "before", "state": "partial", "cycleId": 10}
+        r1 = {"generation": "after", "state": "partial", "cycleId": 10,
+              "parentRunId": 99, "parentGeneration": "before"}
+        stores = {"tariffs": "aaa", "status": "bbb"}
+        l0 = {"requestsSucceeded": 5, "stateAfter": state, "_verifiedStoreDigests": stores}
+        l1 = {"requestsSucceeded": 0, "requestsAttempted": 0, "requests": [],
+              "mode": "collect", "note": "Waiting for REVE Retry-After or hourly quota",
+              "stateAfter": dict(state), "_verifiedStoreDigests": dict(stores)}
+        rows = [new, old]
+        def get(r):
+            return (r1, l1) if r is new else (r0, l0)
+        def run(hour=19):
+            return eligible_inherited_wait(99, runs=lambda: rows, report=get,
+                now=lambda: datetime(2026, 12, 23, hour, 0, tzinfo=timezone.utc))
+        # Isolate the exceptional route from the unrelated cycle transition decision.
+        with patch("reve_cycle_lifecycle.decision", return_value="continue"):
+            self.assertEqual(run(), 100)
+            self.assertIsNone(run(18))
+            with patch.dict(r1, {"parentGeneration": "wrong"}):
+                self.assertIsNone(run())
+            with patch.dict(l1, {"_verifiedStoreDigests": {"tariffs": "other", "status": "bbb"}}):
+                self.assertIsNone(run())
+            with patch.dict(l1, {"stateAfter": dict(state, tariffPagesCollected=[1, 2])}):
+                self.assertIsNone(run())
+            with patch.dict(new, {"status": "in_progress"}):
+                self.assertIsNone(run())
+            with patch.dict(l1, {"requestsAttempted": 1}):
+                self.assertIsNone(run())
+
+    def test_old_timer_inherits_only_verified_eligible_wait(self):
+        with patch("reve_chain.state_now", return_value={"run": 100, "decision": "eligible"}), \
+             patch("reve_chain.live_parent", return_value=99), patch("reve_chain.require_timer"), \
+             patch("reve_chain.eligible_inherited_wait", return_value=100), \
+             patch("reve_chain.handoff", return_value={"decision": "rearm_accepted"}) as hand, \
+             patch("reve_chain.rearm_after") as rearm:
+            main("dispatch")
+            hand.assert_called_once_with(100)
+            rearm.assert_not_called()
+        with patch("reve_chain.state_now", return_value={"run": 100, "decision": "wait"}), \
+             patch("reve_chain.live_parent", return_value=99), patch("reve_chain.require_timer"), \
+             patch("reve_chain.eligible_inherited_wait", return_value=None), \
+             patch("reve_chain.handoff") as hand, \
+             patch("reve_chain.rearm_after", return_value={"decision": "rearm_unverified"}) as rearm:
+            main("dispatch")
+            hand.assert_not_called()
+            rearm.assert_called_once_with(99, polls=12)
 
     def test_exact_advancing_successor(self):
         old = {"id": 99, "status": "completed", "conclusion": "success"}
