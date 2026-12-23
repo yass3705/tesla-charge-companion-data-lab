@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from v9_rebuild.electroverse import ROOT
-from v9_rebuild.failure_diagnostics import emit_contract, historical_failure
+from v9_rebuild.failure_diagnostics import emit_contract, historical_failure, process_failure
 
 GRAPHQL = Path("data/national/bump_direct_tariffs_graphql_france.json.gz")
 TCC = Path("data/national/bump_direct_tariffs_tcc_france.json.gz")
@@ -99,7 +99,9 @@ def run(out: Path, *, runner=subprocess.run, checkpoint: Path | None = None,
         result = runner(command, cwd=out, env=env,
                         capture_output=True, text=True, timeout=3600, check=False)
         if result.returncode:
-            raise historical_failure(f"Historical Bump method failed: {script}", result, source_file=script)
+            failure=historical_failure(f"Historical Bump method failed: {script}", result, source_file=script)
+            failure.bounded_bump_diagnostic=process_failure(result)
+            raise failure
     validate_output(out)
 
 
