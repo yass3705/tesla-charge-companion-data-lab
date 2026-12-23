@@ -17,9 +17,10 @@ jobs:
         with:
           python-version: '3.11'
       - run: |
+          python -m unittest discover -s tests -p test_ionity_cooldown.py -v
           python -m unittest discover -s tests -p test_ionity_request_guard.py -v
           python -m unittest discover -s tests -p test_ionity_station_tariffs.py -v
           python -m unittest discover -s tests -p test_v9_ionity.py -v
           mkdir -p "$RUNNER_TEMP/changed"
-          cp scripts/ionity_request_guard.py scripts/ionity_station_tariffs.py scripts/ionity_station_tariffs_uk.py v9_rebuild/ionity.py v9_rebuild/orchestrator.py "$RUNNER_TEMP/changed/"
+          cp scripts/v9_ionity_cooldown.py scripts/ionity_request_guard.py scripts/ionity_station_tariffs.py scripts/ionity_station_tariffs_uk.py v9_rebuild/ionity.py v9_rebuild/orchestrator.py "$RUNNER_TEMP/changed/"
           python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
