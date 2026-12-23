@@ -33,7 +33,8 @@ def collector_failure_reason(source_id: str, stderr: str) -> str:
     if source_id != "FR:electra_platform":
         return "collector_exit_nonzero"
     allowed = {"electra_rate_limited", "electra_access_denied", "electra_transport_error",
-               "electra_pagination_total", "electra_page_incomplete", "electra_page_failed", "electra_source_shape"}
+               "electra_pagination_total", "electra_page_incomplete", "electra_page_failed", "electra_source_shape",
+               "electra_collection_deadline", "electra_wrapper_deadline"}
     codes = [line.removeprefix("TCC_ELECTRA_FAILURE=") for line in (stderr or "").splitlines()
              if line.startswith("TCC_ELECTRA_FAILURE=")]
     return codes[0] if codes and all(code == codes[0] for code in codes) and codes[0] in allowed else "collector_exit_nonzero"
@@ -809,7 +810,7 @@ def validate_isolated_script_output(spec: dict, output: Path) -> bool:
     return False
 
 
-def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int = 2, timeout_s: int = 2400, runner=subprocess.run) -> dict:
+def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int = 2, timeout_s: int | None = None, runner=subprocess.run) -> dict:
     source_id = spec["id"]
     missing = [name for name in spec["secret_names"] if not os.environ.get(name)]
     if missing:
@@ -1156,7 +1157,7 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                                                     if process_env.get("PYTHONPATH") else "")
             completed = runner(command, cwd=staged if spec["module"] == "belgium_nap" else root,
                                env=process_env, capture_output=True, text=True,
-                               timeout=timeout_s, check=False)
+                               timeout=timeout_s if timeout_s is not None else (4800 if electra_france_module else 2400), check=False)
             output = staged / spec["output_file"]
             if completed.returncode != 0:
                 reason = collector_failure_reason(source_id, completed.stderr)
@@ -1806,8 +1807,14 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                     # diagnosis, never in objects/ or as a last-good snapshot.
                     raw_output = staged / "data/platforms/electra/france"
                     partial = raw_output / "partial-source-locations.json.gz"
-                    if partial.is_file() and not (raw_output / "manifest.json").is_file():
-                        shutil.copy2(partial, failure / partial.name)
+                    if partial.is_file():
+                        from v9_rebuild.electra_france import validate_review_checkpoint
+                        try:
+                            validate_review_checkpoint(partial)
+                            shutil.copy2(partial, failure / partial.name)
+                        except (ValueError, KeyError, TypeError, OSError, AttributeError):
+                            # Never retain a malformed or unfinished artifact as a valid checkpoint.
+                            pass
                     if (raw_output / "manifest.json").is_file():
                         shutil.copytree(raw_output, failure / "unvalidated-output", dirs_exist_ok=True)
                 shutil.rmtree(staged)

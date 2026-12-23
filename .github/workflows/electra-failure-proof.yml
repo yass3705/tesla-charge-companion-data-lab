@@ -49,7 +49,8 @@ jobs:
             grep -Fx "TCC_ELECTRA_CENSUS=$pair:1" "$tmp/stderr"
           done
           ! grep -F 'MOCK_PRIVATE_BODY' "$tmp/stderr"
-          test -z "$(find "$tmp/out" -type f -print)"
+          test ! -f "$tmp/out/manifest.json"
+          test -f "$tmp/out/partial-source-locations.json.gz"
           STDERR="$tmp/stderr" STDOUT="$tmp/stdout" python - <<'PY'
           from pathlib import Path
           from unittest.mock import patch
@@ -79,12 +80,14 @@ jobs:
           printf '{"schemaVersion":1,"verifiedLinks":[]}' > "$tmp/links.json"
           printf '{"schemaVersion":1,"status":"curated_location_associations","associations":[]}' > "$tmp/assoc.json"
           cat >"$tmp/mock.mjs" <<'JS'
-          let seen=new Set();
+          let seen=new Set(),fake=0;
+          if(process.env.MOCK_MODE==='deadline')Object.defineProperty(globalThis,'performance',{value:{now:()=>fake}});
           globalThis.fetch=async(_,options)=>{
             const offset=JSON.parse(options.body).variables.offset;
             if(seen.has(offset))throw Error('repeated offset');
             seen.add(offset);
             const mode=process.env.MOCK_MODE;
+            if(mode==='deadline'&&offset===100){fake=75*60*1000+100;return {status:503,text:async()=>''};}
             if(['401','403','429'].includes(mode))return {status:Number(mode),headers:{get:()=>null}};
             const initial=mode==='grow'?200:mode==='shrink'?200:199;
             const totalCount=offset===0?initial:mode==='grow'?201:mode==='shrink'?199:200;
@@ -119,7 +122,7 @@ jobs:
                   shutil.copytree(root/mode,dest)
                   validate_output(Path(output))
           PY
-          for mode in overlap malformed 401 403 429; do
+          for mode in overlap malformed deadline 401 403 429; do
             if MOCK_MODE="$mode" node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/$mode" "$tmp/national.gz" "$tmp/assoc.json" "$tmp/absent" "$tmp/links.json" >"$tmp/$mode.log" 2>&1; then exit 1; fi
             test ! -f "$tmp/$mode/manifest.json"
           done
@@ -133,6 +136,58 @@ jobs:
           assert [x['id'] for x in partial['locations']]==['1']
           PY
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_page_incomplete' "$tmp/malformed.log"
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_collection_deadline' "$tmp/deadline.log"
+          TMP="$tmp" python - <<'PY'
+          import json, gzip, os, shutil, tempfile, subprocess
+          from pathlib import Path
+          from unittest.mock import patch
+          from v9_rebuild.electra_france import run, OUTPUT, validate_review_checkpoint
+          from v9_rebuild.orchestrator import run_source, read_sources
+          fixture=Path(os.environ['TMP'])/'deadline/partial-source-locations.json.gz'
+          data=json.loads(gzip.decompress(fixture.read_bytes()))
+          assert data['checkpointReason']=='collection_deadline'
+          assert data['coverage']['completedOffsets']==[0]
+          assert [x['id'] for x in data['locations']]==['0','1']
+          assert validate_review_checkpoint(fixture)['locationCount']==2
+          def write_checkpoint(folder):
+              file=folder/OUTPUT/fixture.name
+              file.parent.mkdir(parents=True,exist_ok=True)
+              shutil.copy2(fixture,file)
+              return file
+          with tempfile.TemporaryDirectory() as name:
+              out=Path(name)
+              def child_timeout(cmd,**kwargs):
+                  assert kwargs['timeout']==4620
+                  path=out/OUTPUT/fixture.name
+                  shutil.copyfile(fixture,path)
+                  raise subprocess.TimeoutExpired(cmd,4620)
+              with patch("v9_rebuild.electra_france.shutil.copy2"), patch("v9_rebuild.electra_france.shutil.copytree"):
+                  (out/OUTPUT).mkdir(parents=True)
+                  try: run(out,runner=child_timeout)
+                  except RuntimeError as err: assert 'process timeout' in str(err)
+                  else: raise AssertionError('timeout incorrectly validated')
+              diagnostic=json.loads((out/'electra-diagnostic.json').read_text())
+              assert diagnostic['failureCategory']=='electra_wrapper_deadline'
+              assert diagnostic['provisionalCheckpoint']['locationCount']==2
+              assert not (out/OUTPUT/'manifest.json').exists()
+          with tempfile.TemporaryDirectory() as name:
+              out=Path(name)
+              source=next(x for x in read_sources() if x['id']=='FR:electra_platform')
+              old=out/'objects/FR_electra_platform/old-valid'
+              old.parent.mkdir(parents=True)
+              old.write_bytes(b'old preserved')
+              def orchestrator_timeout(cmd,**kwargs):
+                  assert kwargs['timeout']==4800
+                  staged=Path(cmd[cmd.index('--out')+1])
+                  write_checkpoint(staged)
+                  raise subprocess.TimeoutExpired(cmd,4800)
+              result=run_source(source,out,attempts=1,runner=orchestrator_timeout)
+              assert result['status']=='failed' and result['reason']=='collector_timeout'
+              retained=out/'failures/FR_electra_platform/attempt-1'/fixture.name
+              assert retained.read_bytes()==fixture.read_bytes()
+              assert old.read_bytes()==b'old preserved'
+              assert sorted(x.name for x in old.parent.iterdir())==['old-valid']
+          PY
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/401.log"
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/403.log"
           grep -Fx 'TCC_ELECTRA_FAILURE=electra_rate_limited' "$tmp/429.log"

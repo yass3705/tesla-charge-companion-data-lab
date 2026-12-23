@@ -27,6 +27,34 @@ def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def validate_review_checkpoint(path: Path) -> dict:
+    """Check a provisional acquisition checkpoint, never an import candidate."""
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        data = json.load(stream)
+    coverage = data.get("coverage") or {}
+    locations = data.get("locations")
+    offsets = coverage.get("completedOffsets")
+    read, expected = coverage.get("pagesRead"), coverage.get("pagesExpected")
+    if (data.get("schemaVersion") != 1 or data.get("country") != "FR"
+            or data.get("mode") != "partial_non_publishable"
+            or not isinstance(locations, list)
+            or not isinstance(offsets, list)
+            or type(read) is not int or type(expected) is not int
+            or expected < read or not read or len(offsets) != read
+            or any(type(x) is not int or x < 0 or x % 100 for x in offsets)
+            or len(set(offsets)) != read):
+        raise ValueError("Invalid Electra provisional checkpoint")
+    seen = set()
+    for location in locations:
+        identity = location.get("id")
+        key = str(identity).strip() if isinstance(identity, (str, int)) and not isinstance(identity, bool) else ""
+        if (not key or key in seen or location.get("country") != "FR"
+                or not any(re.search(r"combo|ccs|type.?2|schuko", str(v), re.I) for v in location.get("connectorTypes") or [])):
+            raise ValueError("Invalid location in Electra provisional checkpoint")
+        seen.add(key)
+    return {"sha256": _digest(path), "locationCount": len(locations), "pagesRead": read, "pagesExpected": expected}
+
+
 def validate_output(out: Path) -> dict:
     folder = out / OUTPUT
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
@@ -111,9 +139,24 @@ def run(out: Path, *, runner=subprocess.run) -> None:
         shutil.copy2(ROOT / relative, target)
     if (ROOT / ASSOCIATION_DIR).is_dir():
         shutil.copytree(ROOT / ASSOCIATION_DIR, out / ASSOCIATION_DIR, dirs_exist_ok=True)
-    result = runner(["node", str(out / SCRIPT), str(out / OUTPUT), str(out / NATIONAL),
-                     str(out / ASSOCIATIONS), str(out / ASSOCIATION_DIR), str(out / VERIFIED)],
-                    cwd=out, capture_output=True, text=True, timeout=3000, check=False)
+    checkpoint = out / OUTPUT / "partial-source-locations.json.gz"
+    target = out / "electra-diagnostic.json"
+    try:
+        result = runner(["node", str(out / SCRIPT), str(out / OUTPUT), str(out / NATIONAL),
+                         str(out / ASSOCIATIONS), str(out / ASSOCIATION_DIR), str(out / VERIFIED)],
+                        cwd=out, capture_output=True, text=True, timeout=4620, check=False)
+    except subprocess.TimeoutExpired as exc:
+        # The acquisition deadline should fire first. Keep a safe independent
+        # diagnostic and the last atomic checkpoint if the child is forcibly killed.
+        diagnostic = {"source": "FR:electra_platform", "status": "failed",
+                      "phase": "historical_builder", "failureCategory": "electra_wrapper_deadline"}
+        try:
+            diagnostic["provisionalCheckpoint"] = validate_review_checkpoint(checkpoint)
+        except (ValueError, KeyError, TypeError, OSError, AttributeError):
+            pass
+        target.write_text(json.dumps(diagnostic) + "\n")
+        print("TCC_ELECTRA_FAILURE=electra_wrapper_deadline", file=sys.stderr, flush=True)
+        raise RuntimeError("Electra process timeout; sanitized diagnostic retained") from exc
     diagnostic = {"source": "FR:electra_platform", "returncode": result.returncode,
                   "status": "unvalidated", "phase": "historical_builder"}
     # Only known numeric diagnostics leave the subprocess. Never serialize a
@@ -126,7 +169,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     retry = re.search(r"^TCC_ELECTRA_RETRY_AFTER_SECONDS=([0-9]{1,15})$", stderr, re.MULTILINE)
     if retry:
         diagnostic["retryAfterSeconds"] = int(retry.group(1))
-    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error|electra_duplicate_offset|electra_invalid_identity|electra_duplicate_location|electra_coverage_gap)"
+    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error|electra_duplicate_offset|electra_invalid_identity|electra_duplicate_location|electra_coverage_gap|electra_collection_deadline|electra_wrapper_deadline)"
     census = {}
     for category, status, count in re.findall(
             rf"^TCC_ELECTRA_CENSUS={categories}:(0|[1-5][0-9][0-9]):([1-9][0-9]{{0,8}})$",
@@ -152,7 +195,10 @@ def run(out: Path, *, runner=subprocess.run) -> None:
         diagnostic["providerRefusal"] = refusal.group(1)
     progress = re.findall(r"Electra (\d+)/(\d+), FR=(\d+), failures=(\d+)", getattr(result, "stdout", "") or "")
     if progress: diagnostic["lastProgress"] = list(map(int, progress[-1]))
-    target = out / "electra-diagnostic.json"
+    try:
+        diagnostic["provisionalCheckpoint"] = validate_review_checkpoint(checkpoint)
+    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        pass
     target.write_text(json.dumps(diagnostic) + "\n")
     if result.returncode:
         raise RuntimeError("Historical Electra France builder failed; sanitized diagnostic retained")
@@ -164,6 +210,8 @@ def run(out: Path, *, runner=subprocess.run) -> None:
         diagnostic.update(phase="technical_validation", status="failed")
         target.write_text(json.dumps(diagnostic) + "\n")
         raise
+    checkpoint.unlink(missing_ok=True)
+    diagnostic.pop("provisionalCheckpoint", None)
     diagnostic.update(phase="technical_validation", status="validated")
     target.write_text(json.dumps(diagnostic) + "\n")
 

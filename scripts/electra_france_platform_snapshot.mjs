@@ -31,6 +31,10 @@ const Q=`query Rich($limit:Int,$offset:Int){locations(limit:$limit,offset:$offse
  }
 }}}`;
 
+// Source-specific soft deadline; request concurrency and retry delays stay unchanged.
+const acquisitionDeadline=performance.now()+75*60*1000;
+const remainingMs=()=>Math.max(0,Math.ceil(acquisitionDeadline-performance.now()));
+const deadlineResult=offset=>({offset,status:0,data:null,reason:'electra_collection_deadline'});
 let providerStop=null;
 // Only fixed categories and numeric HTTP statuses are retained, never response bodies.
 const failureCounts=new Map();
@@ -41,8 +45,9 @@ function recordFailure(category,status){
 function emitFailureCounts(){for(const [key,count] of [...failureCounts].sort())console.error('TCC_ELECTRA_CENSUS='+key+':'+count);}
 async function page(offset,attempt=1){
   if(providerStop)return providerStop;
+  if(!remainingMs())return deadlineResult(offset);
   try{
-    const r=await fetch(URL,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'tcc-v9-electra-france-platform/1.0'},body:JSON.stringify({query:Q,variables:{limit:PAGE_SIZE,offset}}),signal:AbortSignal.timeout(30000)});
+    const r=await fetch(URL,{method:'POST',headers:{'content-type':'application/json','accept':'application/json','user-agent':'tcc-v9-electra-france-platform/1.0'},body:JSON.stringify({query:Q,variables:{limit:PAGE_SIZE,offset}}),signal:AbortSignal.timeout(Math.max(1,Math.min(30000,remainingMs())))});
     if([401,403,429].includes(r.status)){
       const retry=String(r.headers?.get('Retry-After')??'').trim();
       const delay=/^\d+$/.test(retry)?Number(retry):Date.parse(retry)-Date.now();
@@ -53,12 +58,14 @@ async function page(offset,attempt=1){
     if(providerStop)return providerStop;
     const text=await r.text();let json=null;try{json=JSON.parse(text)}catch{}
     if(r.status!==200||json?.errors?.length||!json?.data?.locations){
-      if(attempt<MAX_RETRIES){await sleep(700*2**(attempt-1));return page(offset,attempt+1);}
+      if(!remainingMs())return deadlineResult(offset);
+      if(attempt<MAX_RETRIES){await sleep(Math.min(700*2**(attempt-1),remainingMs()));return page(offset,attempt+1);}
       return {offset,reason:r.status!==200?'electra_page_failed':!json?'electra_invalid_json':json?.errors?.length?'electra_graphql_error':'electra_source_shape',status:r.status,data:null};
     }
     return {offset,error:null,status:r.status,data:json.data.locations};
   }catch(e){
-    if(attempt<MAX_RETRIES){await sleep(700*2**(attempt-1));return page(offset,attempt+1);}
+    if(!remainingMs())return deadlineResult(offset);
+      if(attempt<MAX_RETRIES){await sleep(Math.min(700*2**(attempt-1),remainingMs()));return page(offset,attempt+1);}
     return {offset,reason:e?.name==='TimeoutError'||e?.name==='AbortError'?'electra_transport_timeout':'electra_transport_error',status:0,data:null};
   }
 }
@@ -240,14 +247,14 @@ function failProviderStop(){
   failureCode(pageFailure(providerStop));
 }
 function failureCode(code){
-  const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape']);
+  const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape','electra_collection_deadline']);
   if(!allowed.has(code))throw new Error('Unexpected collector failure category');
   emitFailureCounts();
   console.error('TCC_ELECTRA_FAILURE='+code);
   throw new Error('Electra collection refused: '+code);
 }
 function pageFailure(result){
-  return result.status===429?'electra_rate_limited':[401,403].includes(result.status)?'electra_access_denied':result.status===0?'electra_transport_error':result.status===200?'electra_source_shape':'electra_page_failed';
+  return result.reason==='electra_collection_deadline'?'electra_collection_deadline':result.status===429?'electra_rate_limited':[401,403].includes(result.status)?'electra_access_denied':result.status===0?'electra_transport_error':result.status===200?'electra_source_shape':'electra_page_failed';
 }
 const first=await page(0);failProviderStop();if(!first.data){recordFailure(first.reason||pageFailure(first),first.status);failureCode(pageFailure(first));}
 const initialTotal=first.data.totalCount;
@@ -260,6 +267,19 @@ let minObserved=initialTotal,maxObserved=initialTotal,totalPages=Math.ceil(initi
 const locations=[],failures=[],ids=new Set(),offsetCounts=new Map();
 let duplicateIds=0;
 const duplicated=new Set();
+const partialFile=path.join(OUT,'partial-source-locations.json.gz');
+let checkpointPageCount=0,lastCheckpointAt=performance.now();
+function writeCheckpoint(reason,force=false){
+  if(!offsetCounts.size)return;
+  if(!force&&checkpointPageCount&&offsetCounts.size-checkpointPageCount<250&&performance.now()-lastCheckpointAt<60000)return;
+  const partialLocations=locations.filter(x=>!duplicated.has(String(x.id).trim()));
+  const partial={schemaVersion:1,country:'FR',mode:'partial_non_publishable',checkpointReason:reason,generatedAt:new Date().toISOString(),querySha256:sha(Q),coverage:{initialTotal,minObserved,maxObserved,terminalTotal:offsetCounts.get((Math.max(1,totalPages)-1)*PAGE_SIZE)??null,uniqueLocations:ids.size,pagesRead:offsetCounts.size,pagesExpected:Math.max(1,totalPages),duplicates:duplicateIds,completedOffsets:[...offsetCounts.keys()].sort((a,b)=>a-b)},locations:partialLocations};
+  // Atomic replace; termination during a write leaves the previous complete checkpoint.
+  const temporary=partialFile+'.tmp';
+  fss.writeFileSync(temporary,zlib.gzipSync(Buffer.from(JSON.stringify(partial)),{level:6}));
+  fss.renameSync(temporary,partialFile);
+  checkpointPageCount=offsetCounts.size;lastCheckpointAt=performance.now();
+}
 function rejectPage(code,detail,status=200){recordFailure(detail||code,status);failures.push({code});}
 function acceptPage(data,offset){
   const count=data.totalCount;
@@ -281,17 +301,20 @@ function acceptPage(data,offset){
     ids.add(id);
     if(x?.country==='FR'&&compatible(x))locations.push(x);
   }
+  writeCheckpoint('in_progress');
 }
 acceptPage(first.data,0);
 let next=1;
-async function worker(){while(!providerStop&&next<totalPages){const i=next++;
+async function worker(){while(!providerStop&&remainingMs()&&next<totalPages){const i=next++;
   const r=await page(i*PAGE_SIZE);
   if(!r.data){if(!providerStop)rejectPage(pageFailure(r),r.reason,r.status);}
   else acceptPage(r.data,i*PAGE_SIZE);
   if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);
 }}
 await Promise.all(Array.from({length:CONCURRENCY},worker));
+if(providerStop)writeCheckpoint('provider_refusal',true);
 failProviderStop();
+if(!remainingMs()&&next<totalPages)rejectPage('electra_collection_deadline','electra_collection_deadline',0);
 if(duplicateIds){failureCounts.set('electra_duplicate_location:200',duplicateIds);failures.push({code:'electra_pagination_total'});}
 const expectedOffsets=Math.max(1,totalPages);
 const terminalOffset=(expectedOffsets-1)*PAGE_SIZE;
@@ -300,17 +323,12 @@ const contiguous=offsetCounts.size===expectedOffsets&&Array.from({length:expecte
 if(!contiguous||ids.size!==total){rejectPage('electra_pagination_total','electra_coverage_gap');}
 console.error('TCC_ELECTRA_COVERAGE='+[initialTotal,minObserved,maxObserved,total??0,ids.size,offsetCounts.size,totalPages].join(':'));
 if(failures.length){
-  // All requested offsets responded, but identity coverage changed during traversal.
-  // Keep the unique, non-conflicting France observations for separate additive
-  // qualification; never create the replacement manifest on an incomplete snapshot.
-  if(contiguous&&[...failureCounts.keys()].every(k=>k==='electra_duplicate_location:200'||k==='electra_coverage_gap:200')){
-    const partialLocations=locations.filter(x=>!duplicated.has(String(x.id).trim()));
-    const partial={schemaVersion:1,country:'FR',mode:'partial_non_publishable',generatedAt:new Date().toISOString(),coverage:{initialTotal,minObserved,maxObserved,terminalTotal:total,uniqueLocations:ids.size,pagesRead:offsetCounts.size,duplicates:duplicateIds},locations:partialLocations};
-    await fs.writeFile(path.join(OUT,'partial-source-locations.json.gz'),zlib.gzipSync(Buffer.from(JSON.stringify(partial)),{level:9}));
-  }
+  // Completed observations remain review-only even when other pages time out or fail.
+  writeCheckpoint(failures.some(r=>r.code==='electra_collection_deadline')?'collection_deadline':'coverage_incomplete',true);
   const codes=failures.map(r=>r.code);
-  failureCode(['electra_access_denied','electra_rate_limited','electra_transport_error','electra_page_incomplete','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
+  failureCode(['electra_access_denied','electra_rate_limited','electra_collection_deadline','electra_transport_error','electra_page_incomplete','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
 }
+writeCheckpoint('collection_finished_unvalidated',true);
 const coverage={mode:minObserved===maxObserved?'stable':'reconciled',initialTotal,minObserved,maxObserved,terminalTotal:total,uniqueLocations:ids.size,pagesRead:offsetCounts.size,maxDrift};
 
 const associationDocuments=[JSON.parse(fss.readFileSync(ASSOCIATIONS,'utf8'))];
