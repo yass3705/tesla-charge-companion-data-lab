@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure
+from ionity_tariff_context import capture, connector_context
 GUARD=Guard()
 
 BASE_URL="https://adhoc-bff.ionity.cloud/api"
@@ -62,6 +63,7 @@ def parse_connector(raw):
   "kind":"AC" if ctype.lower() in {"type 2","type2"} else "DC",
   "powerKw":round(watts/1000.0,3),
   "pricePerKwhGbp":round(amount,6),
+  **connector_context(raw),
  }
 
 def hydrate(static):
@@ -87,6 +89,7 @@ def hydrate(static):
   "country":"GB",
   "latitude":lat,"longitude":lon,
   "connectors":sorted(connectors,key=lambda x:(x["kind"],x["powerKw"],x["number"] or 0,x["uuid"])),
+  "directTariffObservation":capture(d),
   "connectorCount":len(raw),
   "pricedConnectorCount":len(connectors),
   "unpricedConnectorCount":len(raw)-len(connectors),
