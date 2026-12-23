@@ -131,8 +131,8 @@ def conditional_fees(text):
         raise RuntimeError("IONITY conditional fee values invalid")
     return {"status":"conditional_template_not_station_applicability", "eurPerMin":None,
             "stationSpecificLookupRequired":True, "conditionalPublishedTemplate":{
-                "eurPerMin":amount,"fromConnectionMinute":minutes,"sessionStartWindow":f"{start:02}:00-{end:02}:00","capEur":cap,
-                "applicabilityToFranceOrEachStationNotEstablished":True}}
+                "eurPerMin":amount,"fromMinute":minutes,"sessionStartWindow":f"{start:02}:00-{end:02}:00","capEur":cap,
+                "applicabilityToFranceOrEachStationNotEstablished":True,"durationBasisNotEstablished":True}}
 
 
 def require(text: str, phrase: str, source: str) -> None:
