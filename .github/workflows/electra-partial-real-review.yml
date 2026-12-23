@@ -16,6 +16,8 @@ jobs:
           sparse-checkout: |
             scripts
             data/platforms/electra/verified-app-evse-tariff-map.json
+            data/platforms/electra/irve-associations-batch-01.json
+            data/platforms/electra/irve-association-batches/
           sparse-checkout-cone-mode: false
       - env:
           GH_TOKEN: ${{ github.token }}
@@ -30,17 +32,13 @@ jobs:
           git -C live config remote.origin.partialclonefilter blob:none
           git -C live sparse-checkout init --no-cone
           printf '/data-manifest.json\n/runtime/data/v9/france-static/all.json.gz\n/snapshot-inputs/FR/irve-source-review.json.gz\n/snapshot-inputs/FR/platforms/electra/\n' | git -C live sparse-checkout set --no-cone --stdin
-          git -C live fetch --depth=1 --filter=blob:none origin 3ab921184ec745d6fe757ebd435cd24146127a5b
+          git -C live fetch --depth=1 --filter=blob:none origin e7fbb141a3b6d3c5dc239aed57183367051da9f8
           git -C live checkout -q --detach FETCH_HEAD
-          test "$(git -C live rev-parse HEAD)" = '3ab921184ec745d6fe757ebd435cd24146127a5b'
-          python scripts/audit_electra_latest_partial.py
+          test "$(git -C live rev-parse HEAD)" = 'e7fbb141a3b6d3c5dc239aed57183367051da9f8'
+          python scripts/audit_electra_whole_station_alias.py
       - uses: actions/upload-artifact@v4
         with:
-          name: electra-partial-additive-review-not-importable
-          path: |
-            electra-partial-review.json
-            electra-gifi-scoped-receipt.json
-            electra-albi-scoped-receipt.json
-            electra-homogeneous-scoped-receipt.json
+          name: electra-generalized-station-review-nonpublication
+          path: electra-generalized-station-review.json
           if-no-files-found: error
           retention-days: 30
