@@ -49,6 +49,6 @@ jobs:
                   assert proof["artifactSetSha256"]==digest
                   state=verified_state(dest,registry[sid])
                   if sid=="FR:belib": belib.validate_output(state)
-                  else: f.MOD[sid].validate_output(state)
+                  else: f.MOD[sid].validate_output(state, {p:state/p for p in f.MOD[sid].DATA})
                   print(json.dumps({"source":sid,"parent":proof,"providerRequests":0,"publication":False}))
           PY
