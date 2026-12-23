@@ -30,13 +30,16 @@ jobs:
           git -C live config remote.origin.partialclonefilter blob:none
           git -C live sparse-checkout init --no-cone
           printf '/data-manifest.json\n/runtime/data/v9/france-static/all.json.gz\n/snapshot-inputs/FR/irve-source-review.json.gz\n/snapshot-inputs/FR/platforms/electra/\n' | git -C live sparse-checkout set --no-cone --stdin
-          git -C live fetch --depth=1 --filter=blob:none origin 03e96564f997623219f24f5d0b0b5fe0b7e41ffc
+          git -C live fetch --depth=1 --filter=blob:none origin 3ab921184ec745d6fe757ebd435cd24146127a5b
           git -C live checkout -q --detach FETCH_HEAD
-          test "$(git -C live rev-parse HEAD)" = '03e96564f997623219f24f5d0b0b5fe0b7e41ffc'
+          test "$(git -C live rev-parse HEAD)" = '3ab921184ec745d6fe757ebd435cd24146127a5b'
           python scripts/audit_electra_latest_partial.py
       - uses: actions/upload-artifact@v4
         with:
           name: electra-partial-additive-review-not-importable
-          path: electra-partial-review.json
+          path: |
+            electra-partial-review.json
+            electra-gifi-scoped-receipt.json
+            electra-albi-scoped-receipt.json
           if-no-files-found: error
           retention-days: 30

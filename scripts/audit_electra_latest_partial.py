@@ -9,8 +9,8 @@ from pathlib import Path
 PARTIAL_ZIP_SHA="77cd881c2465a4504a2decc58954338166be5109c07a4e2d6f7c44c5645ac5f6"
 PARTIAL_GZIP_SHA="b92e3ebf606623bd2d0655ba9354811fe856c92ce1edd81369c5502b449a084b"
 HISTORICAL_ZIP_SHA="828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833"
-LIVE_REV="03e96564f997623219f24f5d0b0b5fe0b7e41ffc"
-LIVE_MANIFEST_SHA="f534a1573128a9c81347bf63fce730d9cd301fe67e41bed2e8847682972bea43"
+LIVE_REV="3ab921184ec745d6fe757ebd435cd24146127a5b"
+LIVE_MANIFEST_SHA="64dace9a5b7c729f3bc409c7af1d05d6ea9a6cde7f95205310b64676687bb690"
 ACTIVE={"AVAILABLE","OCCUPIED","CHARGING","BUSY","RESERVED"}
 
 def sha(raw): return hashlib.sha256(raw).hexdigest()
@@ -306,7 +306,48 @@ def main():
         ex["candidateRows"]+=1;ex["locations"].add(c["location"])
     example_summary=[{**x,"locations":len(x["locations"])} for x in examples.values()]
     example_summary.sort(key=lambda x:(-x["candidateRows"],x["example"]["operator"]))
-    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"scopeAnchorReuse":dict(reuse_counts),"scopeAnchorReuseOperators":dict(same_id_operators),"representativeExamples":example_summary,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"changedPriorIndependentScopeRows":changed_scope_rows,"appProofReview":proof_report,"additiveCandidates":positive}
+    # One current owner-observed app tariff for this exact station, all 8 connectors. No other location inherits it.
+    loc="26ce6e96-0f3c-44a6-9f5f-62bcc9906452"; sid="FRATLPFR00252"; t_id="c003335b-cca3-4803-aafa-d8d77dadce29"
+    expected={f"FRATLE1061{i}{j}" for i in range(1,5) for j in (1,2)}
+    gifi=by_loc[loc]; members=[x for x in group_candidates if x["location"]==loc]
+    assert gifi["name"]=="Arbent - GIFI Oyonnax" and label(gifi["address"])=="ruedetruchebanatte01100" and gifi["postalCode"]=="01100" and label(gifi["city"])=="arbent"
+    assert label(gifi["operator"]["name"])=="atlantefrance" and label(gifi["cpo"]["name"])=="atlante"
+    assert len(gifi["evses"])==8 and {norm(x["evseId"]) for x in gifi["evses"]}==expected
+    assert len(gifi["chargeTariffs"])==1 and matches_app_economics(gifi["chargeTariffs"][0],{"rateEurPerKwh":0.54,"components":["ENERGY"]}) and gifi["chargeTariffs"][0]["chargeTariffId"]==t_id
+    assert gifi["connectorTypes"]==["combo-ccs-eu"] and gifi["maxPower"]==600000 and station_keys[sid]==expected
+    all_members=[]
+    for key in sorted(expected):
+        assert len(irve[key])==len(raw_codes[key])==1 and irve[key][0][0][0]==sid and raw_codes[key][0][0]["id"]==loc
+        row,group=irve[key][0]; evse=raw_codes[key][0][1]
+        assert profile(group)==("combo-ccs-eu",600) and operator_proof(row,gifi,key)=="exact_normalized_name" and distance(gifi,row)<=10 and active_irve(row,key)
+        assert norm(evse["physicalReference"])==key and source_status_policy(evse)!="confirmed_nonactive"
+        existing=offers[key]; assert len(existing)<=1
+        status="held" if existing and existing[0][1] else "already_admitted" if existing else "missing"
+        if status=="already_admitted":assert existing[0][3]==loc and all(r.get("pricePerKwh")==0.54 for r in existing[0][4]["rules"])
+        all_members.append({"pdc":key,"status":status,"irveStation":row[0],"irveName":row[1],"irveAddress":row[2],"irveOperator":row[5],"irveCoordinates":row[3:5],"sourceEvseId":evse["evseId"],"distanceM":round(distance(gifi,row),3),"connector":"combo-ccs-eu","powerKw":600,"availabilityNotPublished":True})
+    gifi_receipt={"schemaVersion":1,"scope":"owner_app_verified_whole_station_homogeneous_ccs600","evidenceSha256":["df7a683c3c3be88291644c3f37ea26f5250e73e02e5505bb0058ef9a222d2cd5","5edce84605ddc6309686a500a0c834fd16a45202239d998fe2698fe86311e02f"],"sourceArtifactId":17670985073,"sourceRunId":51341324432,"sourceGzipSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"locationId":loc,"stationId":sid,"sourceName":gifi["name"],"address":"Rue de Truchebanatte 01100 Arbent","operator":"Atlante France","connector":"combo-ccs-eu","powerKw":600,"groupCount":8,"tariffId":t_id,"tariff":gifi["chargeTariffs"][0],"memberProofs":all_members,"publicationScope":"only exact independently verified 8 IRVE connector prices; no availability, no other site; never wholesale partial replacement"}
+    loc2="152e77f3-cd54-4a95-b1fa-010838332bfd"; sid2="FRALLPGO000602"; t_id2="1d305b8c-e8e7-427b-ae48-45be1243d9d3"
+    expected2={f"FRALLEGO60017{i}{j}" for i in (3,4) for j in (1,2)}
+    albi=by_loc[loc2]
+    assert albi["name"]=="Allego - Burger King Albi Le Séquestre" and label(albi["address"])=="2ruedebourdes" and albi["postalCode"]=="81000" and label(albi["city"])=="albi"
+    assert label(albi["operator"]["name"])==label(albi["cpo"]["name"])=="allego"
+    assert len(albi["evses"])==4 and {norm(x["evseId"]) for x in albi["evses"]}==expected2
+    assert len(albi["chargeTariffs"])==1 and matches_app_economics(albi["chargeTariffs"][0],{"rateEurPerKwh":0.45,"components":["ENERGY"]}) and albi["chargeTariffs"][0]["chargeTariffId"]==t_id2
+    assert albi["connectorTypes"]==["combo-ccs-eu"] and albi["maxPower"]==200000 and station_keys[sid2]==expected2
+    albi_members=[]
+    for key in sorted(expected2):
+        assert len(irve[key])==len(raw_codes[key])==1 and irve[key][0][0][0]==sid2 and raw_codes[key][0][0]["id"]==loc2
+        row,group=irve[key][0]; evse=raw_codes[key][0][1]
+        assert profile(group)==("combo-ccs-eu",200) and operator_proof(row,albi,key)=="exact_normalized_name" and distance(albi,row)<=10 and active_irve(row,key)
+        assert norm(evse["physicalReference"])==key and source_status_policy(evse)!="confirmed_nonactive"
+        existing=offers[key]; assert len(existing)<=1
+        status="held" if existing and existing[0][1] else "already_admitted" if existing else "missing"
+        if status=="already_admitted":assert existing[0][3]==loc2 and all(r.get("pricePerKwh")==0.45 for r in existing[0][4]["rules"])
+        albi_members.append({"pdc":key,"status":status,"irveStation":row[0],"irveName":row[1],"irveAddress":row[2],"irveOperator":row[5],"irveCoordinates":row[3:5],"sourceEvseId":evse["evseId"],"distanceM":round(distance(albi,row),3),"connector":"combo-ccs-eu","powerKw":200,"availabilityNotPublished":True})
+    albi_receipt={**gifi_receipt,"scope":"owner_app_reported_exact_station_homogeneous_ccs200_with_complete_raw_tariff","evidenceSha256":[],"locationId":loc2,"stationId":sid2,"sourceName":albi["name"],"address":"2 Rue de Bourdes 81000 Albi","operator":"Allego","powerKw":200,"groupCount":4,"tariffId":t_id2,"tariff":albi["chargeTariffs"][0],"memberProofs":albi_members,"publicationScope":"only exact independently verified 4 IRVE connector prices; no availability, no other site; never wholesale partial replacement"}
+    Path("electra-albi-scoped-receipt.json").write_text(json.dumps(albi_receipt,ensure_ascii=False,sort_keys=True)+"\n")
+    Path("electra-gifi-scoped-receipt.json").write_text(json.dumps(gifi_receipt,ensure_ascii=False,sort_keys=True)+"\n")
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"operatorAliasEvidence":{"powerdot_france_verified_legal_brand":["https://www.powerdot.eu/fr/confidentialite","https://annuaire-entreprises.data.gouv.fr/entreprise/891118473"]},"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"gifiReceipt":gifi_receipt,"albiReceipt":albi_receipt,"scopeAnchorReuse":dict(reuse_counts),"scopeAnchorReuseOperators":dict(same_id_operators),"representativeExamples":example_summary,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"changedPriorIndependentScopeRows":changed_scope_rows,"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates","groupReviewCandidates")},ensure_ascii=False,sort_keys=True))
     print("additiveCandidates",len(positive))
