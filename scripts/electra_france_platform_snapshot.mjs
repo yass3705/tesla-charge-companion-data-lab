@@ -32,6 +32,13 @@ const Q=`query Rich($limit:Int,$offset:Int){locations(limit:$limit,offset:$offse
 }}}`;
 
 let providerStop=null;
+// Only fixed categories and numeric HTTP statuses are retained, never response bodies.
+const failureCounts=new Map();
+function recordFailure(category,status){
+  const key=category+':'+(Number.isInteger(status)&&status>=100&&status<=599?status:0);
+  failureCounts.set(key,(failureCounts.get(key)||0)+1);
+}
+function emitFailureCounts(){for(const [key,count] of [...failureCounts].sort())console.error('TCC_ELECTRA_CENSUS='+key+':'+count);}
 async function page(offset,attempt=1){
   if(providerStop)return providerStop;
   try{
@@ -47,12 +54,12 @@ async function page(offset,attempt=1){
     const text=await r.text();let json=null;try{json=JSON.parse(text)}catch{}
     if(r.status!==200||json?.errors?.length||!json?.data?.locations){
       if(attempt<MAX_RETRIES){await sleep(700*2**(attempt-1));return page(offset,attempt+1);}
-      return {offset,error:json?.errors??text.slice(0,500),status:r.status,data:null};
+      return {offset,reason:r.status!==200?'electra_page_failed':!json?'electra_invalid_json':json?.errors?.length?'electra_graphql_error':'electra_source_shape',status:r.status,data:null};
     }
     return {offset,error:null,status:r.status,data:json.data.locations};
   }catch(e){
     if(attempt<MAX_RETRIES){await sleep(700*2**(attempt-1));return page(offset,attempt+1);}
-    return {offset,error:String(e),status:0,data:null};
+    return {offset,reason:e?.name==='TimeoutError'||e?.name==='AbortError'?'electra_transport_timeout':'electra_transport_error',status:0,data:null};
   }
 }
 function compatible(x){return (x?.connectorTypes??[]).some(v=>/combo|ccs|type.?2|schuko/i.test(String(v)));}
@@ -229,33 +236,35 @@ function matchPowerdotAcDcFamily(loc,tariffs,compiled,associatedIds,identityMode
 function failProviderStop(){
   if(!providerStop)return;
   if(providerStop.retryAfterSeconds!==null)console.error('TCC_ELECTRA_RETRY_AFTER_SECONDS='+providerStop.retryAfterSeconds);
+  recordFailure(pageFailure(providerStop),providerStop.status);
   failureCode(pageFailure(providerStop));
 }
 function failureCode(code){
   const allowed=new Set(['electra_rate_limited','electra_access_denied','electra_transport_error','electra_pagination_total','electra_page_incomplete','electra_page_failed','electra_source_shape']);
   if(!allowed.has(code))throw new Error('Unexpected collector failure category');
+  emitFailureCounts();
   console.error('TCC_ELECTRA_FAILURE='+code);
   throw new Error('Electra collection refused: '+code);
 }
 function pageFailure(result){
   return result.status===429?'electra_rate_limited':[401,403].includes(result.status)?'electra_access_denied':result.status===0?'electra_transport_error':result.status===200?'electra_source_shape':'electra_page_failed';
 }
-const first=await page(0);failProviderStop();if(!first.data)failureCode(pageFailure(first));
+const first=await page(0);failProviderStop();if(!first.data){recordFailure(first.reason||pageFailure(first),first.status);failureCode(pageFailure(first));}
 const total=first.data.totalCount;
-if(!Number.isSafeInteger(total)||total<0)failureCode('electra_pagination_total');
+if(!Number.isSafeInteger(total)||total<0){recordFailure('electra_pagination_total',200);failureCode('electra_pagination_total');}
 const totalPages=Math.ceil(total/PAGE_SIZE),locations=[];
 const failures=[];
 function acceptItems(items,offset){
-  if(!Array.isArray(items)||items.length!==Math.min(PAGE_SIZE,total-offset))failureCode('electra_page_incomplete');
+  if(!Array.isArray(items)||items.length!==Math.min(PAGE_SIZE,total-offset)){recordFailure('electra_page_incomplete',200);failureCode('electra_page_incomplete');}
   for(const x of items)if(x?.country==='FR'&&compatible(x))locations.push(x);
 }
 acceptItems(first.data.items,0);
 let next=1;
-async function worker(){while(!providerStop){const i=next++;if(i>=totalPages)return;const r=await page(i*PAGE_SIZE);if(!r.data||r.data.totalCount!==total)failures.push({page:i,...r});else acceptItems(r.data.items,i*PAGE_SIZE);if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);}}
+async function worker(){while(!providerStop){const i=next++;if(i>=totalPages)return;const r=await page(i*PAGE_SIZE);if(!r.data||r.data.totalCount!==total){const code=r.data?'electra_pagination_total':pageFailure(r);failures.push({code});if(!providerStop)recordFailure(r.reason||code,r.status);}else acceptItems(r.data.items,i*PAGE_SIZE);if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);}}
 await Promise.all(Array.from({length:CONCURRENCY},worker));
 failProviderStop();
 if(failures.length){
-  const codes=failures.map(r=>r.data?'electra_pagination_total':pageFailure(r));
+  const codes=failures.map(r=>r.code);
   failureCode(['electra_access_denied','electra_rate_limited','electra_transport_error','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
 }
 

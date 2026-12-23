@@ -1,7 +1,7 @@
 name: Electra sanitized failure proof (offline)
 on:
   push:
-    branches: [audit/electra-failure-diagnostics-20261222]
+    branches: [audit/electra-failure-diagnostics-20261222, fix/electra-failure-census]
 permissions:
   contents: read
 jobs:
@@ -29,4 +29,44 @@ jobs:
           assert classify('FR:other',err)=='collector_exit_nonzero'
           assert classify('FR:electra_platform','TCC_ELECTRA_FAILURE=MOCK_PRIVATE_BODY')=='collector_exit_nonzero'
           assert classify('FR:electra_platform',err+'\nTCC_ELECTRA_FAILURE=electra_rate_limited')=='collector_exit_nonzero'
+          PY
+      - name: Mixed failure census through collector and wrapper
+        run: |
+          tmp=$(mktemp -d)
+          cat >"$tmp/mock.mjs" <<'JS'
+          globalThis.setTimeout=(f,delay,...args)=>{queueMicrotask(()=>f(...args));return 0;};
+          globalThis.fetch=async(_,options)=>{
+            const offset=JSON.parse(options.body).variables.offset;
+            if(offset===600)throw new DOMException('MOCK_PRIVATE_BODY','TimeoutError');
+            const status=offset===100?503:200;
+            return {status,text:async()=>offset===100?'MOCK_PRIVATE_BODY':offset===200?'NOT_JSON_MOCK_PRIVATE_BODY':JSON.stringify(offset===300?{errors:[{message:'MOCK_PRIVATE_BODY'}]}:offset===400?{data:{}}:{data:{locations:{totalCount:offset===500?701:700,items:Array(100).fill({country:'XX'})}}})};
+          };
+          JS
+          if node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" irrelevant irrelevant irrelevant irrelevant >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
+          for pair in electra_page_failed:503 electra_invalid_json:200 electra_graphql_error:200 electra_source_shape:200 electra_pagination_total:200 electra_transport_timeout:0; do
+            grep -Fx "TCC_ELECTRA_CENSUS=$pair:1" "$tmp/stderr"
+          done
+          ! grep -F 'MOCK_PRIVATE_BODY' "$tmp/stderr"
+          test -z "$(find "$tmp/out" -type f -print)"
+          STDERR="$tmp/stderr" STDOUT="$tmp/stdout" python - <<'PY'
+          from pathlib import Path
+          from unittest.mock import patch
+          import os, tempfile, subprocess, json
+          from v9_rebuild.electra_france import run
+          err=Path(os.environ['STDERR']).read_text()
+          out=Path(os.environ['STDOUT']).read_text()
+          with tempfile.TemporaryDirectory() as folder:
+              path=Path(folder)
+              with patch("v9_rebuild.electra_france.shutil.copy2"):
+                  with patch("v9_rebuild.electra_france.shutil.copytree"):
+                      try:
+                          run(path, runner=lambda *a, **k: subprocess.CompletedProcess(a,1,out,err))
+                      except RuntimeError as e:
+                          assert "sanitized diagnostic retained" in str(e)
+                      else:
+                          raise AssertionError("failed collector accepted")
+              data=json.loads((path/"electra-diagnostic.json").read_text())
+              assert len(data["failureCensus"])==6 and sum(data["failureCensus"].values())==6
+              assert data["failureCategory"]=="electra_transport_error"
+              assert "MOCK_PRIVATE_BODY" not in json.dumps(data)
           PY

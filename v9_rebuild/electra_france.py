@@ -112,10 +112,25 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     retry = re.search(r"^TCC_ELECTRA_RETRY_AFTER_SECONDS=([0-9]{1,15})$", stderr, re.MULTILINE)
     if retry:
         diagnostic["retryAfterSeconds"] = int(retry.group(1))
+    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error)"
+    census = {}
+    for category, status, count in re.findall(
+            rf"^TCC_ELECTRA_CENSUS={categories}:(0|[1-5][0-9][0-9]):([1-9][0-9]{{0,8}})$",
+            stderr, re.MULTILINE):
+        key = f"{category}:{status}"
+        if key in census:
+            census = {}
+            break
+        census[key] = int(count)
+    if census:
+        diagnostic["failureCensus"] = census
+    terminal = re.findall(rf"^TCC_ELECTRA_FAILURE={categories}$", stderr, re.MULTILINE)
+    if len(terminal) == 1:
+        diagnostic["failureCategory"] = terminal[0]
+        print("TCC_ELECTRA_FAILURE=" + terminal[0], flush=True)
     refusal = re.search(r"^TCC_ELECTRA_FAILURE=(electra_rate_limited|electra_access_denied)$", stderr, re.MULTILINE)
     if refusal:
         diagnostic["providerRefusal"] = refusal.group(1)
-        print(refusal.group(0), flush=True)
     progress = re.findall(r"Electra (\d+)/(\d+), FR=(\d+), failures=(\d+)", getattr(result, "stdout", "") or "")
     if progress: diagnostic["lastProgress"] = list(map(int, progress[-1]))
     target = out / "electra-diagnostic.json"
