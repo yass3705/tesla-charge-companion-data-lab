@@ -51,8 +51,34 @@ def restore(selected,out,get=gh):
         cp,_=validate_state(out/"restored.json");require(d==p["checkpointSha256"] and cp["notBefore"]==p["notBefore"],"bump_checkpoint_binding")
     else:require(names=={"proof.json"},"unexpected_checkpoint")
     return p
+def classify_failure(e,cp=None):
+    raw=getattr(e,"bounded_bump_diagnostic",{})
+    rows=[r for r in raw.get("contractDiagnostics",[]) if r.get("code")=="bump_request_failure"]
+    statuses=sorted({n for n in raw.get("httpStatuses",[]) if type(n) is int and 100<=n<=599}|{r["httpStatus"] for r in rows if type(r.get("httpStatus")) is int})
+    frames=[f for f in raw.get("frames",[]) if f.get("file") in {"bump_graphql_national_tariffs.py","bump_tcc_ready_france.py"}]
+    lines={(f["file"],f["line"],f["function"]) for f in frames}
+    # These frames are bound to unchanged pinned source bytes. Never parse
+    # raw error message or provider response for proof.
+    if any(n in (401,403) or 400<=n<500 and n!=429 for n in statuses): kind="provider_refused"; eligible=False
+    elif any(r.get("reasonKind")=="graphql_error" for r in rows):kind="graphql_error_review";eligible=False
+    elif 429 in statuses:kind="provider_rate_limited";eligible=bool(cp and cp["notBefore"]>0)
+    elif cp and cp["notBefore"]>0:kind="unknown_pause_review";eligible=False
+    elif ("bump_graphql_national_tariffs.py",425,"main") in lines:kind="tariff_units_incomplete";eligible=bool(cp)
+    elif ("bump_graphql_national_tariffs.py",388,"main") in lines:kind="map_units_incomplete";eligible=bool(cp)
+    elif any(f["file"]=="bump_graphql_national_tariffs.py" and f["function"] in {"__init__","phase"} for f in frames):kind="checkpoint_binding_or_shape_review";eligible=False
+    elif statuses and all(n>=500 for n in statuses):kind="transient_http";eligible=True
+    else:kind="unclassified_failure_review";eligible=False
+    return {"failureKind":kind,"resumeEligible":eligible,"httpStatuses":statuses,"contractDiagnostics":rows,
+            "supplierFrames":frames,"rawLogsStored":False}
 def decide(current,prior):
     now=dt(current["created_at"]);weekly=now.weekday()==2
+    if prior and prior["status"] in ("failed","checkpoint"):
+        if prior.get("resumeEligible") is False:return "skip_review_hold"
+        if "resumeEligible" not in prior:
+            # One observed legacy checkpoint: exact source wrapper lost the
+            # inner reason, but the verified checkpoint had no refusal pause.
+            approved=(prior.get("status")=="checkpoint" and prior.get("runId")==51365100299 and prior.get("headSha")=="a4dfaef6ce7921f667377a0644bbb6f144fe4f29" and prior.get("checkpointSha256")=="dcd015511b66cb954f2e46a39c203d963454714c9703e12ba2bf496b7c751c5b" and prior.get("notBefore")==0)
+            if not approved:return "skip_review_hold"
     if prior and prior["status"]=="checkpoint" and now.timestamp()<prior["notBefore"]:return "skip_cooldown"
     if prior:
         age=now-dt(prior["generationStartedAt"])
@@ -86,6 +112,9 @@ def advance(out,current,prior=None,restored=None,*,runner=subprocess.run):
             d=export_bundle(cp,state/"checkpoint",current["id"],1,current["head_sha"],"live")
             q,_=validate_state(cp)
             proof.update(status="checkpoint",checkpointManifestSha256=d,checkpointSha256=sha(cp.read_bytes()),notBefore=q["notBefore"])
+            proof.update(**classify_failure(e,q))
+        else:
+            proof.update(**classify_failure(e))
     write(state/"proof.json",proof)
     return proof
 def main():
