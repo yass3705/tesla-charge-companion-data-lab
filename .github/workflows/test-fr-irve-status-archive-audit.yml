@@ -19,7 +19,7 @@ jobs:
           printf '%s  %s\n' 0bb64172fb17984ec7bf7c3647e8fd788cb49e32988cb2d04c04be3f6436d887 "$zip" | sha256sum -c
           python3 - "$zip" <<'PY'
           import hashlib,zipfile,sys,json,gzip,csv,io,re,collections
-          candidates=["FRECHECMAFN2","FRECHECMAFN3","FRECHECMAFN1","FRECHECFHJT1","FRECHECFHJT3","FRECHECFHJT2","FRECHECBBJQ1","FRECHECBBJQ3","FRECHECBBJQ2","FRECHECMRNV3","FRECHECMRNV2","FRECHECMRNV1","FRECHECGSJT1","FRECHECJAJK1","FRECHECJAJK3","FRECHECJAJK2"]
+          candidates=["FRECHECAWSH1"]
           def norm(x):return re.sub('[^A-Z0-9]','',str(x or '').upper())
           want=set(candidates)
           with zipfile.ZipFile(sys.argv[1]) as z:
