@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Scheduled fixed-core continuation from exact last-good source, never silent rewind."""
-import argparse,hashlib,io,json,os,stat,subprocess,sys,zipfile
+import argparse,hashlib,io,json,os,re,stat,subprocess,sys,zipfile
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT),str(ROOT/"scripts")]
@@ -14,10 +14,57 @@ TITLE="V9 fixed core renewal"
 CUTOFF="2026-11-30T09:00:00Z"
 MOD={"FR:fixed_tariff_core":france_fixed_core,"ES:fixed_tariff_core":spain_fixed_core,"FR:fixed_tariff_watch":france_fixed_watch}
 def digest(raw):return hashlib.sha256(raw).hexdigest()
-def identity(run):
-    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and run["run_attempt"]==1
+def identity(run, *, first_attempt=True):
+    attempt=run["run_attempt"]
+    return run["workflow_id"]==WORKFLOW and run["head_branch"]=="main" and run["event"]=="schedule" and run["display_title"]==TITLE and run["repository"]["id"]==REPO_ID and type(attempt) is int and (attempt==1 if first_attempt else 1<=attempt<=10)
 def job_name(sid):return {"FR:fixed_tariff_watch":"fixed-watch-renewal","FR:belib":"belib-last-good-renewal"}.get(sid,"fixed-core-renewal ("+sid+")")
 def artifact_name(sid):return "tcc-v9-collection-"+sid.replace(":","_")
+def latest_source_job(run,sid,get,all_items):
+    """Use attempt-specific history, including jobs not rerun with a failed sibling.
+    Never accept a successful job from an unrelated run or attempt.
+    """
+    attempts=run["run_attempt"]
+    for attempt in range(attempts,0,-1):
+        path=(f"actions/runs/{run['id']}/jobs?per_page=100" if attempts==1
+              else f"actions/runs/{run['id']}/attempts/{attempt}/jobs?per_page=100")
+        jobs=all_items(get,path,"jobs")
+        matches=[j for j in jobs if j["name"]==job_name(sid)]
+        if not matches and (attempt>1 or sid in {"FR:fixed_tariff_watch","FR:belib"}):
+            continue
+        require(len(matches)==1,"source_job_identity")
+        j=matches[0]
+        require(j["run_id"]==run["id"] and j["head_sha"]==run["head_sha"] and j["status"]=="completed","source_job_provenance")
+        if attempts>1:
+            require(j.get("run_attempt")==attempt,"source_job_attempt")
+        if j["conclusion"]=="success":
+            return j
+        require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"source_job_conclusion")
+    return None
+
+def verify_rerun_artifact(run,j,a,sid,get):
+    """Bind the one unique surviving archive to its exact successful upload job.
+    Do not print or persist job logs. A missing log or mismatched upload fails closed.
+    """
+    step=[s for s in j.get("steps",[]) if s["name"]=="Retain verified generation"]
+    require(len(step)==1 and step[0]["status"]=="completed" and step[0]["conclusion"]=="success","retry_upload_step")
+    raw=get(f"actions/jobs/{j['id']}/logs",binary=True)
+    require(isinstance(raw,bytes) and len(raw)<=8*1024*1024,"retry_job_log_bound")
+    log=raw.decode("utf-8")
+    name=re.escape(artifact_name(sid))
+    ident=str(a["id"])
+    require(isinstance(a.get("digest"),str) and a["digest"].startswith("sha256:"),"retry_artifact_digest")
+    digest=a["digest"].removeprefix("sha256:")
+    require(re.fullmatch(r"[a-f0-9]{64}",digest) is not None,"retry_artifact_digest")
+    # The official upload-action log must bind SHA, named archive and ID in
+    # one upload, not unrelated occurrences in another step or proof upload.
+    proof=re.compile(r"SHA256 digest of uploaded artifact zip is "+digest+
+        r"\r?\n[^\r\n]*Finalizing artifact upload\r?\n[^\r\n]*Artifact "+name+
+        r"\.zip successfully finalized\. Artifact ID "+ident+r"(?:\r?\n|$)")
+    size=re.compile(r"Artifact "+name+r" has been successfully uploaded! Final size is "+
+        str(a["size_in_bytes"])+r" bytes\. Artifact ID is "+ident+r"(?:\r?\n|$)")
+    matches=list(proof.finditer(log));sizes=list(size.finditer(log))
+    require(len(matches)==1 and len(sizes)==1 and matches[0].end()<=sizes[0].start() and "\n" not in log[matches[0].end():sizes[0].start()],"retry_artifact_upload_proof")
+
 def latest(current,sid,get=gh):
     # Runs ordered newest-first by the API; stop before the rollout boundary.
     require(identity(current),"current_run_identity")
@@ -32,19 +79,10 @@ def latest(current,sid,get=gh):
             cutoff={"FR:fixed_tariff_watch":"2026-11-30T16:24:02Z","FR:belib":"2026-11-30T16:40:00Z"}.get(sid,CUTOFF)
             if run["created_at"]<cutoff:return None
             if run["display_title"]!=TITLE:continue
-            require(identity(run) and run["status"]=="completed","prior_run_identity")
+            require(identity(run,first_attempt=False) and run["status"]=="completed","prior_run_identity")
             from scripts.v9_electroverse_cycle_history import all_items
-            jobs=all_items(get,f"actions/runs/{run['id']}/jobs?per_page=100","jobs")
-            match=[j for j in jobs if j["name"]==job_name(sid)]
-            if not match and sid in {"FR:fixed_tariff_watch","FR:belib"}:
-                # Earlier scheduled runs before watch installation do not contain this job.
-                continue
-            require(len(match)==1,"source_job_identity")
-            j=match[0]
-            require(j["run_id"]==run["id"] and j["head_sha"]==run["head_sha"] and j["status"]=="completed","source_job_provenance")
-            if j["conclusion"]!="success":
-                require(j["conclusion"] in ("failure","cancelled","timed_out","skipped"),"source_job_conclusion")
-                continue
+            j=latest_source_job(run,sid,get,all_items)
+            if j is None:continue
             data=all_items(get,f"actions/runs/{run['id']}/artifacts?per_page=100","artifacts")
             matches=[a for a in data if a["name"]==artifact_name(sid)]
             # A previously successful source must have its exact artifact.
@@ -52,6 +90,7 @@ def latest(current,sid,get=gh):
             require(len(matches)==1 and not matches[0]["expired"],"last_good_unavailable")
             a=matches[0];o=a["workflow_run"]
             require(o["id"]==run["id"] and o["head_sha"]==run["head_sha"] and o["head_branch"]=="main" and o["repository_id"]==REPO_ID,"last_good_origin")
+            if run["run_attempt"]>1:verify_rerun_artifact(run,j,a,sid,get)
             return run,j,a
         if len(runs)<100:return None
     raise ValueError("history_pagination_limit")
