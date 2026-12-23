@@ -57,7 +57,7 @@ def reviewed_pdf_text(raw: bytes) -> str:
     return result.stdout.decode("utf-8", errors="strict")
 
 
-def fetch(url: str, attempts: int = 3, source_index: int = 0) -> tuple[int, str, str]:
+def fetch(url: str, attempts: int = 3, source_index: int = 0, stop_on_refusal: bool = False) -> tuple[int, str, str]:
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
@@ -79,6 +79,9 @@ def fetch(url: str, attempts: int = 3, source_index: int = 0) -> tuple[int, str,
                 return status, text, hashlib.sha256(raw).hexdigest()
         except Exception as exc:  # noqa: BLE001 - surfaced after bounded retries
             last = exc
+            if stop_on_refusal and isinstance(exc, urllib.error.HTTPError) and (exc.code in {401, 403, 429} or exc.headers.get("Retry-After")):
+                emit_contract("manifest_http", sourceIndex=source_index, httpStatus=exc.code, retryPass=attempt, phase="failed", delaySeconds=0)
+                raise
             emit_contract("manifest_http", sourceIndex=source_index, httpStatus=getattr(exc, "code", None), retryPass=attempt, phase="retry" if attempt < attempts else "failed", delaySeconds=attempt * 2 if attempt < attempts else 0)
             if attempt < attempts:
                 time.sleep(attempt * 2)
@@ -117,6 +120,54 @@ def validate_source(source: dict, text: str, source_index: int = 0) -> None:
         raise RuntimeError("Historical manifest evidence rejected\n" + "\n".join(failed))
 
 
+
+def validate_bfc_grid(source, text, facts, operator, source_index):
+    """Match tariff clauses within the named grid, never another département."""
+    n = norm(text)
+    def amount(x):
+        return re.escape(format(x, ".12g").replace(".", "," )).replace(",", "[,.]") + r"0*(?!\d)"
+    def e(x, unit):
+        return amount(x) + r"\s*€\s*(?:/\s*|par\s+)" + unit
+    def check(pattern):
+        ok = len(re.findall(pattern, n)) == 1
+        line = emit_contract("manifest_rule", sourceIndex=source_index, ruleKind="regex", ruleIndex=0, matched=ok)
+        if not ok:
+            raise RuntimeError("Scoped tariff evidence rejected\n" + line)
+    if operator == "sieeen_nievre" and source["key"] == "officialBfcCurrentTariffPage":
+        a, b = facts["operatorDirect"]["accelerated22Kw"], facts["operatorDirect"]["rapid50Kw"]
+        def clause(profile):
+            d, night = profile["day"], profile["night"]
+            return (r"de 6h a minuit\s*:\s*" + e(d["eurPerStartedKwh"], "kwh entame")
+                    + r"\s+a partir de la 2e heure de charge\s+" + e(d["timeChargeTiers"][1]["eurPerMinute"], "min")
+                    + r"\s+puis a partir de la 3e heure de charge\s+" + e(d["timeChargeTiers"][2]["eurPerMinute"], "min")
+                    + r"\s+de minuit a 6h\s*:\s*" + e(night["eurPerStartedKwh"], "kwh entame"))
+        check(r"sieeen\s*\(nievre\)\s+charge acceleree 22\s*kw\s+" + clause(a) + r"\s+charge rapide 50\s*kw\s+" + clause(b) + r"\s+sied70\s*\(haute-saone\)")
+        check(r"les tarifs freshmile ne sont desormais plus alignes sur ceux communiques par les syndicats d'energie")
+        check(r"en passant par un operateur autre qu'electromaps, celui-ci peut ajouter une commission supplementaire")
+        return True
+    if operator == "tde90_belfort" and source["key"] in {"tde90OfficialMobility", "bfcOfficialTariffs"}:
+        a, b, c = (facts["operatorDirect"][k] for k in ("accelerated22Kw","rapid50Kw","ultraRapid100Kw"))
+        def regional(p):
+            x = p["connectionTimeFee"]
+            h, m = divmod(x["freeMinutes"], 60)
+            duration = str(h) + r"h" + (str(m) if m else "")
+            return e(p["eurPerKwh"], "kwh") + r"\s*\+\s*" + e(x["eurPerMinuteAfter"], "minute") + r"\s*\(apres " + duration + r" de branchement\)"
+        def local(p):
+            x = p["connectionTimeFee"]
+            return e(p["eurPerKwh"], "kwh") + r"\s+plus\s+" + e(x["eurPerMinuteAfter"], "minute") + r"\s+apres " + str(x["freeMinutes"]) + r"\s*mn de branchement"
+        if source["key"] == "bfcOfficialTariffs":
+            check(r"territoire d'energie 90\s*\(territoire de belfort\)\s+charge acceleree 22\s*kw\s+" + regional(a)
+                  + r"\s+tarif nuit\s*:\s*aucune tarification au temps de 19h00 au lendemain 9h00\.\s+charge rapide 50\s*kw\s+" + regional(b)
+                  + r"\s+charge ultra-rapide 100\s*kw\s+" + regional(c) + r"\s+en savoir plus\s+operateur tiers")
+            check(r"en passant par un operateur autre qu'electromaps, celui-ci peut ajouter une commission supplementaire")
+        else:
+            check(r"tarifs des bornes publiques de tde 90\s+bornes accelerees\s+22\s*kw\s+" + local(a)
+                  + r"\s+tarif nuit\s*:\s*de 19h00 au lendemain 9h00 pas de tarification au temps\.\s+bornes rapides\s+50\s*kw\s+" + local(b)
+                  + r"\s+pas de tarif de nuit\s+bornes ultra rapides\s+100\s*kw\s+" + local(c) + r"\s+pas de tarif de nuit")
+            check(r"si vous utilisez le badge d'un autre operateur, c'est le tarif de ce dernier qui va s'appliquer")
+        return True
+    return False
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--operator", required=True)
@@ -132,19 +183,23 @@ def main() -> int:
 
     evidence = []
     failures = []
+    scoped_bfc = args.operator in {"sieeen_nievre", "tde90_belfort"}
     for source_index, source in enumerate(manifest.get("sources", [])):
         try:
-            status, text, sha = fetch(source["url"], source_index=source_index)
+            status, text, sha = fetch(source["url"], source_index=source_index, stop_on_refusal=scoped_bfc)
         except Exception as exc:
             failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
                                           reasonKind="transport_or_parse_error", httpStatus=getattr(exc, "code", None)))
+            if scoped_bfc and isinstance(exc, urllib.error.HTTPError) and (exc.code in {401,403,429} or exc.headers.get("Retry-After")):
+                break
             continue
         if status != 200:
             failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
                                           reasonKind="http_error", httpStatus=status))
             continue
         try:
-            validate_source(source, text, source_index)
+            if not (scoped_bfc and validate_bfc_grid(source, text, manifest["facts"], args.operator, source_index)):
+                validate_source(source, text, source_index)
         except RuntimeError:
             failures.append(emit_contract("manifest_source_failure", sourceIndex=source_index,
                                           reasonKind="validation_failed", httpStatus=status))
