@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,23 +19,24 @@ from v9_rebuild.orchestrator import read_sources, run_source
 sys.path.insert(0, str(ROOT / "scripts"))
 from tests.test_belib_station_base import row  # noqa: E402
 import belib_official  # noqa: E402
+from tests.test_belib_pdf_cells import charging, booking
 
 
 class BelibMigrationTests(unittest.TestCase):
     def test_official_historical_parser_on_archived_values_without_network(self):
-        amounts = "0.33 0.22 0.57 2.30 0.42 0.17 0.37 2.00 0.38 0.25 10.0 14.0 5.70 15.0"
+        amounts = "0.35 0.23 0.58 2.30 0.42 0.17 0.37 2.00 0.38 0.25"
         with tempfile.TemporaryDirectory() as temp:
             original = Path.cwd()
             try:
                 os.chdir(temp)
                 with patch.object(sys, "argv", ["belib_official.py", "--out", "out/belib"]), \
                      patch.object(belib_official, "optional_html_text", side_effect=[
-                         (200, amounts + " 7,00 € / an 20h - 23h 23h - 08h"),
-                         (200, "carte bancaire directement sur le totem qr code disponible sur la borne 1,49 € pré-autorisation"),
+                         (200, amounts + " Offre non résident 7,00 € / an Offre résident 7,00 € / an tarif de la réservation est offert la nuit entre 20h et 8h 20h - 23h 23h - 08h"),
+                         (200, "carte bancaire directement sur le totem qr code disponible sur la borne coûtent 7€ TTC par an frais d’itinérance sortante sont au prix d’1.49 € TTC par session prélevé d’1€ pré-autorisation n’est pas débitée valable pendant 1 an renouvellement de votre abonnement est automatique bornes Flex ou Moto"),
                          (200, "temps branché = temps facturé")]), \
-                     patch.object(belib_official, "pdf_text_and_sha", side_effect=[
-                         (200, amounts + " 2 juin 2025", "a" * 64),
-                         (200, amounts + " 2 juin 2025", "b" * 64)]), \
+                     patch.object(belib_official, "pdf_layout_and_sha", side_effect=[
+                         (200, charging(True).encode(), "a" * 64),
+                         (200, booking().encode(), "b" * 64)]), \
                      patch.object(belib_official, "json_get", side_effect=[
                          (200, {"total_count": 1, "results": [row()]}),
                          (200, {"total_count": 1, "results": [{"statut_pdc": "Disponible"}]})]):
@@ -43,8 +45,36 @@ class BelibMigrationTests(unittest.TestCase):
                 result = json.loads(Path("out/belib/belib_official_paris.json").read_text())
                 self.assertEqual(result["dataset"], "belib-official-paris")
                 self.assertEqual(result["inventory"]["staticPointCountObserved"], 1)
+                self.assertEqual(result["visitor"]["flex"],{"eurPerKwh":.35,"eurPer15MinConnected":.58})
+                self.assertEqual(result["sourceEvidence"]["tariffEffectiveFrom"],"2026-12-07")
+                self.assertEqual(result["sourceEvidence"]["bookingEffectiveFrom"],"2025-06-02")
+                self.assertEqual(result["subscriptions"]["annualFeeEur"],7)
+                self.assertTrue((Path("out/belib/pdf-scoped/receipt.json")).is_file())
             finally:
                 os.chdir(original)
+
+
+    def test_pdf_scope_retained_and_html_refusal_stops_other_reads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            original=Path.cwd()
+            try:
+                os.chdir(temp);calls=[]
+                def denied(url):
+                    calls.append(url)
+                    raise urllib.error.HTTPError(url,429,"rate limited",{},None)
+                with patch.object(sys,"argv",["belib_official.py","--out","out/belib"]), \
+                     patch.object(belib_official,"pdf_layout_and_sha",side_effect=[
+                        (200,charging(True).encode(),"a"*64),(200,booking().encode(),"b"*64)]), \
+                     patch.object(belib_official,"optional_html_text",side_effect=denied), \
+                     patch.object(belib_official,"json_get") as no_inventory:
+                    with self.assertRaises(urllib.error.HTTPError):belib_official.main()
+                    self.assertEqual(calls,[belib_official.SOURCES["offers"]])
+                    no_inventory.assert_not_called()
+                proof=json.loads(Path("out/belib/pdf-scoped/receipt.json").read_text())
+                self.assertEqual(proof["status"],"verified_public_pdf_tariffs")
+                self.assertFalse(proof["scope"]["htmlAndInventoryRefreshed"])
+                self.assertFalse(Path("out/belib/belib_official_paris.json").exists())
+            finally:os.chdir(original)
 
     def test_chain_transmits_tariff_to_real_station_builder_and_rejects_failure(self):
         with tempfile.TemporaryDirectory() as temp:
