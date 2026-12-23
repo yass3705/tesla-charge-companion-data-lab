@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {resolve,relative} from 'node:path';
 import {lstatSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {qualificationInput,TCC_CONSUMER} from './ev_fr_national_tcc_source.mjs';
 import {stageMixedGroup} from './ev_fr_native_mixed_group_writer.mjs';
 import {stageExisting as stageUnknownExact} from './ev_fr_national_unknown_exact_writer.mjs';
@@ -48,5 +49,5 @@ export async function stageNational({view,proposal,parent,base,dest,issuerRoot,n
   nativeRef:'refs/heads/ev-fr-national-v2/'+view.generation,run:target.run,
   inventoryCommit:view.inventoryCommit,inventoryPin:view.inventoryPin,geometryPin:view.geometryPin,selectionPin:view.selectionPin,
   issuer:issuerPin,foundation:foundationPin,consumerCommit:consumerPin,consumer:TCC_CONSUMER,
-  ...(unknown.length?{unknownNationalPricePolicy:unknown[0].nationalStatusProof.schema,unknownNationalPriceProofs:unknown.map(x=>x.nationalStatusProof)}:{})};
+  ...(unknown.length?{unknownNationalPricePolicy:unknown[0].nationalStatusProof.schema,unknownNationalPriceProofCount:unknown.length,unknownNationalPriceProofSha256:createHash('sha256').update(JSON.stringify(unknown.map(x=>x.nationalStatusProof))).digest('hex')}:{})};
 }
