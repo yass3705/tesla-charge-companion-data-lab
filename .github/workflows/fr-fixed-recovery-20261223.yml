@@ -1,0 +1,70 @@
+name: FR fixed tariffs reviewed recovery
+run-name: FR fixed tariffs recovery 20261223
+on:
+  workflow_dispatch:
+    inputs:
+      failed_schedule:
+        description: Reviewed pre-provider failed scheduled run
+        required: true
+        type: choice
+        options: ['51332321825']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: v9-verified-23 5 * * 3
+  cancel-in-progress: false
+jobs:
+  recover:
+    name: ${{ matrix.job }}
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.failed_schedule == '51332321825'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - source: FR:fixed_tariff_core
+            slug: FR_fixed_tariff_core
+            job: fixed-core-renewal (FR:fixed_tariff_core)
+          - source: FR:fixed_tariff_watch
+            slug: FR_fixed_tariff_watch
+            job: fixed-watch-renewal
+          - source: FR:belib
+            slug: FR_belib
+            job: belib-last-good-renewal
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6fcd8f0e1f9cbb27838224c36864ad0841ba2c72
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Ensure PDF text parser exists
+        if: matrix.source == 'FR:belib'
+        run: command -v pdftotext >/dev/null || (sudo apt-get update && sudo apt-get install -y poppler-utils)
+      - name: Renew from last verified generation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_ID: ${{ matrix.source }}
+        run: python -m scripts.v9_fixed_fr_recovery --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
+      - name: Verify safe output
+        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
+      - name: Retain verified generation
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: |
+            ${{ runner.temp }}/fixed/collection/manifest.json
+            ${{ runner.temp }}/fixed/collection/objects
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain renewal provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-fixed-proof-${{ matrix.slug }}
+          path: ${{ runner.temp }}/fixed/renewal-proof.json
+          if-no-files-found: error
+          retention-days: 30
