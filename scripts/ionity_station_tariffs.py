@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure
+from ionity_tariff_context import capture, connector_context
 GUARD=Guard()
 
 BASE_URL = "https://adhoc-bff.ionity.cloud/api"
@@ -92,6 +93,7 @@ def parse_direct_connector(raw: dict[str, Any]) -> dict[str, Any] | None:
         "kind": connector_kind(connector_type),
         "powerKw": round(watts / 1000.0, 3),
         "pricePerKwhEur": round(amount, 6),
+        **connector_context(raw),
     }
 
 
@@ -126,6 +128,7 @@ def normalize_location(static: dict[str, Any], detail: dict[str, Any]) -> dict[s
         "latitude": latitude,
         "longitude": longitude,
         "connectors": sorted(connectors, key=lambda x: (x["kind"], x["powerKw"], x["number"] or 0, x["uuid"])),
+        "directTariffObservation":capture(detail),
         "connectorCount": len(raw_connectors),
         "pricedConnectorCount": len(connectors),
         "unpricedConnectorCount": missing,
