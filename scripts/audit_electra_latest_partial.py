@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Offline review of one actual Electra partial checkpoint against a pinned live TCC revision.
+
+No provider request, no runtime offer emission, no replacement of previous data.
+"""
+import collections, gzip, hashlib, json, math, re, unicodedata, zipfile
+from pathlib import Path
+
+PARTIAL_ZIP_SHA="77cd881c2465a4504a2decc58954338166be5109c07a4e2d6f7c44c5645ac5f6"
+PARTIAL_GZIP_SHA="b92e3ebf606623bd2d0655ba9354811fe856c92ce1edd81369c5502b449a084b"
+HISTORICAL_ZIP_SHA="828aaa617c7d773f38d321a3d89dbc9691a2968fabd0197ee57fe1aef0d5b833"
+LIVE_REV="03e96564f997623219f24f5d0b0b5fe0b7e41ffc"
+LIVE_MANIFEST_SHA="f534a1573128a9c81347bf63fce730d9cd301fe67e41bed2e8847682972bea43"
+ACTIVE={"AVAILABLE","OCCUPIED","CHARGING","BUSY","RESERVED"}
+
+def sha(raw): return hashlib.sha256(raw).hexdigest()
+def norm(value):
+    v=unicodedata.normalize("NFKC", value or "").upper() if isinstance(value,str) else ""
+    return re.sub(r"[ *-]", "", v) if re.fullmatch(r"[A-Z0-9 *-]+",v) else ""
+def label(value):
+    return "".join(x.lower() for x in unicodedata.normalize("NFKD",str(value or "")) if x.isascii() and x.isalnum())
+def canonical(value): return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+def zip_member(path,expected,suffix):
+    assert sha(path.read_bytes())==expected
+    with zipfile.ZipFile(path) as archive:
+        assert archive.testzip() is None
+        members=[n for n in archive.namelist() if n==suffix or n.endswith("/"+suffix)]
+        assert len(members)==1
+        return archive.read(members[0])
+def distance(s,row):
+    g=s.get("coordinates") or {}
+    vals=[g.get("latitude"),g.get("longitude"),row[3],row[4]]
+    if any(type(x) not in (int,float) or not math.isfinite(x) for x in vals):return float("inf")
+    return 111320*math.hypot(vals[0]-vals[2],(vals[1]-vals[3])*math.cos(math.radians(vals[2])))
+def grid_valid(t,proof):
+    if t.get("currency")!="EUR" or t.get("chargeTariffId")!=proof["chargeTariffId"]:return False
+    elements=t.get("elements") or []
+    if not elements:return False
+    components=[p for e in elements for p in (e.get("priceComponents") or [])]
+    # The five actual user evidences are pure-energy tariffs only. No extra
+    # time windows or fees may be silently dropped from the complete policy.
+    if any(any(v not in (None,"",[]) for v in (e.get("restrictions") or {}).values()) for e in elements):return False
+    if len(components)!=1 or components[0].get("type")!="ENERGY":return False
+    if sorted(proof.get("components",[]))!=["ENERGY"]:return False
+    p=components[0].get("price")
+    return type(p) in (float,int) and math.isfinite(p) and abs(p-proof["rateEurPerKwh"])<1e-8
+def uniquely(items,key,value): return [x for x in items if x.get(key)==value]
+def tariff_scope(old,current,proof):
+    a=uniquely(old.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
+    b=uniquely(current.get("chargeTariffs") or [],"chargeTariffId",proof["chargeTariffId"])
+    return len(a)==len(b)==1 and grid_valid(a[0],proof) and grid_valid(b[0],proof) and canonical(a[0])==canonical(b[0])
+def active_irve(row,key):
+    # When the live IRVE record explicitly identifies active PDCs, respect it.
+    fields=[x for x in row[9:] if isinstance(x,dict) and isinstance(x.get("enServicePdcIds"),list)]
+    return not fields or all(key in {norm(v) for v in x["enServicePdcIds"]} for x in fields)
+def profile(group):
+    if len(group)<=6:return None
+    kind,power,desc=group[2],group[3],str(group[1])
+    if type(power) not in (int,float) or not math.isfinite(power) or power<=0:return None
+    if kind=="AC" and "Type 2" in desc:return "type2",power
+    if kind=="DC" and "CCS" in desc:return "combo-ccs-eu",power
+    return None
+
+def main():
+    raw=zip_member(Path("partial.zip"),PARTIAL_ZIP_SHA,"partial-source-locations.json.gz")
+    assert sha(raw)==PARTIAL_GZIP_SHA
+    source=json.loads(gzip.decompress(raw))
+    coverage=source["coverage"]
+    assert source["country"]=="FR" and source["mode"]=="partial_non_publishable" and source["checkpointReason"]=="coverage_incomplete"
+    assert coverage["pagesRead"]==coverage["pagesExpected"]==3499
+    assert coverage["completedOffsets"]==list(range(0,349900,100))
+    assert coverage["duplicates"]==21 and coverage["terminalTotal"]-coverage["uniqueLocations"]==21
+    locations=source["locations"]
+    assert len(locations)==43192 and len({s["id"] for s in locations})==len(locations) and all(s["country"]=="FR" for s in locations)
+    old=json.loads(gzip.decompress(zip_member(Path("previous.zip"),HISTORICAL_ZIP_SHA,"source-locations.json.gz")))
+    assert old["country"]=="FR"
+    manifest_bytes=Path("live/data-manifest.json").read_bytes()
+    assert sha(manifest_bytes)==LIVE_MANIFEST_SHA
+    manifest=json.loads(manifest_bytes)
+    def read(rel):
+        raw=Path("live",rel).read_bytes()
+        assert sha(raw)==manifest["files"][rel],rel
+        return json.loads(gzip.decompress(raw) if rel.endswith(".gz") else raw)
+    national=read("runtime/data/v9/france-static/all.json.gz")
+    review=read("snapshot-inputs/FR/irve-source-review.json.gz")
+    held={r["offerId"] for r in review["platforms"]["electra"]["review"]}
+    prefix="snapshot-inputs/FR/platforms/electra/"
+    served_manifest=read(prefix+"manifest.json")
+    offers=collections.defaultdict(list)
+    for tile in served_manifest["tiles"]:
+        for o in read(prefix+tile["file"])["emspOffers"]:
+            for code in o["evseIds"]:
+                if key:=norm(code):offers[key].append((o["id"],o["id"] in held))
+    irve=collections.defaultdict(list);station_keys=collections.defaultdict(set)
+    for row in national:
+        for group in row[8] or []:
+            if len(group)<=6 or not isinstance(group[6],list):continue
+            for code in group[6]:
+                if key:=norm(code):
+                    irve[key].append((row,group));station_keys[row[0]].add(key)
+    raw_codes=collections.defaultdict(list);by_loc={s["id"]:s for s in locations}
+    previous_locs=collections.defaultdict(list)
+    for s in old["locations"]:previous_locs[s["id"]].append(s)
+    for s in locations:
+        for evse in s.get("evses") or []:
+            if key:=norm(evse.get("evseId")):raw_codes[key].append((s,evse))
+    counts=collections.Counter();group_counts=collections.Counter();positive=[];proof_report=[]
+    for key,rows in raw_codes.items():
+        if len(rows)!=1:counts["source_code_collision"]+=1;continue
+        if key not in irve:counts["no_exact_irve"]+=1;continue
+        if len(irve[key])!=1:counts["irve_code_collision"]+=1;continue
+        s,evse=rows[0];row,group=irve[key][0];p=profile(group)
+        if not p:counts["incompatible_irve_profile"]+=1;continue
+        if not any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator")):counts["operator_conflict"]+=1;continue
+        if distance(s,row)>10:counts["coordinate_conflict"]+=1;continue
+        if not active_irve(row,key):counts["irve_not_active"]+=1;continue
+        if p[0] not in (s.get("connectorTypes") or []):counts["location_profile_conflict"]+=1;continue
+        if not isinstance(s.get("maxPower"),(int,float)) or s["maxPower"]<p[1]*1000:counts["location_power_conflict"]+=1;continue
+        if (evse.get("status") or "").upper() not in ACTIVE:counts["source_status_not_active"]+=1;continue
+        counts["strict_identity_current"]+=1
+        state="admitted" if any(not x[1] for x in offers[key]) else "held" if offers[key] else "missing"
+        counts["strict_identity_"+state]+=1
+        if state=="admitted":continue
+        raw_keys=[norm(e.get("evseId")) for e in s.get("evses") or []]
+        same_profiles={profile(g) for g in row[8] if len(g)>6 and any(norm(v) in station_keys[row[0]] for v in g[6] or [])}
+        if (raw_keys and all(raw_keys) and len(raw_keys)==len(set(raw_keys)) and set(raw_keys)==station_keys[row[0]]
+                and all(len(irve[k])==len(raw_codes[k])==1 for k in raw_keys)
+                and len(same_profiles)==1 and p in same_profiles
+                and s.get("connectorTypes")==[p[0]] and s.get("maxPower")==1000*p[1]
+                and all(norm(e.get("physicalReference"))==norm(e.get("evseId")) for e in s.get("evses") or [])
+                and s.get("chargeTariffs") and len({canonical({k:v for k,v in t.items() if k!="chargeTariffId"}) for t in s["chargeTariffs"]})==1):
+            # Strong whole-group identity does not independently establish
+            # the applicability of the provider's location-level tariff.
+            group_counts["whole_group_identity_proven_scope_missing"]+=1
+        else:group_counts["group_identity_or_policy_not_proven"]+=1
+    ledger=json.loads(Path("data/platforms/electra/verified-app-evse-tariff-map.json").read_bytes())
+    for entry in ledger["verifiedLinks"]:
+        for proof in entry["mappings"]:
+            k=norm(proof["evseId"]);s=by_loc.get(entry["locationId"])
+            old_rows=previous_locs.get(entry["locationId"],[])
+            result="candidate"
+            if not entry.get("verifiedForPublishedSource") or entry.get("requiresSourceTariffUnchanged") is not True or not re.fullmatch("[a-f0-9]{64}",entry.get("screenshotSha256") or ""):result="app_proof_not_valid"
+            elif not s or len(old_rows)!=1:result="location_missing_or_ambiguous"
+            elif len(raw_codes[k])!=1 or raw_codes[k][0][0]["id"]!=entry["locationId"] or len(irve[k])!=1:result="exact_identity_not_unique"
+            elif not tariff_scope(old_rows[0],s,proof):result="complete_grid_changed_or_unproven"
+            else:
+                row,group=irve[k][0];p=profile(group);evse=raw_codes[k][0][1]
+                if (s.get("name")!=entry["locationName"] or (s.get("cpo") or {}).get("name")!=entry["cpo"]
+                        or not any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator"))
+                        or distance(s,row)>10 or not p or abs(p[1]-proof["powerKw"])>1e-8
+                        or p[0] not in (s.get("connectorTypes") or []) or not active_irve(row,k)
+                        or (evse.get("status") or "").upper() not in ACTIVE):result="current_station_profile_not_proven"
+                elif len(offers[k])>1:result="existing_offer_collision"
+                elif any(not x[1] for x in offers[k]):result="already_admitted_preserve"
+                else:
+                    positive.append({"pdc":k,"station":row[0],"location":s["id"],"tariffId":proof["chargeTariffId"],"rateEurPerKwh":proof["rateEurPerKwh"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"screenshotSha256":entry["screenshotSha256"],"scope":"exact_app_proof_same_complete_grid","currentState":"held" if offers[k] else "missing"})
+            proof_report.append({"pdc":k,"disposition":result})
+    report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"appProofReview":proof_report,"additiveCandidates":positive}
+    Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
+    print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates",)},ensure_ascii=False,sort_keys=True))
+    print("additiveCandidates",len(positive))
+
+if __name__=="__main__":main()
