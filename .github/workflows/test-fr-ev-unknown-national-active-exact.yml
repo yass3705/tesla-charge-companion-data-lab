@@ -1,0 +1,21 @@
+name: EV exact UNKNOWN national active offline
+on:
+  push:
+    branches: [fix/fr-ev-unknown-national-active-exact]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            tests/test_ev_fr_unknown_national_status.mjs
+      - run: |
+          node --check scripts/ev_fr_incremental_rehearsal_v2.mjs
+          node --check scripts/ev_fr_national_tcc_stage.mjs
+          node tests/test_ev_fr_unknown_national_status.mjs

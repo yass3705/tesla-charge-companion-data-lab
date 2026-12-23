@@ -9,6 +9,7 @@ import { qualifyGrid, publishedCompiler } from './ev_fr_pricing_qualification.mj
 import { found, groupFound, aliasFound, baseLineForQualification,offset,targetReceipt,targetIds,result } from './ev_fr_incremental_replay_v2.mjs';
 import {qualifyAliasExact} from './ev_fr_national_operator_alias.mjs';
 import { qualifyNationalGroup } from './ev_fr_national_group_qualification.mjs';
+import {loadUnknownNationalProof} from './ev_fr_unknown_national_status.mjs';
 
 const fileRequire=createRequire(import.meta.url);
 const sha=x=>createHash('sha256').update(x).digest('hex');
@@ -47,6 +48,8 @@ const draftCounts={};
 assert.equal(engine.evaluateOffer({id:'local-control-missing-tariff',pricing:{}},cases[0]).complete,false);
 const exactPrice=(pricing)=>JSON.stringify(pricing,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const equivalentGridFingerprint=[], differingExisting=[], verifiedReplacementInputs=[],verifiedAdditions=[];
+let unknownVerifier=null,unknownLoaded=false;
+const unknownStats={eligible:0,held:0,proofUnavailable:false};
 for(const x of found){
  const status=x.source.status;
  const target=x.previous?'known':'new';
@@ -67,18 +70,26 @@ for(const x of found){
    const first=after.find(r=>r.complete!==true||!Number.isFinite(r.totalEur)||r.totalEur<=0);
    increase(heldRuntime,target+':'+(first.reason??first.longConnection?.reason??'nonpositive_or_incomplete')); continue;
  }
+ let nationalStatusProof=null;
+ if(status==='UNKNOWN'){
+   if(!unknownLoaded){unknownLoaded=true; try{unknownVerifier=loadUnknownNationalProof(process.argv[3]);}catch{unknownStats.proofUnavailable=true;}}
+   nationalStatusProof=unknownVerifier?.(x.point.id,x.point.site,status)??null;
+ }
+ const priceStatusEligible=['AVAILABLE','CHARGING'].includes(status)||nationalStatusProof!==null;
  if(x.previous){
    out.qualifiedKnown++;const before=cases.map(s=>engine.evaluateOffer(x.previousOffers[0],s));
    if(before.some(r=>r.complete!==true||!Number.isFinite(r.totalEur))){out.failedEngineKnown++;continue;}
    out.comparedKnownEngineCases+=cases.length;
    const exact=exactPrice(v.pricing)===exactPrice(x.previousOffers[0].pricing);
    if(exact)equivalentGridFingerprint.push(x.id);
-   else if(status==='AVAILABLE'||status==='CHARGING') verifiedReplacementInputs.push({
+   else if(priceStatusEligible) {
+     if(nationalStatusProof)unknownStats.eligible++;
+     verifiedReplacementInputs.push({
      id:x.id,prior:x.previousOffers[0],fresh:v,lotReceipt:targetReceipt,
      observedAt:x.source.observedAt,sourceRawSha256:x.source.sourceRawSha256,locationPk:x.source.station,unitPk:x.source.unit,
      expectedSimulation:after[0].totalEur,
-     latitude:x.point.lat,longitude:x.point.lon
-   });
+     latitude:x.point.lat,longitude:x.point.lon,...(nationalStatusProof?{nationalStatusProof}:{})
+   }); } else if(status==='UNKNOWN')unknownStats.held++;
    if(before.every((r,i)=>Math.abs(r.totalEur-after[i].totalEur)<1e-6))out.scenarioEquivalent++;
    else {out.scenarioChanged++;if(differingExisting.length<8)differingExisting.push({id:x.point.id,station:x.example.station,exactWholeGrid:exact,before:before.map(r=>r.totalEur),after:after.map(r=>r.totalEur)});}
    continue;
@@ -86,18 +97,19 @@ for(const x of found){
  out.qualifiedNew++;
  out.allNewEngineCases+=cases.length;
  increase(out.newStatus,status);
- if(!['AVAILABLE','CHARGING'].includes(status))continue; // retained for review; current local display rehearsal prioritizes explicit activity.
+ if(!priceStatusEligible){if(status==='UNKNOWN')unknownStats.held++;continue;}
+ if(nationalStatusProof)unknownStats.eligible++;
  const t='t_'+Math.floor(x.point.lat*2)+'_'+Math.floor(x.point.lon*2)+'.json.gz';
  if(!additions.has(t))additions.set(t,[]);
  const row={...v,metadata:{...v.metadata,station:x.example.station,technicalProfile:x.example.standard,
   power:x.example.power},previewSessionCents:Math.round(after[0].totalEur*100)};
  additions.get(t).push(row);
  verifiedAdditions.push({id:x.id,fresh:v,tile:t,lotReceipt:targetReceipt,observedAt:x.source.observedAt,
-   sourceRawSha256:x.source.sourceRawSha256,latitude:x.point.lat,longitude:x.point.lon,expectedSimulation:after[0].totalEur});
+   sourceRawSha256:x.source.sourceRawSha256,latitude:x.point.lat,longitude:x.point.lon,expectedSimulation:after[0].totalEur,...(nationalStatusProof?{nationalStatusProof}:{})});
  if(liveClock)liveEvidence.set(x.id,{id:x.id,lotReceipt:x.source.lotReceipt,rawSha256:x.source.sourceRawSha256,
-   observedAt:x.source.observedAt,offerSha256:sha(exactPrice(v)),validatedStatus:status});
+   observedAt:x.source.observedAt,offerSha256:sha(exactPrice(v)),validatedStatus:status,...(nationalStatusProof?{nationalStatusProof}:{})});
  if(out.newActiveExamples.length<5)out.newActiveExamples.push({lat:x.point.lat,lon:x.point.lon,previewId:row.id,station:x.example.station,id:x.example.pdc,
-  profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur});
+  profile:x.example.standard,kW:x.example.power,status,simulationEur:after[0].totalEur,...(nationalStatusProof?{nationalStatusProof}:{})});
 }
 // Same station/type/power and complete equivalent policy is a price-scope proof, never a physical PDC assignment.
 const groupStats={candidates:groupFound.groups.length,identityHeld:groupFound.held,held:{},acceptedGroups:0,newTargets:0,changedTargets:0,unchangedTargets:0,timeHeld:0,engineCases:0};
@@ -209,4 +221,4 @@ console.log(JSON.stringify({identityCensus:result.counts,strictIdentityCensus:re
   engineSha:sha(engineFile),inputIdentityCandidates:found.length,baselineOffers:existing,overlayTiles:tiles.length,
   previews:localRows.length,stagedCount,changedTileCount:changed.length,exactRollbackTileCount:rollback.length,
   changedNonElectroverseFiles:0,changedExistingOffers:0,allOtherSourcesUntouched:true,imported:false,publication:false,
-  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,groupStats,aliasStats,...out},null,2));
+  g5ExplicitProviderOperatorProof:false,historicalDraft,draftCounts,officialAdmission:false,exactWholeGridFingerprintsMatching:equivalentGridFingerprint.length,differingExisting,heldRuntime,groupStats,aliasStats,unknownStats,...out},null,2));
