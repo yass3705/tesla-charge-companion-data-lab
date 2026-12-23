@@ -6,6 +6,7 @@ import {resolve,relative} from 'node:path';
 import {lstatSync} from 'node:fs';
 import {qualificationInput,TCC_CONSUMER} from './ev_fr_national_tcc_source.mjs';
 import {stageMixedGroup} from './ev_fr_native_mixed_group_writer.mjs';
+import {stageExisting as stageUnknownExact} from './ev_fr_national_unknown_exact_writer.mjs';
 const issuerPin='dc125c99e59d47f8fdfce11110932ee9ec94c57b',foundationPin='8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0',consumerPin='f6e06970f0ea947aeff9aee163479b44ee5c5dcd';
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8'}).trim();
 const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
@@ -31,7 +32,12 @@ export async function stageNational({view,proposal,parent,base,dest,issuerRoot,n
  if(!count)return {schema:'tcc/ev-fr-native-auto-admission/v2',publication:false,qualificationOnly:true,decision:'no-change',
     parent,generation:view.generation,journal:view.journalCommit,chain:view.chain,eventChain:view.eventChain,
     nativeRef:'refs/heads/ev-fr-national-v2/'+view.generation,lot:target.lot,lotReceipt:target.receipt,run:target.run,consumer:TCC_CONSUMER};
- const {stageExisting}=await import(pathToFileURL(resolve(issuerRoot,'scripts/ev_fr_existing_replacement.mjs')).href);
+ const {stageExisting: legacyExact}=await import(pathToFileURL(resolve(issuerRoot,'scripts/ev_fr_existing_replacement.mjs')).href);
+ const all=[...proposal.rows,...proposal.additions];
+ const unknown=all.filter(x=>x.fresh?.metadata?.sourceStatus==='UNKNOWN');
+ assert(unknown.every(x=>!x.groupEvidence&&!x.aliasEvidence&&x.nationalStatusProof),'UNKNOWN only permitted for exact price proof');
+ assert(all.every(x=>!x.nationalStatusProof||x.fresh?.metadata?.sourceStatus==='UNKNOWN'),'Unexpected national public proof outside UNKNOWN exact scope');
+ const stageExisting=unknown.length?stageUnknownExact:legacyExact;
  const hasGroup=[...proposal.rows,...proposal.additions].some(x=>x.groupEvidence||x.aliasEvidence);
  const staged=hasGroup?stageMixedGroup(prod,proposal,out,{now,view,target,exactStage:stageExisting}):stageExisting(prod,proposal,out,now);
  assert(staged.lot===target.lot&&staged.lotReceipt===target.receipt&&staged.additions+staged.replacements===count&&staged.afterCount===staged.baselineCount+staged.additions);
