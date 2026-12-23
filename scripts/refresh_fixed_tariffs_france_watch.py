@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,re,urllib.request,html,hashlib
+import json,re,urllib.request,urllib.error,html,hashlib
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -23,6 +23,15 @@ def find_price(text,pattern,label):
     if len(vals)!=1: raise ValueError(f"{label}: {vals}")
     return vals[0]
 
+def failure(operator,e):
+    if isinstance(e,urllib.error.HTTPError):
+        return {"operator":operator,"status":"failed_keep_last_valid","reason":"http_error","httpStatus":int(e.code)}
+    if isinstance(e,urllib.error.URLError):
+        return {"operator":operator,"status":"failed_keep_last_valid","reason":"transport"}
+    if isinstance(e,ValueError):
+        return {"operator":operator,"status":"failed_keep_last_valid","reason":"source_shape_or_ambiguous_value"}
+    return {"operator":operator,"status":"failed_keep_last_valid","reason":"unexpected_source_error"}
+
 now=datetime.now(timezone.utc).isoformat()
 results=[]
 
@@ -39,7 +48,7 @@ try:
     path.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
     results.append({"operator":"Dream Energy","status":"changed" if old!=price else "unchanged","eurPerKwh":price})
 except Exception as e:
-    results.append({"operator":"Dream Energy","status":"failed_keep_last_valid","error":str(e)})
+    results.append(failure("Dream Energy",e))
 
 # Sorégies semantic watch
 for operator,path,url,terms in [
@@ -59,7 +68,7 @@ for operator,path,url,terms in [
         p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
         results.append({"operator":operator,"status":state})
     except Exception as e:
-        results.append({"operator":operator,"status":"failed_keep_last_valid","error":str(e)})
+        results.append(failure(operator,e))
 
 REPORT.parent.mkdir(parents=True,exist_ok=True)
 REPORT.write_text(json.dumps({"generatedAt":now,"results":results},ensure_ascii=False,indent=2)+"\n")

@@ -8,6 +8,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -69,6 +70,36 @@ class FranceFixedWatchTests(unittest.TestCase):
 
             self.assertEqual(run_source(source, base / "artifacts", attempts=1, runner=process)["status"], "ok")
 
+
+    def test_partial_watch_preserves_independent_verified_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);seeds=seed_files(base)
+            calls=[]
+            def run_failure(command,**kwargs):
+                def urlopen(request,**_):
+                    calls.append(request.full_url)
+                    if "soregies.fr" in request.full_url:
+                        raise urllib.error.HTTPError(request.full_url,429,"rate limited",{},None)
+                    body=next(body for host,body in PAGES.items() if host in request.full_url)
+                    return io.BytesIO(body.encode())
+                old=Path.cwd()
+                try:
+                    os.chdir(kwargs["cwd"])
+                    with patch("urllib.request.urlopen",side_effect=urlopen),redirect_stdout(io.StringIO()):
+                        try:runpy.run_path(command[1],run_name="__main__");code=0
+                        except SystemExit as error:code=int(error.code)
+                finally:os.chdir(old)
+                return subprocess.CompletedProcess(command,code)
+            with self.assertRaises(RuntimeError):france_fixed_watch.run(base/"stage",seeds=seeds,runner=run_failure)
+            self.assertEqual(len(calls),3)
+            proof=json.loads((base/"partial-watch/review.json").read_text())
+            self.assertFalse(proof["publication"])
+            self.assertEqual([x["status"] for x in proof["results"]],["verified_independent_unchanged","held","verified_independent_unchanged"])
+            self.assertEqual(proof["results"][1]["httpStatus"],429)
+            self.assertEqual(len(list((base/"partial-watch/verified").iterdir())),2)
+            self.assertFalse((base/"manifest.json").exists())
+            for row in (proof["results"][0],proof["results"][2]):
+                self.assertEqual(hashlib.sha256((base/"partial-watch"/row["file"]).read_bytes()).hexdigest(),row["sha256"])
     def test_changed_source_and_price_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

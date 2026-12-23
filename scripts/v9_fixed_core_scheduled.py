@@ -174,6 +174,10 @@ def archive_parent_spec(selected,spec):
         # Keep the archive manifest unchanged; use its historical registry
         # only to verify that exact parent. All new output seals current spec.
         return dict(spec,manifest_sha256=RECOVERY_CORE["manifest"])
+    if selected and spec["id"]=="FR:fixed_tariff_watch" and selected[0]["id"]==47041317903:
+        require(selected[1]["id"]==146999004991 and selected[2]["id"]==15687844408
+            and selected[2]["digest"]=="sha256:ef6546981c933a25d4c93d30f048e429d565ef7bf13332b3a21c3ff241aac7d3","watch_parent_registry_identity")
+        return dict(spec,manifest_sha256="8e8ae26d6645e5b3e5eee5813b96144da15b9b946ae32349f08436e1bbddecaf")
     return spec
 def restore(selected,out,spec,get=gh):
     run,job,a=selected
@@ -194,6 +198,8 @@ def restore(selected,out,spec,get=gh):
     state=verified_state(out,archive_parent_spec(selected,spec))
     if run["id"]==RECOVERY_CORE["run"]:
         require(sid=="FR:fixed_tariff_core" and artifact_digest(state)[0]==RECOVERY_CORE["set"],"recovery_parent_set")
+    if sid=="FR:fixed_tariff_watch" and run["id"]==47041317903:
+        require(artifact_digest(state)[0]=="6c79427b69571f8f98aa9488d60eb84d48737c5b2a51820daf979787b75319d0","watch_parent_set")
     return {"runId":run["id"],"jobId":job["id"],"artifactId":a["id"],"artifactSetSha256":artifact_digest(state)[0],"mode":"last_good"}
 def bootstrap(out,spec,module):
     out.mkdir();stage=out/"staged";stage.mkdir()
@@ -217,7 +223,13 @@ def main():
     proof=restore(prior,parent,spec) if prior else bootstrap(parent,spec,module)
     # Metadata credential is not passed into the collector subprocess.
     os.environ.pop("GH_TOKEN",None);os.environ.pop("GITHUB_TOKEN",None)
-    r,report=fixed_continuation(collection,spec,module,parent,subprocess.run,parent_spec=archive_parent_spec(prior,spec))
+    try:
+        r,report=fixed_continuation(collection,spec,module,parent,subprocess.run,parent_spec=archive_parent_spec(prior,spec))
+    except (ValueError,RuntimeError,OSError) as exc:
+        review=collection/"partial-watch"
+        if a.source=="FR:fixed_tariff_watch" and (review/"review.json").is_file():
+            (review/"provenance.json").write_text(json.dumps({"source":a.source,"runId":current["id"],"head":current["head_sha"],"parent":proof,"publication":False},indent=2)+"\n")
+        raise
     (a.out/"renewal-proof.json").write_text(json.dumps({"source":a.source,"parent":proof,"artifactSetSha256":r["artifact_set_sha256"],"publication":False},indent=2)+"\n")
     print(json.dumps({"source":a.source,"status":"ok","artifactSetSha256":r["artifact_set_sha256"]}))
 if __name__=="__main__":main()
