@@ -19,8 +19,9 @@ jobs:
           python-version: '3.11'
       - run: |
           python -m unittest discover -s tests -p test_v9_fixed_history_attempt.py -v
+          python -m unittest discover -s tests -p test_v9_fixed_fr_recovery.py -v
           mkdir -p "$RUNNER_TEMP/changed"
-          cp scripts/v9_fixed_core_scheduled.py tests/test_v9_fixed_history_attempt.py "$RUNNER_TEMP/changed/"
+          cp scripts/v9_fixed_core_scheduled.py scripts/v9_fixed_fr_recovery.py tests/test_v9_fixed_history_attempt.py tests/test_v9_fixed_fr_recovery.py "$RUNNER_TEMP/changed/"
           python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
       - name: Replay real scheduled history and exact source archives (no supplier call)
         env:
@@ -34,7 +35,10 @@ jobs:
           from v9_rebuild.orchestrator import read_sources
           from v9_rebuild import belib
           from scripts.v9_verified_renewal_inputs import verified_state
-          current=gh("actions/runs/51332321825")
+          from scripts import v9_fixed_fr_recovery as r
+          current=r.validate_failed()
+          r.no_newer_fixed_schedule(current)
+          print(json.dumps({"recoveryEligibility":"failed-source-exact-and-no-newer-schedule","providerRequests":0}))
           registry={s["id"]:s for s in read_sources()}
           expected={
               "FR:fixed_tariff_core":(146999019682,15687669464,"2d5e8848d8b69f26201364c5ae710ec353858f6747ac2032793f08c61929c8a7"),
