@@ -49,6 +49,9 @@ export function replaceOffer(e,incoming,{now,lotReceipt,verify}){
   if(nationalStatusProof){
     if(metadata.sourceStatus!=null) metadata.lastExactSourceStatus={status:metadata.sourceStatus,observedAt:metadata.sourceStatusObservedAt??checkedAt};
     metadata.sourceStatus='UNKNOWN';metadata.sourceStatusObservedAt=incoming.observedAt;metadata.nationalStatusProof=nationalStatusProof;
+  } else if(metadata.nationalStatusProof){
+    metadata.lastNationalStatusProof=metadata.nationalStatusProof;delete metadata.nationalStatusProof;
+    metadata.sourceStatus=v.metadata.sourceStatus;metadata.sourceStatusObservedAt=incoming.observedAt;
   }
   return {...e,pricing:v.pricing,metadata:{...metadata,checkedAt:incoming.observedAt,
     tariffUpdateEvidence:{kind:'historical-exact-verified',lotReceipt,sourceRawSha256:incoming.sourceRawSha256,
