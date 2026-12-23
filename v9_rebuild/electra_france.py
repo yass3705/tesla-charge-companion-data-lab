@@ -42,6 +42,19 @@ def validate_output(out: Path) -> dict:
     if (not isinstance(total, int) or total < 0 or not isinstance(pages, int)
             or pages != (total + 99) // 100):
         raise ValueError("Electra France pagination contract invalid")
+    coverage = source.get("coverage")
+    if coverage is not None:
+        values = [coverage.get(k) for k in ("initialTotal", "minObserved", "maxObserved", "terminalTotal", "uniqueLocations", "pagesRead", "maxDrift")]
+        if not all(type(v) is int and v >= 0 for v in values):
+            raise ValueError("Electra France coverage proof missing counts")
+        initial, low, high, terminal, unique, read, drift = values
+        if not (low <= initial <= high and low <= terminal <= high
+                and terminal == unique == total
+                and read == max(1, (high + 99) // 100)
+                and drift == max(2, (initial + 999) // 1000)
+                and abs(high - initial) <= drift and abs(low - initial) <= drift
+                and coverage.get("mode") == ("stable" if low == high else "reconciled")):
+            raise ValueError("Electra France coverage proof invalid")
     tiles = manifest.get("tiles")
     archive = manifest.get("sourceArchive") or {}
     stats = manifest.get("stats") or {}
@@ -113,7 +126,7 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     retry = re.search(r"^TCC_ELECTRA_RETRY_AFTER_SECONDS=([0-9]{1,15})$", stderr, re.MULTILINE)
     if retry:
         diagnostic["retryAfterSeconds"] = int(retry.group(1))
-    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error)"
+    categories = "(electra_rate_limited|electra_access_denied|electra_transport_error|electra_transport_timeout|electra_pagination_total|electra_page_incomplete|electra_page_failed|electra_source_shape|electra_invalid_json|electra_graphql_error|electra_duplicate_offset|electra_invalid_identity|electra_duplicate_location|electra_coverage_gap)"
     census = {}
     for category, status, count in re.findall(
             rf"^TCC_ELECTRA_CENSUS={categories}:(0|[1-5][0-9][0-9]):([1-9][0-9]{{0,8}})$",
@@ -125,6 +138,11 @@ def run(out: Path, *, runner=subprocess.run) -> None:
         census[key] = int(count)
     if census:
         diagnostic["failureCensus"] = census
+    coverage = re.findall(r"^TCC_ELECTRA_COVERAGE=([0-9]{1,12}):([0-9]{1,12}):([0-9]{1,12}):([0-9]{1,12}):([0-9]{1,12}):([0-9]{1,12}):([0-9]{1,12})$", stderr, re.MULTILINE)
+    if len(coverage) == 1:
+        diagnostic["coverageCounts"] = dict(zip(
+            ("initialTotal", "minObserved", "maxObserved", "terminalTotal", "uniqueLocations", "pagesRead", "pagesExpected"),
+            map(int, coverage[0])))
     terminal = re.findall(rf"^TCC_ELECTRA_FAILURE={categories}$", stderr, re.MULTILINE)
     if len(terminal) == 1:
         diagnostic["failureCategory"] = terminal[0]

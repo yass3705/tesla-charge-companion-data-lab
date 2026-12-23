@@ -1805,6 +1805,9 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                     # Preserve completed-but-invalid public outputs for technical
                     # diagnosis, never in objects/ or as a last-good snapshot.
                     raw_output = staged / "data/platforms/electra/france"
+                    partial = raw_output / "partial-source-locations.json.gz"
+                    if partial.is_file() and not (raw_output / "manifest.json").is_file():
+                        shutil.copy2(partial, failure / partial.name)
                     if (raw_output / "manifest.json").is_file():
                         shutil.copytree(raw_output, failure / "unvalidated-output", dirs_exist_ok=True)
                 shutil.rmtree(staged)

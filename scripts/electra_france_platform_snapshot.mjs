@@ -250,23 +250,68 @@ function pageFailure(result){
   return result.status===429?'electra_rate_limited':[401,403].includes(result.status)?'electra_access_denied':result.status===0?'electra_transport_error':result.status===200?'electra_source_shape':'electra_page_failed';
 }
 const first=await page(0);failProviderStop();if(!first.data){recordFailure(first.reason||pageFailure(first),first.status);failureCode(pageFailure(first));}
-const total=first.data.totalCount;
-if(!Number.isSafeInteger(total)||total<0){recordFailure('electra_pagination_total',200);failureCode('electra_pagination_total');}
-const totalPages=Math.ceil(total/PAGE_SIZE),locations=[];
-const failures=[];
-function acceptItems(items,offset){
-  if(!Array.isArray(items)||items.length!==Math.min(PAGE_SIZE,total-offset)){recordFailure('electra_page_incomplete',200);failureCode('electra_page_incomplete');}
-  for(const x of items)if(x?.country==='FR'&&compatible(x))locations.push(x);
+const initialTotal=first.data.totalCount;
+if(!Number.isSafeInteger(initialTotal)||initialTotal<0){recordFailure('electra_pagination_total',200);failureCode('electra_pagination_total');}
+// A live inventory counter can change during traversal. A small variation
+// is not itself a failed page; prove coverage through offsets, page shape,
+// and globally unique source location identifiers before treating it as complete.
+const maxDrift=Math.max(2,Math.ceil(initialTotal*0.001));
+let minObserved=initialTotal,maxObserved=initialTotal,totalPages=Math.ceil(initialTotal/PAGE_SIZE);
+const locations=[],failures=[],ids=new Set(),offsetCounts=new Map();
+let duplicateIds=0;
+const duplicated=new Set();
+function rejectPage(code,detail,status=200){recordFailure(detail||code,status);failures.push({code});}
+function acceptPage(data,offset){
+  const count=data.totalCount;
+  if(!Number.isSafeInteger(count)||count<0||Math.abs(count-initialTotal)>maxDrift){
+    rejectPage('electra_pagination_total');return;
+  }
+  minObserved=Math.min(minObserved,count);maxObserved=Math.max(maxObserved,count);
+  totalPages=Math.ceil(maxObserved/PAGE_SIZE);
+  if(offsetCounts.has(offset)){rejectPage('electra_pagination_total','electra_duplicate_offset');return;}
+  const items=data.items;
+  if(!Array.isArray(items)||items.length!==Math.max(0,Math.min(PAGE_SIZE,count-offset))){
+    rejectPage('electra_page_incomplete');return;
+  }
+  offsetCounts.set(offset,count);
+  for(const x of items){
+    const id=typeof x?.id==='string'||typeof x?.id==='number'?String(x.id).trim():'';
+    if(!id){rejectPage('electra_pagination_total','electra_invalid_identity');continue;}
+    if(ids.has(id)){duplicateIds++;duplicated.add(id);continue;}
+    ids.add(id);
+    if(x?.country==='FR'&&compatible(x))locations.push(x);
+  }
 }
-acceptItems(first.data.items,0);
+acceptPage(first.data,0);
 let next=1;
-async function worker(){while(!providerStop){const i=next++;if(i>=totalPages)return;const r=await page(i*PAGE_SIZE);if(!r.data||r.data.totalCount!==total){const code=r.data?'electra_pagination_total':pageFailure(r);failures.push({code});if(!providerStop)recordFailure(r.reason||code,r.status);}else acceptItems(r.data.items,i*PAGE_SIZE);if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);}}
+async function worker(){while(!providerStop&&next<totalPages){const i=next++;
+  const r=await page(i*PAGE_SIZE);
+  if(!r.data){if(!providerStop)rejectPage(pageFailure(r),r.reason,r.status);}
+  else acceptPage(r.data,i*PAGE_SIZE);
+  if(i%250===0)console.log(`Electra ${i}/${totalPages}, FR=${locations.length}, failures=${failures.length}`);
+}}
 await Promise.all(Array.from({length:CONCURRENCY},worker));
 failProviderStop();
+if(duplicateIds){failureCounts.set('electra_duplicate_location:200',duplicateIds);failures.push({code:'electra_pagination_total'});}
+const expectedOffsets=Math.max(1,totalPages);
+const terminalOffset=(expectedOffsets-1)*PAGE_SIZE;
+const total=offsetCounts.get(terminalOffset);
+const contiguous=offsetCounts.size===expectedOffsets&&Array.from({length:expectedOffsets},(_,i)=>offsetCounts.has(i*PAGE_SIZE)).every(Boolean);
+if(!contiguous||ids.size!==total){rejectPage('electra_pagination_total','electra_coverage_gap');}
+console.error('TCC_ELECTRA_COVERAGE='+[initialTotal,minObserved,maxObserved,total??0,ids.size,offsetCounts.size,totalPages].join(':'));
 if(failures.length){
+  // All requested offsets responded, but identity coverage changed during traversal.
+  // Keep the unique, non-conflicting France observations for separate additive
+  // qualification; never create the replacement manifest on an incomplete snapshot.
+  if(contiguous&&[...failureCounts.keys()].every(k=>k==='electra_duplicate_location:200'||k==='electra_coverage_gap:200')){
+    const partialLocations=locations.filter(x=>!duplicated.has(String(x.id).trim()));
+    const partial={schemaVersion:1,country:'FR',mode:'partial_non_publishable',generatedAt:new Date().toISOString(),coverage:{initialTotal,minObserved,maxObserved,terminalTotal:total,uniqueLocations:ids.size,pagesRead:offsetCounts.size,duplicates:duplicateIds},locations:partialLocations};
+    await fs.writeFile(path.join(OUT,'partial-source-locations.json.gz'),zlib.gzipSync(Buffer.from(JSON.stringify(partial)),{level:9}));
+  }
   const codes=failures.map(r=>r.code);
-  failureCode(['electra_access_denied','electra_rate_limited','electra_transport_error','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
+  failureCode(['electra_access_denied','electra_rate_limited','electra_transport_error','electra_page_incomplete','electra_pagination_total','electra_source_shape','electra_page_failed'].find(x=>codes.includes(x)));
 }
+const coverage={mode:minObserved===maxObserved?'stable':'reconciled',initialTotal,minObserved,maxObserved,terminalTotal:total,uniqueLocations:ids.size,pagesRead:offsetCounts.size,maxDrift};
 
 const associationDocuments=[JSON.parse(fss.readFileSync(ASSOCIATIONS,'utf8'))];
 let associationPartFiles=[];
@@ -445,7 +490,7 @@ await fs.writeFile(path.join(OUT,'source-locations.json.gz'),sourceGz);
 stats.sourceLocationCount=locations.length;
 stats.sourceEvseCount=sourceEvseCount;
 stats.retainedUnmatchedLocations=residualLocations.length;
-const manifest={schemaVersion:1,dataset:'electra-france-platform-national-evse-overlay',generatedAt:new Date().toISOString(),source:{endpoint:URL,globalTotalCount:total,totalPages},country:'FR',tileSizeDegrees:TILE,tileCount:manifestTiles.length,stats,rejected:reasons,cpoSummary:Object.fromEntries([...cpoSummary.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),sourceBusinessFieldProof,sourceArchive:{file:'source-locations.json.gz',locationCount:locations.length,evseCount:sourceEvseCount,sha256:sha(sourceGz)},associationBatches:associationDocuments.map(doc=>({batch:doc.batch,cpoCounts:doc.cpoCounts||{},candidateCount:doc.candidateCount,ambiguousExcluded:doc.ambiguousExcluded||0,collisionExcluded:doc.collisionExcluded||0,applied:batchStats.get(doc.batch)?.applied||0,conflicts:batchStats.get(doc.batch)?.conflicts||0})),policy:{nationalFranceIsIdentityHub:true,exactNationalEvseOnly:false,acceptedIdentityModes:['exact_national_irve_evse','curated_irve_location'],curatedMatchRequiresValidatedDistanceNameAddressPowerAndConnectorEvidence:true,electroverseDependency:false,heterogeneousLocationTariffsFailClosed:true,evseScopedTariffOffers:true,explicitDisjointPowerRestrictionRequiredForHeterogeneousTariffs:true,powerdotVerifiedAcDcFamilyScope:true,verifiedAppEvidenceForListedEVSEOnly:true,
+const manifest={schemaVersion:1,dataset:'electra-france-platform-national-evse-overlay',generatedAt:new Date().toISOString(),source:{endpoint:URL,globalTotalCount:total,totalPages:Math.ceil(total/PAGE_SIZE),coverage},country:'FR',tileSizeDegrees:TILE,tileCount:manifestTiles.length,stats,rejected:reasons,cpoSummary:Object.fromEntries([...cpoSummary.entries()].sort((a,b)=>a[0].localeCompare(b[0]))),sourceBusinessFieldProof,sourceArchive:{file:'source-locations.json.gz',locationCount:locations.length,evseCount:sourceEvseCount,sha256:sha(sourceGz)},associationBatches:associationDocuments.map(doc=>({batch:doc.batch,cpoCounts:doc.cpoCounts||{},candidateCount:doc.candidateCount,ambiguousExcluded:doc.ambiguousExcluded||0,collisionExcluded:doc.collisionExcluded||0,applied:batchStats.get(doc.batch)?.applied||0,conflicts:batchStats.get(doc.batch)?.conflicts||0})),policy:{nationalFranceIsIdentityHub:true,exactNationalEvseOnly:false,acceptedIdentityModes:['exact_national_irve_evse','curated_irve_location'],curatedMatchRequiresValidatedDistanceNameAddressPowerAndConnectorEvidence:true,electroverseDependency:false,heterogeneousLocationTariffsFailClosed:true,evseScopedTariffOffers:true,explicitDisjointPowerRestrictionRequiredForHeterogeneousTariffs:true,powerdotVerifiedAcDcFamilyScope:true,verifiedAppEvidenceForListedEVSEOnly:true,
     verifiedAppEvidenceDoesNotOverrideDirectCpo:true,verifiedAppMappingFailsClosedOnTariffChange:true,
     unsupportedComponentsFailClosed:true,overlayConservation:'all compatible source locations and EVSEs are retained in source-locations.json.gz; tiles contain only matched tariff enrichments'},tiles:manifestTiles};
 await fs.writeFile(path.join(OUT,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');

@@ -41,7 +41,7 @@ jobs:
             const offset=JSON.parse(options.body).variables.offset;
             if(offset===600)throw new DOMException('MOCK_PRIVATE_BODY','TimeoutError');
             const status=offset===100?503:200;
-            return {status,text:async()=>offset===100?'MOCK_PRIVATE_BODY':offset===200?'NOT_JSON_MOCK_PRIVATE_BODY':JSON.stringify(offset===300?{errors:[{message:'MOCK_PRIVATE_BODY'}]}:offset===400?{data:{}}:{data:{locations:{totalCount:offset===500?701:700,items:Array(100).fill({country:'XX'})}}})};
+            return {status,text:async()=>offset===100?'MOCK_PRIVATE_BODY':offset===200?'NOT_JSON_MOCK_PRIVATE_BODY':JSON.stringify(offset===300?{errors:[{message:'MOCK_PRIVATE_BODY'}]}:offset===400?{data:{}}:{data:{locations:{totalCount:offset===500?1700:700,items:Array.from({length:100},(_,i)=>({id:String(offset+i),country:'XX'}))}}})};
           };
           JS
           if node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/out" "$tmp/national.gz" irrelevant irrelevant "$tmp/links.json" >"$tmp/stdout" 2>"$tmp/stderr"; then exit 1; fi
@@ -68,7 +68,72 @@ jobs:
                       else:
                           raise AssertionError("failed collector accepted")
               data=json.loads((path/"electra-diagnostic.json").read_text())
-              assert len(data["failureCensus"])==6 and sum(data["failureCensus"].values())==6
+              assert len(data["failureCensus"])==7 and sum(data["failureCensus"].values())==7
               assert data["failureCategory"]=="electra_transport_error"
               assert "MOCK_PRIVATE_BODY" not in json.dumps(data)
           PY
+      - name: Live-count drift and identity coverage (mock only)
+        run: |
+          tmp=$(mktemp -d)
+          printf '[["test",null,null,48,2,"Bump",null,null,[["a","IRVE · Type 2 22 kW","AC",22,null,null,["FRTEST001","FRTEST002"]]]]]' | gzip -c > "$tmp/national.gz"
+          printf '{"schemaVersion":1,"verifiedLinks":[]}' > "$tmp/links.json"
+          printf '{"schemaVersion":1,"status":"curated_location_associations","associations":[]}' > "$tmp/assoc.json"
+          cat >"$tmp/mock.mjs" <<'JS'
+          let seen=new Set();
+          globalThis.fetch=async(_,options)=>{
+            const offset=JSON.parse(options.body).variables.offset;
+            if(seen.has(offset))throw Error('repeated offset');
+            seen.add(offset);
+            const mode=process.env.MOCK_MODE;
+            if(['401','403','429'].includes(mode))return {status:Number(mode),headers:{get:()=>null}};
+            const initial=mode==='grow'?200:mode==='shrink'?200:199;
+            const totalCount=offset===0?initial:mode==='grow'?201:mode==='shrink'?199:200;
+            const length=Math.max(0,Math.min(100,totalCount-offset));
+            const items=Array.from({length},(_,i)=>({id:String(mode==='overlap'&&offset===100&&i===0?0:offset+i),country:'XX'}));
+            if(offset===0)for(let i=0;i<2;i++)items[i]={id:String(i),name:'test',country:'FR',connectorTypes:['type2'],maxPower:22000,coordinates:{latitude:48,longitude:2},operator:{name:'Bump'},cpo:{name:'Bump'},evses:[{id:'one'+i,evseId:'FRTEST00'+(i+1),physicalReference:null,status:'AVAILABLE'}],chargeTariffs:[{chargeTariffId:'t1',currency:'EUR',currentPricePerKwh:.32,elements:[{restrictions:{minPower:null,maxPower:null},priceComponents:[{type:'ENERGY',price:.32}]}]}]};
+            if(mode==='malformed'&&offset===100)items.pop();
+            return {status:200,text:async()=>JSON.stringify({data:{locations:{totalCount,items}}})};
+          };
+          JS
+          for mode in grow shrink drift; do
+            MOCK_MODE="$mode" node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/$mode" "$tmp/national.gz" "$tmp/assoc.json" "$tmp/absent" "$tmp/links.json" >"$tmp/$mode.log" 2>&1
+          done
+          TMP="$tmp" python - <<'PY'
+          import json, os, gzip
+          from pathlib import Path
+          from v9_rebuild.electra_france import validate_output, OUTPUT
+          from tempfile import TemporaryDirectory
+          import shutil
+          root=Path(os.environ['TMP'])
+          for mode,expected in [('grow',201),('shrink',199),('drift',200)]:
+              manifest=json.loads((root/mode/'manifest.json').read_text())
+              cov=manifest['source']['coverage']
+              assert cov['mode']=='reconciled' and cov['uniqueLocations']==expected
+              assert manifest['stats']['publishedOffers']==2
+              for tile in manifest['tiles']:
+                  rows=json.loads(gzip.decompress((root/mode/tile['file']).read_bytes()))['emspOffers']
+                  assert all(o['pricing']['rules'][0]['pricePerKwh']==.32 for o in rows)
+              with TemporaryDirectory() as output:
+                  dest=Path(output)/OUTPUT
+                  dest.parent.mkdir(parents=True)
+                  shutil.copytree(root/mode,dest)
+                  validate_output(Path(output))
+          PY
+          for mode in overlap malformed 401 403 429; do
+            if MOCK_MODE="$mode" node --import "$tmp/mock.mjs" scripts/electra_france_platform_snapshot.mjs "$tmp/$mode" "$tmp/national.gz" "$tmp/assoc.json" "$tmp/absent" "$tmp/links.json" >"$tmp/$mode.log" 2>&1; then exit 1; fi
+            test ! -f "$tmp/$mode/manifest.json"
+          done
+          grep -Fx 'TCC_ELECTRA_CENSUS=electra_duplicate_location:200:1' "$tmp/overlap.log"
+          test -f "$tmp/overlap/partial-source-locations.json.gz"
+          TMP="$tmp" python - <<'PY'
+          import json, gzip, os
+          from pathlib import Path
+          partial=json.loads(gzip.decompress((Path(os.environ['TMP'])/'overlap/partial-source-locations.json.gz').read_bytes()))
+          assert partial['mode']=='partial_non_publishable'
+          assert [x['id'] for x in partial['locations']]==['1']
+          PY
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_page_incomplete' "$tmp/malformed.log"
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/401.log"
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_access_denied' "$tmp/403.log"
+          grep -Fx 'TCC_ELECTRA_FAILURE=electra_rate_limited' "$tmp/429.log"
+          test -z "$(find "$tmp/401" "$tmp/403" "$tmp/429" -type f -print)"
