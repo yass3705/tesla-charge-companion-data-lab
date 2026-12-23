@@ -1,0 +1,58 @@
+name: Offline Bélib tariff cell parser and scoped PDF read proof
+on:
+  push:
+    branches: [fix/belib-dynamic-pdf-cells]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/fix/belib-dynamic-pdf-cells'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m unittest discover -s tests -p test_belib_pdf_cells.py -v
+          mkdir -p "$RUNNER_TEMP/changed"
+          cp scripts/belib_pdf_cells.py scripts/v9_belib_pdf_scope.py tests/test_belib_pdf_cells.py "$RUNNER_TEMP/changed/"
+          python scripts/public_safety_check.py "$RUNNER_TEMP/changed"
+      - name: Replay real prior Bélib archive with two isolated fixture PDFs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json,os,sys
+          from pathlib import Path
+          from scripts.v9_global_closure import gh,REPO_ID
+          from scripts import v9_belib_pdf_scope as b
+          sys.path.insert(0,"tests")
+          from test_belib_pdf_cells import charging,booking
+          run={"head_branch":"main","event":"workflow_dispatch","path":b.PATH,"display_title":b.TITLE,
+               "repository":{"id":REPO_ID},"run_attempt":1,"status":"in_progress","workflow_id":999,
+               "head_sha":"a"*40,"id":888}
+          def get(path,*,binary=False):
+              if path.startswith("actions/workflows/999/runs?"): return {"total_count":1,"workflow_runs":[run]}
+              return gh(path,binary=binary)
+          calls=[]
+          def fixture(url):
+              calls.append(url)
+              return charging(True).encode() if url==b.URLS["charging"] else booking().encode()
+          result=b.collect(run,Path(os.environ["RUNNER_TEMP"])/"proof",get=get,request=fixture,layout=lambda x:x)
+          assert calls==list(b.URLS.values()),calls
+          assert result["status"]=="verified_public_pdf_tariffs",result
+          assert result["charging"]["rows"]["visitor"]["flex"]=={"eurPerKwh":.35,"eurPer15MinConnected":.58}
+          assert result["booking"]["effectiveFrom"]=="2025-06-02"
+          print(json.dumps({"fixtureCalls":len(calls),"realProviderCalls":0,"parent":result["prior"],"charging":result["charging"],"booking":result["booking"]}))
+          try:
+              b.collect(run,Path(os.environ["RUNNER_TEMP"])/"duplicate",get=lambda p:{"total_count":2,"workflow_runs":[run,run]},request=fixture,layout=lambda x:x)
+          except ValueError as exc:
+              assert str(exc)=="belib_scope_already_attempted"
+          else: raise AssertionError("duplicate accepted")
+          assert len(calls)==2
+          PY
