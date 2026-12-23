@@ -238,7 +238,7 @@ def main():
         for proof in entry["mappings"]:
             k=norm(proof["evseId"]);s=by_loc.get(entry["locationId"])
             old_rows=previous_locs.get(entry["locationId"],[])
-            result="candidate"; difference=None; rekey=None;rekey_reason=None
+            result="candidate"; difference=None; rekey=None;rekey_reason=None;sitechecks=None
             if not entry.get("verifiedForPublishedSource") or entry.get("requiresSourceTariffUnchanged") is not True or not re.fullmatch("[a-f0-9]{64}",entry.get("screenshotSha256") or ""):result="app_proof_not_valid"
             elif not s or len(old_rows)!=1:result="location_missing_or_ambiguous"
             elif len(raw_codes[k])!=1 or raw_codes[k][0][0]["id"]!=entry["locationId"] or len(irve[k])!=1:result="exact_identity_not_unique"
@@ -249,17 +249,24 @@ def main():
                 if rekey is None:result="complete_grid_changed_or_unproven"
             if result=="candidate":
                 row,group=irve[k][0];p=profile(group);evse=raw_codes[k][0][1]
-                if (s.get("name")!=entry["locationName"] or (s.get("cpo") or {}).get("name")!=entry["cpo"]
-                        or not any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator"))
-                        or distance(s,row)>10 or not p or abs(p[1]-proof["powerKw"])>1e-8
-                        or p[0] not in (s.get("connectorTypes") or []) or not active_irve(row,k)
-                        or (evse.get("status") or "").upper() not in ACTIVE):result="current_station_profile_not_proven"
+                sitechecks={"nameNormalized":label(s.get("name"))==label(entry["locationName"]),
+                            "sourceCpo":label((s.get("cpo") or {}).get("name"))==label(entry["cpo"]),
+                            "irveOperator":any(label(row[5]) and label(row[5])==label((s.get(x) or {}).get("name")) for x in ("cpo","operator")),
+                            "gps10m":distance(s,row)<=10,"profilePower":bool(p and abs(p[1]-proof["powerKw"])<=1e-8),
+                            "profileType":bool(p and p[0] in (s.get("connectorTypes") or [])),
+                            "irveActive":active_irve(row,k),"sourceActive":(evse.get("status") or "").upper() in ACTIVE}
+                identity_details={"sourceName":s.get("name"),"appName":entry["locationName"],"sourceCpo":(s.get("cpo") or {}).get("name"),
+                                  "sourceOperator":(s.get("operator") or {}).get("name"),"irveOperator":row[5],
+                                  "distanceMeters":round(distance(s,row),2),"evseStatus":evse.get("status"),"profile":p,
+                                  "sourceAddress":s.get("address"),"sourcePostcode":s.get("postalCode"),"sourceCity":s.get("city"),
+                                  "irveStationFields":row[:8]}
+                if not all(sitechecks.values()):result="current_station_profile_not_proven"
                 elif len(offers[k])>1:result="existing_offer_collision"
                 elif any(not x[1] for x in offers[k]):result="already_admitted_preserve"
                 else:
                     positive.append({"pdc":k,"station":row[0],"location":s["id"],"rateEurPerKwh":proof["rateEurPerKwh"],"screenshotSha256":entry["screenshotSha256"],"currentState":"held" if offers[k] else "missing",
                                      **(rekey if rekey else {"tariffId":proof["chargeTariffId"],"completePolicySha":sha(canonical(uniquely(s["chargeTariffs"],"chargeTariffId",proof["chargeTariffId"])[0]).encode()),"scope":"exact_app_proof_same_complete_grid"})})
-            proof_report.append({"pdc":k,"disposition":result,**({"economicEquivalence":rekey} if rekey else {}),**({"economicRekeyReason":rekey_reason} if rekey_reason else {}),**({"gridDifference":difference} if difference else {})})
+            proof_report.append({"pdc":k,"disposition":result,**({"economicEquivalence":rekey} if rekey else {}),**({"economicRekeyReason":rekey_reason} if rekey_reason else {}),**({"siteChecks":sitechecks,"identityDetails":identity_details} if sitechecks else {}),**({"gridDifference":difference} if difference else {})})
     report={"schemaVersion":1,"mode":"read_only_additive_review","publicationAllowed":False,"sourceRunId":51341324432,"partialArtifactId":17670985073,"partialSha256":PARTIAL_GZIP_SHA,"sourceGeneratedAt":source["generatedAt"],"liveRevision":LIVE_REV,"liveManifestSha":LIVE_MANIFEST_SHA,"coverage":{k:v for k,v in coverage.items() if k!="completedOffsets"},"sourceLocationCount":len(locations),"sourceEvseCount":sum(len(s.get("evses") or []) for s in locations),"strictIdentityCounts":dict(counts),"groupReviewCounts":dict(group_counts),"groupReviewCandidates":group_candidates,"groupReviewOperators":dict(collections.Counter(x["operator"] for x in group_candidates)),"servedOfferKeys":dict(offer_keys),"servedMetadataKeys":dict(metadata_keys),"servedVerifiedScope":dict(scope_metadata),"admittedGridComparison":dict(admitted_grid),"admittedScopeAndGridComparison":dict(admitted_scope),"appProofReview":proof_report,"additiveCandidates":positive}
     Path("electra-partial-review.json").write_text(json.dumps(report,ensure_ascii=False,sort_keys=True)+"\n")
     print(json.dumps({k:v for k,v in report.items() if k not in ("additiveCandidates","groupReviewCandidates")},ensure_ascii=False,sort_keys=True))
