@@ -28,6 +28,20 @@ Le référentiel canonique est `EVSE_ID_NORMALISÉ` : uppercase, suppression de 
 
 Ordre de vérité en cas de conflit : **P1 > P2 > P3 > absent**. Ne jamais choisir le prix le plus bas pour résoudre un conflit d'identité; les tarifs CPO directs et eMSP demeurent indépendants. Ne pas mélanger CPO direct et offre eMSP. Les tarifs directs relèvent des données ad-hoc du CPO, pas des prix eMSP tiers.
 
+### Révision du 24 décembre 2026 : trois rapprochements Electroverse autorisés
+
+Accord explicite de Yassine du 24/12/2026. Ces règles ne valent que pour les offres **eMSP Electroverse en France**, uniquement pour un EVSE qui n'a encore aucune offre Electroverse servie, et sont mises en œuvre côté Production dans `scripts/ev_fr_linked_rules.mjs`.
+
+| Règle | Preuve obligatoire | Exactitude mesurée |
+|---|---|---|
+| `exact-code-corroborated-operator` | Code EVSE identique, à 150 m au plus, et paire de noms d'opérateur confirmée par au moins 5 codes identiques à 15 m au plus | identité par le code |
+| `code-suffix-same-station` | Fin de code unique dans la même station, même courant | 7 380 / 7 382 |
+| `station-single-price` | Station identifiée, même courant et même puissance, **toutes** les prises comparables au même prix ; ne vaut pas identité physique ni disponibilité | 99,5 % |
+
+Restent exclus : prix commun quand d'autres puissances de la station ont un autre prix, puissance différente, code exact déplacé au-delà de 150 m, numéro de connecteur retiré du code. Un prix ambigu, incomplet ou contradictoire n'est jamais publié.
+
+**Dernier prix extrait** : une offre Electroverse déjà servie garde son identité et prend le prix plus récent de ses propres unités, si ce prix est unique et entièrement calculable.
+
 ## 3. Audit et archivage permanents
 
 Répertoire d'accès : [reports/france/tariff-coverage](../reports/france/tariff-coverage/).
