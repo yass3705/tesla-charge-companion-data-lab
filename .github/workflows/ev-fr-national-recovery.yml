@@ -1,0 +1,39 @@
+name: Electroverse France national recovery contract
+# Offline only: synthetic transport and committed journal evidence. No secret, no environment, no supplier call.
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/ev-fr-national-recovery.yml
+      - .github/workflows/ev-fr-national-v2-inactive.yml
+      - config/ev-fr-national-*.json
+      - scripts/ev_fr_*.mjs
+      - scripts/ev_fr_profiles/**
+      - tests/ev_fr_national_*.mjs
+  push:
+    branches: [main]
+    paths: *paths
+permissions: {contents: read}
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: b9a620d2510b77088d507e34518e44027da2397a, path: historical, persist-credentials: false, sparse-checkout: scripts}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {ref: 8d97afeb2d0afa5b35a15e7899a3b4b1f97ea3f0, path: foundation, persist-credentials: false, sparse-checkout: scripts}
+      - name: Recovery, native journal and transport tests on synthetic data
+        run: |
+          set -euo pipefail
+          for f in historical_identity pricing_qualification; do
+            test -e "scripts/ev_fr_$f.mjs" || cp "foundation/scripts/ev_fr_$f.mjs" scripts/
+          done
+          NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_recovery.test.mjs tests/ev_fr_national_native.test.mjs tests/ev_fr_national_v2.test.mjs
+      - name: Replay the real halted journal and verify the exact re-admission
+        run: |
+          set -euo pipefail
+          git fetch -q --depth=1 origin 5544bb1abf654c3dbe123f592f14d84d11064a2e a7164c3ec9bf2ae07712cd46005d77e102e9fa38
+          git worktree add -q --detach journal a7164c3ec9bf2ae07712cd46005d77e102e9fa38
+          node scripts/ev_fr_national_readmission.mjs journal "$(jq -er .reviewCommit config/ev-fr-national-v2-admission.json)" --verify
