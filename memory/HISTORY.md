@@ -4,6 +4,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
+## 2026-12-24 — Electroverse accéléré et revue du projet
+
+- Lots mixtes et cadence de 2 minutes : Data Lab [#484](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/484) (`c433601d`) et [#485](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/485) (`4733a356`), Production [#300](https://github.com/yass3705/tesla-charge-companion-production/pull/300) (`d59468dc`). Coupure de 45 s au 35e appel du premier lot mixte, reprise automatique 15 minutes plus tard (run 51666947298, 5/5), puis lots 51667580093 (188 sites sur 202) et 51668730841 (158 sur 204), sans 429.
+- Intégration : runs 51666183803 et 51667864388 réussis, 96 lots examinés, aucun nouveau tarif. Motifs mesurés sur 24 799 bornes : pas de site IRVE apparié, identifiant absent de la station, nom d'opérateur différent.
+- Annuaire AFIREV relu le 24/12 : les quatre règles existantes concordent ; six paires « Recharge + Actif » ajoutées, +140 bornes mesurées. `FRATL` y est « Suspendu » et reste exclu.
+- Revue : moteur plus rapide (Production #301), causes d'échec dans les journaux (Data Lab #486), prix Zunder France périmés. Proposé, ni fusionné ni déployé à cette date.
+
 ## 2026-12-24 — Electroverse France : reprise nationale et intégration rétablie
 
 - Arrêt 666 : statut 0 après 45 s, sans cause conservée. La même requête a répondu HTTP 200 en 1,6 s au run [51658605330](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51658605330) (5 sites sur 5). Incident passager ; cause d'origine toujours indéterminée, ni refus ni timeout prouvé.
