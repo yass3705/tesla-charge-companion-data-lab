@@ -4,6 +4,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
+## 2026-12-24 — Electroverse France : reprise nationale et intégration rétablie
+
+- Arrêt 666 : statut 0 après 45 s, sans cause conservée. La même requête a répondu HTTP 200 en 1,6 s au run [51658605330](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51658605330) (5 sites sur 5). Incident passager ; cause d'origine toujours indéterminée, ni refus ni timeout prouvé.
+- [Data Lab #483](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/483) (`87367dd0`) : diagnostic typé, événement `recovery` réservé par CAS et lié à la preuve, sonde bornée, deux époques d'autorité. Les 667 événements rejoués donnent les mêmes empreintes. Remplace dans les faits l'étude hors ligne #476, laissée ouverte.
+- [Production #299](https://github.com/yass3705/tesla-charge-companion-production/pull/299) (`feb2ea47`) : l'intégration échouait parce qu'une qualification durait 11 min et que la version publique changeait entre-temps. Elle prend maintenant environ 2 min et se requalifie sur le nouveau parent. CAS, seconde dérivation et environnement protégé conservés.
+- Première publication : run [51659772235](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51659772235), lot 41 du 22/12, 6 offres ajoutées, 91 139 → 91 145, commit `bf3f2ad5`.
+- À 20 h 21 UTC : deux lots depuis la reprise, le second lancé par le relais automatique ([51659765248](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51659765248)), 25 004 sites. Enchaînement de lots de 200 sites et publication d'un site collecté après la reprise encore à vérifier.
+
 ## 2026-12-24 — Bump : vraie cause de la collecte incomplète
 
 - Entre le 9 et le 16/12, Bump a reformulé ses textes (« Energy consumption: 0,59 €/kWh » → « Consumption: 0,59 € Inc. VAT / kWh », « Fixed price » → « Charging access fee »). Le lecteur rejetait tous les tarifs variables (29 le 16/12, 28 le 23/12). Pour ces tarifs, identifiant, composants et conditions sont inchangés par rapport au 9/12.
