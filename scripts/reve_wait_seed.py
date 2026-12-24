@@ -10,12 +10,17 @@ TIMER_WORKFLOW = 446960601
 def title(parent):
     return f"REVE timer after #{parent}"
 
-def complete(path):
-    value = payload(path)
-    rows = value["workflow_runs"]
-    if value["total_count"] != len(rows) or len({r["id"] for r in rows}) != len(rows):
-        raise ValueError("REVE queue or history incomplete")
-    return rows
+def complete(path, *, read=None, pause=time.sleep, attempts=3):
+    # GitHub's run listing can be briefly inconsistent while runs change state.
+    # Only this read is repeated; a listing that stays incomplete is still refused.
+    for i in range(attempts):
+        value = (read or payload)(path)
+        rows = value["workflow_runs"]
+        if value["total_count"] == len(rows) and len({r["id"] for r in rows}) == len(rows):
+            return rows
+        if i+1 < attempts:
+            pause(4)
+    raise ValueError("REVE queue or history incomplete")
 
 def timers(parent):
     return complete(f"actions/workflows/{TIMER_WORKFLOW}/runs?branch=main&event=workflow_dispatch&created=%3E%3D{parent['created_at']}&per_page=100")
