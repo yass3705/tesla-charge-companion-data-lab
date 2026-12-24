@@ -1823,6 +1823,13 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                     diagnostic = out_root / "failures" / source_id.replace(":", "_") / "latest_diagnostic.json"
                     diagnostic.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(staged / "reports/belib/latest_diagnostic.json", diagnostic)
+                if zewatt_module:
+                    failure = out_root / "failures" / source_id.replace(":", "_") / f"attempt-{attempt}"
+                    failure.mkdir(parents=True, exist_ok=True)
+                    if (staged / "zewatt-diagnostic.json").is_file():
+                        shutil.copy2(staged / "zewatt-diagnostic.json", failure / "diagnostic.json")
+                    if (staged / "zewatt-partial-review.json.gz").is_file():
+                        shutil.copy2(staged / "zewatt-partial-review.json.gz", failure / "zewatt-partial-review.json.gz")
                 if electra_france_module:
                     failure = out_root / "failures" / source_id.replace(":", "_") / f"attempt-{attempt}"
                     failure.mkdir(parents=True, exist_ok=True)

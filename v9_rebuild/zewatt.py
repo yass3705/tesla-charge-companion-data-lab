@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import re
+import hashlib
 import shutil
 import subprocess
 from pathlib import Path
@@ -49,6 +51,33 @@ def validate_output(out: Path) -> dict:
     return offers
 
 
+def retain_diagnostic(out: Path, result=None, failure_kind="collection_validation"):
+    # Only business-normalized successful station rows, never raw failure body.
+    d={"source":"FR:zewatt","mode":"review_only","publication":False,"failureKind":failure_kind}
+    if result is not None:
+        stops=re.findall(r"^TCC_ZEWATT_STOP=(\d+):(\d+|unknown)$",getattr(result,"stdout","") or "",re.M)
+        if len(stops)==1:
+            d["providerStop"]={"status":int(stops[0][0]),"retryAfterSeconds":None if stops[0][1]=="unknown" else int(stops[0][1])}
+    try:
+        snap=json.loads(gzip.decompress((out/DATA).read_bytes()))
+        s=snap["summary"];rows=snap["stations"]
+        if snap["schemaVersion"]!=1 or snap["country"]!="FR" or snap["network"]!="Ze-Watt" or not isinstance(rows,list):raise ValueError("partial shape")
+        d["counts"]={k:s.get(k) for k in ("uniqueSerials","companyOk","companyErrors","companyNotAttempted","directGuestStations","unresolvedStaticRows")}
+        d["companyErrorStatuses"]=s.get("companyErrorStatuses") or {}
+        if s.get("providerStop"):d["providerStop"]=s["providerStop"]
+        ids=[r.get("serial") for r in rows];good=[r for r in rows if r.get("ok") is True]
+        if len(ids)!=len(set(ids)) or not all(ids):raise ValueError("partial serial collision")
+        # Use explicit allowlist; no raw provider response or unresolved source rows.
+        clean=[]
+        for r in good:
+            clean.append({k:r[k] for k in ("serial","ok","http","name","visitorStripe","visitorGireve","priceTtcText","priceMinEur","normalizedPrice","hasPositivePrice","static","dynamic","connectors") if k in r})
+        data={"mode":"review_only","publication":False,"country":"FR","generatedAt":snap["generatedAt"],"complete":False,"stations":clean}
+        target=out/"zewatt-partial-review.json.gz";target.write_bytes(gzip.compress(json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode(),mtime=0))
+        d["checkpointSha256"]=hashlib.sha256(target.read_bytes()).hexdigest();d["verifiedObservationRows"]=len(clean)
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    (out/"zewatt-diagnostic.json").write_text(json.dumps(d,sort_keys=True)+"\n")
+
 def run(out: Path, *, runner=subprocess.run) -> None:
     out = out.resolve()
     if out == ROOT or ROOT in out.parents:
@@ -63,8 +92,13 @@ def run(out: Path, *, runner=subprocess.run) -> None:
     for command in commands:
         result = runner(command, cwd=out, capture_output=True, text=True, timeout=3600, check=False)
         if result.returncode:
+            retain_diagnostic(out,result,"collector_exit_nonzero")
             raise RuntimeError("Historical Ze-Watt method failed")
-    validate_output(out)
+    try:
+        validate_output(out)
+    except (ValueError,OSError,KeyError,TypeError):
+        retain_diagnostic(out,result,"collection_validation")
+        raise
 
 
 def main() -> None:

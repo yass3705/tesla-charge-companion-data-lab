@@ -13,19 +13,31 @@ const tabularBase = 'https://tabular-api.data.gouv.fr/api/resources';
 const zeWattBase = 'https://my.ze-watt.com/api/stripe-payment/v1';
 
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
+let stop = null;
+function providerStop(status, retryAfter){
+  if(![401,403,429].includes(status) && !(retryAfter && status>=400)) return false;
+  if(!stop){
+    const seconds=/^\d+$/.test(retryAfter||'')?Number(retryAfter):retryAfter?Math.max(0,Math.ceil((Date.parse(retryAfter)-Date.now())/1000)):0;
+    stop={status,retryAfterSeconds:Number.isFinite(seconds)?seconds:null};
+    console.log("TCC_ZEWATT_STOP="+status+":"+(stop.retryAfterSeconds??'unknown'));
+  }
+  return true;
+}
 
 async function fetchJson(url, retry=0){
+  if(stop) return {ok:false,status:stop.status,notAttempted:true,body:null};
   try{
     const response = await fetch(url,{headers:{Accept:'application/json','User-Agent':'Tesla-Charge-Companion-ZeWatt-Extractor/1.0'}});
+    if(providerStop(response.status,response.headers.get('Retry-After'))) return {ok:false,status:response.status,providerStop:true,body:null};
     const text = await response.text();
     let body; try{body=JSON.parse(text);}catch{body=text;}
-    if((response.status===429 || response.status>=500) && retry<5){
+    if(response.status>=500 && retry<2 && !stop){
       await sleep(Math.min(15000,750*Math.pow(2,retry)));
       return fetchJson(url,retry+1);
     }
     return {ok:response.ok,status:response.status,body};
   }catch(error){
-    if(retry<5){
+    if(retry<2 && !stop){
       await sleep(Math.min(15000,750*Math.pow(2,retry)));
       return fetchJson(url,retry+1);
     }
@@ -94,10 +106,11 @@ const companyResults=[];
 let cursor=0, done=0;
 async function worker(){
   while(true){
+    if(stop) return;
     const i=cursor++; if(i>=serials.length) return;
     const serial=serials[i];
     const r=await fetchJson(`${zeWattBase}/charge-point/${encodeURIComponent(serial)}/company`);
-    if(r.ok && r.body && typeof r.body==='object'){
+    if(r.ok && r.body && typeof r.body==='object' && !Array.isArray(r.body) && typeof r.body.visitor_stripe==='boolean'){
       const rawPrice=r.body.json_ttc_price_for_legal_compliance||{};
       const normalizedPrice=normalizePrice(rawPrice);
       companyResults.push({
@@ -120,7 +133,7 @@ async function worker(){
         })):[]
       });
     }else{
-      companyResults.push({serial,ok:false,http:r.status,error:typeof r.body==='string'?r.body:r.body?.detail??r.body?.networkError??null});
+      companyResults.push({serial,ok:false,http:r.status,errorKind:r.notAttempted?'not_attempted_after_stop':r.providerStop?'provider_stop':r.ok?'source_shape':'http_or_transport'});
     }
     done++;
     if(done%50===0 || done===serials.length) console.log(`company ${done}/${serials.length}`);
@@ -192,6 +205,9 @@ const summary={
   unresolvedStaticRows:unresolvedStatic.length,
   companyOk:ok.length,
   companyErrors:errors.length,
+  companyNotAttempted:serials.length-stations.length,
+  providerStop:stop,
+  companyErrorStatuses:Object.fromEntries([...new Set(errors.map(s=>s.http))].sort().map(k=>[k,errors.filter(s=>s.http===k).length])),
   directGuestStations:directGuest.length,
   visitorStripeNoPositivePrice:visitorStripeNoPositive.length,
   accountOrRoamingOnlyStations:accountOrRoamingOnly.length,

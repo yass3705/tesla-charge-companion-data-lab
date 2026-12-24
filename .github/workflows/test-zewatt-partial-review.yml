@@ -1,0 +1,16 @@
+name: Ze-Watt bounded failure and partial proof offline
+on:
+  push:
+    branches: [qualify/zewatt-safe-partial-review-20261224]
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: node tests/zewatt-stop-fixture.mjs
+      - run: PYTHONPATH=. python3 -m unittest discover -s tests -p test_zewatt_partial_review.py -v
+      - run: python3 -m py_compile v9_rebuild/zewatt.py v9_rebuild/orchestrator.py
