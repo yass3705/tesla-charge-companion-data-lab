@@ -9,6 +9,7 @@ import {SOURCE} from '../scripts/ev_fr_after.mjs';
 import {digest,initializeFixture} from '../scripts/ev_fr_national_v2.mjs';
 import {initializeNativeFixture,executeFixture,renewNativeFixture,admitProvider} from '../scripts/ev_fr_national_entry.mjs';
 import {inspectNational,qualificationInput,queuePlan,officialRun,TCC_CONSUMER} from '../scripts/ev_fr_national_tcc_source.mjs';
+import {openProfile} from '../scripts/ev_fr_access.mjs';
 import {validateNationalProposal} from '../scripts/ev_fr_national_tcc_stage.mjs';
 const hex=x=>String(x).repeat(64),sha=x=>String(x).repeat(40);
 const source=resolve('historical');
@@ -53,6 +54,27 @@ test('native git journal runs the real historical collector interface on fixture
   assert.equal(await renewNativeFixture(url,gen,second.tip,now,nextArgs),renewal);
   console.log(JSON.stringify({fixtureNative:true,verified:second.verified,terminal:true,renewalIdempotent:true,providerCalls:0,published:false}));
  }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;rmSync(dir,{recursive:true,force:true})}
+});
+test('one native lot mixes five paged retries with 175 new sites, in series and within sixty calls',{skip:!process.env.NATIONAL_NATIVE_TEST},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ev-national-mixed-')),local=mkdtempSync(join(tmpdir(),'ev-national-mixed-read-'));const prior=process.env.GIT_ALLOW_PROTOCOL;process.env.GIT_ALLOW_PROTOCOL='file';
+ try{
+  execFileSync('git',['init','--bare','-q',dir]);const url=pathToFileURL(dir).href,fresh=initializeFixture(args),retry=fresh.queue.slice(0,5);
+  const a=await initializeNativeFixture(url,{...fresh,retry,attempts:Object.fromEntries(retry.map(id=>[id,1]))});
+  let active=0,peak=0;const calls=[];
+  // Two synthetic pages per paged site: the shared generated profile only answers grouped queries.
+  const page=({pk,after})=>{const n=after?2:1,edge=(node,more)=>({pageInfo:{hasNextPage:more,endCursor:'c'+n},edges:[{cursor:'c'+n,node}]});
+   const plug={pk:`p${pk}-${n}`,kilowatts:22,standard:{name:'IEC_62196_T2'},priceComponents:[{__typename:'ConsumptionRate',formattedValue:'1 EUR'}]};
+   return {status:200,ms:1,json:{data:{chargingLocation:{chargingLocationPk:pk,evses:edge({pk:`u${pk}-${n}`,physicalReference:`FRTEST${pk}${n}`,status:'AVAILABLE',connectors:edge(plug,false)},n===1)}}}}};
+  const opener=async()=>{const {detailReply}=await openProfile('fixture','fixture');return {detailReply:async(...x)=>{active++;peak=Math.max(peak,active);calls.push(x[1].pk?'paged':'group');try{return x[1].pk?page(x[1]):await detailReply(...x)}finally{active--}}}};
+  const first=await executeFixture({url,generation:gen,expected:a,run:'fixture-mixed',source,opener});
+  assert.equal(first.verified,180);assert.equal(first.remaining,21);assert.equal(peak,1);assert(calls.length<=60);
+  assert.equal(calls.filter(x=>x==='paged').length,10);assert.equal(calls.filter(x=>x==='group').length,35);
+  const second=await executeFixture({url,generation:gen,expected:first.tip,run:'fixture-mixed-2',source});
+  assert.equal(second.verified,201);assert.equal(second.action.kind,'terminal');
+  execFileSync('git',['clone','-q','--single-branch','--branch','review/ev-fr-national-fixture-20261222',url,local]);
+  const view=await inspectNational({root:local,commit:second.tip,fixture:true});
+  assert.deepEqual(view.entries.map(x=>[x.lot,x.sites,x.complete]),[[1,180,true],[2,21,true]]);
+ }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;for(const d of [dir,local])rmSync(d,{recursive:true,force:true})}
 });
 test('native failed opener reserves durable hold and does not retry blindly',{skip:!process.env.NATIONAL_NATIVE_TEST},async()=>{
  const dir=mkdtempSync(join(tmpdir(),'ev-national-crash-'));const prior=process.env.GIT_ALLOW_PROTOCOL;process.env.GIT_ALLOW_PROTOCOL='file';

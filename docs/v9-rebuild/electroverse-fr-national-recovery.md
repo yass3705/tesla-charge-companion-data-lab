@@ -28,11 +28,18 @@ dans le champ `transport` de l'événement vérifié, donc dans le journal Git.
    `transport_recovery_exhausted` : revue humaine obligatoire.
 
 Un site vérifié n'est jamais remis en file. Une réservation interrompue reste bloquée (`unresolved_reservation`).
-Le relais conserve au moins cinq minutes entre deux lots : la relecture plus rapide n'augmente pas la cadence.
+Le relais attend au moins deux minutes avant le lancement. Avec environ 143 s de démarrage, l'écart entre deux lots
+retrouve la médiane observée avant l'arrêt 666 (266 s).
+
+## Lots mixtes (`mixed-v1`)
+
+Un lot réunit au plus cinq reprises paginées et jusqu'à 200 nouveaux sites, dans la limite inchangée de 60 appels
+(cinq reprises : 175 nouveaux sites). Les appels restent en série. Le plan est écrit dans chaque réservation : les
+événements antérieurs se rejouent avec leur découpage d'origine. La sonde de reprise garde la priorité.
 
 ## Admission et consommateur TCC
 
-`scripts/ev_fr_national_readmission.mjs` rejoue les 667 événements réels, puis vérifie que seuls le transport
-diagnostiqué, le réducteur et l'adaptateur changent. Le périmètre, le plafond et l'expiration (21/01/2027) sont repris
+`scripts/ev_fr_national_readmission.mjs` rejoue le journal réel jusqu'à un événement vérifié, puis contrôle que
+seuls le réducteur et l'adaptateur changent. Le périmètre, le plafond et l'expiration (21/01/2027) sont repris
 tels quels. `config/ev-fr-national-tcc-admission-v2.json` conserve l'ancienne autorité dans `epochs` : les événements
 0 à 666 restent liés à leur manifeste et à leur révision d'origine, les suivants à la nouvelle.
