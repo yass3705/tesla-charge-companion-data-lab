@@ -60,7 +60,16 @@ class SeedTest(unittest.TestCase):
             self.assertFalse(first_timer(dict(id=12),5))
     def test_incomplete_listing_refused(self):
         with patch("reve_wait_seed.payload",return_value=dict(total_count=1,workflow_runs=[])):
-            with self.assertRaises(ValueError): complete("mock")
+            with self.assertRaises(ValueError): complete("mock",pause=lambda _:None)
+    def test_listing_that_settles_is_read_again(self):
+        good=dict(total_count=1,workflow_runs=[dict(id=1)])
+        answers=iter([dict(total_count=2,workflow_runs=[dict(id=1)]),good]);waits=[]
+        self.assertEqual(complete("mock",read=lambda _:next(answers),pause=waits.append),[dict(id=1)])
+        self.assertEqual(waits,[4])
+        reads=[]
+        with self.assertRaises(ValueError):
+            complete("mock",read=lambda p:reads.append(p) or dict(total_count=2,workflow_runs=[dict(id=1)]),pause=lambda _:None)
+        self.assertEqual(len(reads),3)
     def test_only_exact_completion_can_wake(self):
         env=dict(GITHUB_REPOSITORY="yass3705/tesla-charge-companion-data-lab",
             GITHUB_REF="refs/heads/main",GITHUB_RUN_ATTEMPT="1",GITHUB_EVENT_NAME="workflow_run")
