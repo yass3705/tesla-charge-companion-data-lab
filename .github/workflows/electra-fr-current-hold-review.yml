@@ -1,0 +1,49 @@
+name: Electra FR exact current held offer review
+on:
+  push:
+    branches: [qualify/electra-current-hold-review-20261224]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-hold-review:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/qualify/electra-current-hold-review-20261224'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Review signed source, signed existing offers and specific held rows offline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: scripts/electra-current-homogeneous-review
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17670985073/zip > electra.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17752707080/zip > irve.zip
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17776243062/zip > census.zip
+          echo '77cd881c2465a4504a2decc58954338166be5109c07a4e2d6f7c44c5645ac5f6  electra.zip' | sha256sum -c
+          echo 'd5dad3b70f0845dbc61cc456791219fd0aaf3d0d7e13895c7e01bf633f1f2160  irve.zip' | sha256sum -c
+          echo '3f82a4a7bd4da1accd76df26acce823b365a226ba7792a1f1b4759ad4003b862  census.zip' | sha256sum -c
+          unzip -p census.zip census.json > census.json
+          curl -fsS --max-time 60 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/59bf27ff069c42a1c4f74b1d185997be66b8147c/scripts/audit_electra_latest_partial.py -o audit.py
+          curl -fsS --max-time 60 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-data-lab/22a83d0a886a3b3994c69c7c6a0a9052af0912b4/scripts/audit_electra_whole_station_alias.py -o alias.py
+          curl -fsS --max-time 60 https://raw.githubusercontent.com/yass3705/tesla-charge-companion-production/f6907badf3455866c7076e215595224a215a7bef/scripts/stage_electra_scoped.py -o stage.py
+          echo '2b79cda6e44b8166e04d740b26062fa5252b46981e3be809c6896f4530e8897f  audit.py' | sha256sum -c
+          echo 'ac7fa4ea430202e3d5122251e44cb2f80431b5d77d2fbf73eb854dc093dbd445  alias.py' | sha256sum -c
+          echo 'debbcd866b469c8e060791955c580e1b777edb51fd0512128870ea2c22239d04  stage.py' | sha256sum -c
+          cp audit.py audit_electra_latest_partial.py
+          git clone --filter=blob:none --single-branch --depth=1 --no-checkout -b v9-public-data https://github.com/yass3705/tesla-charge-companion-production.git live
+          git -C live sparse-checkout init --no-cone
+          git -C live sparse-checkout set --no-cone /data-manifest.json /runtime/data/v9/france-static/all.json.gz /snapshot-inputs/FR/irve-source-review.json.gz /snapshot-inputs/FR/platforms/electra/
+          git -C live fetch --depth=1 origin 079b123984be2c6fa2b9821a373d25ebb28eb726
+          git -C live checkout --detach 079b123984be2c6fa2b9821a373d25ebb28eb726
+          python hold_review.py
+          echo '75cd95cc66d4018214d3485614b15f3c702cce040618bdbd2fdf20527c070a4d  hold-qualified-review.json' | sha256sum -c
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: electra-fr-current-hold-review
+          path: scripts/electra-current-homogeneous-review/hold-qualified-review.json
+          if-no-files-found: error
+          retention-days: 30
