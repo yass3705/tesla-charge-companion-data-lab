@@ -1,0 +1,47 @@
+name: Zunder station tariffs
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/zunder-station-tariffs.yml"
+      - "scripts/zunder_station_tariffs.py"
+      - "tests/test_zunder_station_tariffs.py"
+  schedule:
+    - cron: "57 7 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: zunder-station-tariffs-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_zunder_station_tariffs.py -v
+  collect:
+    needs: offline
+    # One bounded pass a day; a re-run never repeats a refused pass by itself.
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Collect every published station once
+        run: python3 scripts/zunder_station_tariffs.py --out "$RUNNER_TEMP/zunder"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-collection-EU_zunder_stations
+          path: |
+            ${{ runner.temp }}/zunder/manifest.json
+            ${{ runner.temp }}/zunder/objects
+          if-no-files-found: error
+          retention-days: 30
