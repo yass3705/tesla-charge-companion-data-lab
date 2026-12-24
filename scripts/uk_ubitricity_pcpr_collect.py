@@ -79,14 +79,14 @@ def collect(endpoint, token, deadline=None):
                     remaining = deadline - time.monotonic()
                     if remaining < wait + 5:
                         raise RuntimeError(
-                            f'{endpoint} HTTP {error.code}; retry delay {wait:.0f}s '
+                            f'{endpoint} HTTP Error {error.code}: retry delay {wait:.0f}s '
                             'exceeds run budget; existing snapshot retained'
                         ) from None
                     retries += 1
                     print(f'{endpoint}: HTTP {error.code}, retry {retries} in {wait:.0f}s', flush=True)
                     time.sleep(wait)
                     continue
-                raise RuntimeError(f'{endpoint} HTTP {error.code}; response and credentials omitted') from None
+                raise RuntimeError(f'{endpoint} HTTP Error {error.code}: response and credentials omitted') from None
             except (TimeoutError, urllib.error.URLError):
                 wait = min(30 * 2 ** min(retries, 3), 240)
                 if time.monotonic() + wait + 5 > deadline:

@@ -65,7 +65,7 @@ class UbitricityCollectorTests(unittest.TestCase):
 
     def test_401_with_documented_scheme_fails_closed(self):
         with mock.patch.object(collector.urllib.request, 'urlopen', side_effect=error(401)) as req:
-            with self.assertRaisesRegex(RuntimeError, 'HTTP 401'):
+            with self.assertRaisesRegex(RuntimeError, 'HTTP Error 401:'):
                 collector.collect('locations', 'dummy-token', time.monotonic() + 60)
         self.assertEqual(req.call_count, 2)
 
@@ -92,6 +92,30 @@ class UbitricityCollectorTests(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertEqual([x["id"] for x in rows], ["one", "two"])
         sleep.assert_called_once_with(1)
+
+    def test_terminal_http_numeric_status_survives_orchestrator_redaction(self):
+        import subprocess
+        import traceback
+        from v9_rebuild.failure_diagnostics import process_failure
+        for status in (401, 403, 404, 410, 429):
+            with self.subTest(status=status):
+                # Existing authentication and quota handling are unchanged.
+                with mock.patch.object(collector.urllib.request, "urlopen",
+                                       side_effect=error(status, {"Retry-After": "3600"})) as req:
+                    with mock.patch.object(collector.time, "sleep") as sleep:
+                        try:
+                            collector.collect("locations", "Token fixture-only", time.monotonic() + 90)
+                        except RuntimeError as err:
+                            diag = process_failure(subprocess.CompletedProcess([], 1, "", traceback.format_exc()))
+                        else:
+                            self.fail("terminal provider error accepted")
+                self.assertEqual(diag["httpStatuses"], [status])
+                self.assertEqual(diag["exceptionType"], "RuntimeError")
+                self.assertFalse(diag["rawLogsStored"])
+                self.assertNotIn("fixture-only", json.dumps(diag))
+                self.assertNotIn("provider error", json.dumps(diag))
+                req.assert_called_once()
+                sleep.assert_not_called()
 
 
 if __name__ == "__main__":
