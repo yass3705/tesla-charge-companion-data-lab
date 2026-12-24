@@ -1,6 +1,6 @@
 # État courant TCC V9
 
-**Relevé du 24 décembre 2026, 20 h 45 (Paris).** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
+**Relevé du 24 décembre 2026, 23 h 45 (Paris).** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
 
 ## Priorités et règles de travail
 
@@ -15,7 +15,11 @@
 
 ## Référence en production
 
-Pointeur public (`current.json`, branche `v9-public-data` de Production) relu le 24/12 après 19:30 UTC : [révision 87b25beac1d8521f9cdb662a560170dc0fa656c9](https://github.com/yass3705/tesla-charge-companion-production/blob/b7708ab6f103d593e96d836cd35b3ba029115d6b/current.json), manifeste SHA-256 `f8585f9100494b6d20121881d9940a1264158d019711faf77660db1dcea3b3fc`, publiée à 19:23 UTC. Dates ci-dessous relues dans les [reçus servis](https://github.com/yass3705/tesla-charge-companion-production/blob/87b25beac1d8521f9cdb662a560170dc0fa656c9/snapshot-inputs/source-renewals.json). Recontrôler le pointeur à chaque session.
+**Moteur en ligne** : `a730120a…`, déployé le 24/12 à 21:47 UTC ([run 51672669195](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51672669195), PR [#301](https://github.com/yass3705/tesla-charge-companion-production/pull/301)), identique à celui du dépôt. Référence de publication : `config/shell-only-native-release.json` ([#302](https://github.com/yass3705/tesla-charge-companion-production/pull/302)).
+
+**Données** : lire `current.json` de la branche `v9-public-data` de Production à chaque session ; les publications s'enchaînent, une révision recopiée ici serait vite fausse. Dates ci-dessous relues dans `snapshot-inputs/source-renewals.json` le 24/12.
+
+Le parcours navigateur des PR ignore les données publiques en direct et vérifie celles qu'il vient de construire ([#304](https://github.com/yass3705/tesla-charge-companion-production/pull/304)).
 
 ## France
 
@@ -37,7 +41,7 @@ Pointeur public (`current.json`, branche `v9-public-data` de Production) relu le
 | Bump | 09/12, partiel | [220 prix équivalents confirmés et 1 tarif ajouté](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51634319712) (AVIA VOLT Couternon 0,46 €/kWh, minimum 0,50 €), testés PC/mobile. Checkpoint 139 map / 282 tarifs. Relance bloquée par deux défauts chez nous, sans refus fournisseur constaté : nouvelle formulation des tarifs non lue, et reprise liée à l'inventaire du jour. Correctif `b52df08` prouvé hors ligne ([51654357128](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51654357128)) et **épinglé dans `v9-scheduled.yml` le 24/12** ; première collecte réelle à vérifier au créneau `41 7 * * *` UTC suivant. Production relaie automatiquement tout lot complet. |
 | Ze-Watt | 03/12, partiel | [Data Lab #481](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/481) fusionnée (`4168523`) : diagnostic partiel durable, respect des refus et des délais. À vérifier au prochain passage, mercredi 03:41 UTC ; pas encore de résultat frais. |
 | IZIVIA FAST | 05/12, dernière donnée valide | Collecte brute du 23/12 : 663 fiches, grille complète avec plafond 50 €, plages et temps facturé. 117 prises manquantes proches de groupes exacts ; 2 146 génériques, dont 2 118 recoupées. [Production #297](https://github.com/yass3705/tesla-charge-companion-production/pull/297) en brouillon, [CI verte](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51636054593). Le moteur générique ne gère pas encore le plafond ni toutes les sémantiques : à confier à Codex, puis vérifier tous les scénarios sans tronquer le coût. |
-| Zunder | — | Grilles par station et par heure ; 50 prises CCS 400 kW exactes à 0,70 €/kWh qualifiées, frais de stationnement bornés à résoudre. |
+| Zunder | 24/12, par station | **Remplacé et en ligne** ([#304](https://github.com/yass3705/tesla-charge-companion-production/pull/304), [run 51678842269](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51678842269)) : prix officiel de chaque station, par plage horaire, sans abonnement, Easy et Pro. France 33 stations sur 34 (594 bornes), Espagne 191 stations (1 165 bornes). Collecte à `57 7 * * *` UTC ([Data Lab #488](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/488)), publication toutes les deux heures si un nouveau relevé existe. Portugal archivé, non servi : TCC n'a pas de base de stations portugaises. Hypothèse notée dans les données : une charge à cheval sur deux plages est comptée kWh par kWh au prix de son heure, Zunder ne publiant pas la règle. |
 | Qwello | — | Collecte quotidienne active, tarif qualifié en recette seulement. |
 | eTotem, Qovoltis, Freshmile | 23/12, périmètre officiel seulement | Preuves officielles de périmètre, sans nouveau montant exact. |
 | Powerdot, LoadMotion, Stations-e, eborn, IONITY | aucun reçu tarifaire courant attesté | Grilles ou frais incomplets. |
@@ -53,21 +57,21 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 
 ### Electroverse France
 
-- **Collecte autonome depuis le 24/12 à 20 h 07 UTC**, même génération `fr-live-national-20261222-01`, mêmes identité, accès et secrets (accès confirmé par Yassine). Au 24/12 21 h 25 UTC : 342 lots, 25 619 / 41 280 sites (62,1 %), 12 902 en file, 2 759 reports, aucun arrêt. Source de vérité : `state.json` de la branche `ev-fr-national-v2/fr-live-national-20261222-01`.
+- **Collecte autonome depuis le 24/12 à 20 h 07 UTC**, même génération `fr-live-national-20261222-01`, mêmes identité, accès et secrets (accès confirmé par Yassine). Au 24/12 22 h 31 UTC : 351 lots, 27 072 / 41 280 sites (65,6 %), 11 245 en file, 2 963 reports, aucun arrêt. Source de vérité : `state.json` de la branche `ev-fr-national-v2/fr-live-national-20261222-01`.
 - Collecteur admis `b3e79086` (`qualify/ev-fr-national-v2`). Toute modification du réducteur, de l'adaptateur, du transport ou du registre exige une ré-admission (`scripts/ev_fr_national_readmission.mjs`), une nouvelle époque dans l'admission TCC et le nouvel émetteur côté Production. Contrat : [reprise nationale](../docs/v9-rebuild/electroverse-fr-national-recovery.md).
 - **Lots mixtes** : jusqu'à 5 reprises paginées et 175 à 200 sites neufs, 60 appels au plus, en série, 2 minutes au moins entre deux lots. Si les coupures à 45 s se répètent : revenir à 5 minutes en gardant les lots mixtes.
 - Un arrêt transport se reprend seul par une sonde de cinq sites au plus (15 min, 1 h, 4 h) ; prouvé en réel à 21 h 06 UTC (run 51666947298, 5/5). Après trois reprises sans trois lots propres, revue obligatoire. Ne pas contacter Electroverse.
 - Ne fusionner dans `main` de Data Lab que pendant un lot en vol depuis plus d'une minute, ou pendant la pause du relais : une modification juste après une réservation laisse `unresolved_reservation`, à lever à la main.
-- **Intégration TCC** : automatique et indépendante, 48 lots examinés par run, un lot publié au plus. L'examen suit l'ordre chronologique ; 244 lots restaient à examiner à 21 h 22 UTC. 91 145 offres en ligne.
-- **Rendement** : le frein est la liaison à l'IRVE, pas la collecte. Bornes actives, identifiant officiel exact et unique, 15 m au plus, même connecteur, pas encore publiées : 841 déjà admissibles, 140 avec les six opérateurs ajoutés à la table AFIREV (PR #486), 1 046 bloquées par la règle « Recharge + Actif » (Atlante `FRATL` suspendu, Révéo et Road « Commun »), 597 écartées par le seul appariement géographique. Les deux derniers assouplissements sont des décisions de Yassine.
+- **Intégration TCC** : automatique et indépendante, 48 lots examinés par run, un lot publié au plus, dans l'ordre chronologique. 91 249 offres en ligne à 22 h 36 UTC. Un autre écrivain actif met le lot en attente, avec requalification par le relais, au lieu de couper la chaîne ([#304](https://github.com/yass3705/tesla-charge-companion-production/pull/304)).
+- **Rattachement élargi, accord de Yassine du 24/12** : six opérateurs AFIREV ajoutés ([Data Lab #486](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/486)) et préfixes Atlante `FRATL`, Révéo `FRRVE` et Road `FREFL` ([#487](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/487), [Production #303](https://github.com/yass3705/tesla-charge-companion-production/pull/303)), avec leur vrai statut AFIREV conservé. Bornes admissibles non publiées : 1 419 au lieu de 221 avec les règles d'origine. Tous les lots sont réexaminés depuis le premier ; première publication au run [51674579934](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51674579934) (+11). Les 597 bornes au seul appariement géographique restent écartées.
 - **Reste à faire** : revue des reports (surtout `provider_site_graphql_error`) quand la file sera vide, puis renouvellement automatique du cycle national, pas encore opérationnel. Un lot expire pour TCC sept jours après sa collecte (premiers vers le 29/12). Profil valable jusqu'au 21/01/2027.
 
 ## Revue du projet du 24/12 (hors extraction Tesla)
 
-- **Application** : le calcul domine, pas le réseau. Recherche Paris 20 km : 23,8 s sur processeur ralenti 4 fois, 14,1 s avec [Production #301](https://github.com/yass3705/tesla-charge-companion-production/pull/301) (déplacement 18,9 → 9,3 s), résultats identiques sur 28 recherches dans 9 pays. Non fusionnée : le moteur change d'empreinte, donc fusion et déploiement vont ensemble. Suite possible : découper les offres Italie (86 Mo décodés) et Suisse avec l'adaptateur existant, charger la Belgique par zone.
-- **Zunder** : la page publique ne donne plus de grille France, le collecteur refuse à raison. Les prix servis (Easy 0,51, Pro 0,39 €/kWh partout) sont périmés : sur 9 stations françaises relevées, Easy va de 0,40 à 0,54 et Pro de 0,33 à 0,44, jamais 0,39. Zunder publie désormais ses prix par station et par heure (260 stations : ES 222, FR 34, PT 4), à collecter à la place.
+- **Application** : plus rapide et déployée ([Production #301](https://github.com/yass3705/tesla-charge-companion-production/pull/301)). Recherche Paris 20 km sur processeur ralenti 4 fois : 23,8 s → 14,1 s ; déplacement 18,9 → 9,3 s ; résultats identiques sur 28 recherches dans 9 pays. Suite possible : découper les offres Italie (86 Mo décodés) et Suisse avec l'adaptateur existant, charger la Belgique par zone.
 - **Atlante France** : prix servis conformes au site le 24/12 ; toutes les règles de lecture passent sur les pages actuelles, l'échec du collecteur est donc ailleurs (cause à lire dans le journal après #486).
-- **Collectes en échec répété** : IONITY famille directe, renouvellement UK, Ubitricity GB, tarifs fixes secondaires FR, BFC, plateforme Electra, Kilowatt MA. Les journaux n'indiquaient que `collector_exit_nonzero` ; #486 y ajoute la cause enregistrée.
+- **Collectes en échec répété** : IONITY famille directe, renouvellement UK, Ubitricity GB, tarifs fixes secondaires FR, BFC, plateforme Electra, Kilowatt MA, Atlante FR. Depuis [#486](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/486), la cause enregistrée apparaît dans le journal : à lire aux prochains passages. L'ancien collecteur `FR:zunder_official` est retiré.
+- **Contrôleur REVE** : une liste GitHub incohérente est relue jusqu'à trois fois avant refus ([#489](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/489)).
 
 ## Autres pays
 
@@ -100,6 +104,7 @@ Derniers constats connus, non revérifiés en décembre ; détails dans [l'archi
 
 ## Prochaine reprise
 
-1. Le 28/12, vérifier la première intégration réelle du raccordement Electra #298/#482.
-2. Traiter les CPO français du tableau, en confiant à Codex les cas de moteur complexes.
-3. À chaque transition utile, remplacer l'état ici avec preuve, état réel en ligne et prochaine action ; ajouter une entrée courte dans `HISTORY.md`.
+1. Le 25/12 : première collecte Zunder planifiée (07:57 UTC) et sa publication ; première collecte réelle de Bump (07:41 UTC) ; causes d'échec des collecteurs ci-dessus.
+2. Le 28/12, vérifier la première intégration réelle du raccordement Electra #298/#482.
+3. Traiter les CPO français du tableau, en confiant à Codex les cas de moteur complexes.
+4. À chaque transition utile, remplacer l'état ici avec preuve, état réel en ligne et prochaine action ; ajouter une entrée courte dans `HISTORY.md`.
