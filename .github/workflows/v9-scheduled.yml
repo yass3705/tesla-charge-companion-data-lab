@@ -268,6 +268,9 @@ jobs:
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   bfc-independent-proof:
     name: BFC verification from six daily native source receipts
@@ -487,6 +490,9 @@ jobs:
           path: ${{ runner.temp }}/v9/failures/FR_electra_platform/attempt-*/partial-source-locations.json.gz
           if-no-files-found: ignore
           retention-days: 30
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   electric55-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 9 * * *'
@@ -558,6 +564,9 @@ jobs:
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   global-qualified-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *","53 5 * * *","23 4 * * 5"]'), github.event.schedule)
@@ -609,6 +618,9 @@ jobs:
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
           if-no-files-found: warn
           retention-days: 30
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   kilowatt-chain:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 4 * * 5'
@@ -714,6 +726,9 @@ jobs:
       - name: Require complete generation
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   restored-national-direct:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","37 2 * * *","53 5 * * *"]'), github.event.schedule)
@@ -786,6 +801,9 @@ jobs:
       - name: Require complete validated source
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safety.outcome }}' = 'success'
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   swiss-shared-projection:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
@@ -1073,6 +1091,9 @@ jobs:
       - name: Require complete validated generation
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   fixed-core-renewal:
     name: fixed-core-renewal (${{ matrix.source }})
@@ -1200,6 +1221,9 @@ jobs:
       - name: Require complete validated generation
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   waat-same-run-chain:
     needs: reviewed-renewal
@@ -1318,6 +1342,9 @@ jobs:
           path: ${{ runner.temp }}/narrow-evidence
           if-no-files-found: error
           retention-days: 30
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   powerup-same-run-chain:
     needs: swiss-shared-projection
@@ -1409,6 +1436,9 @@ jobs:
       - name: Require complete validated chain
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
+      - name: Show the recorded failure cause
+        if: ${{ !cancelled() }}
+        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   fixed-watch-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
