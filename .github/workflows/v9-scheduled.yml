@@ -1688,6 +1688,36 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  electra-homogeneous-native-review:
+    needs: [reviewed-renewal]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '47 4 * * 1' && (needs.reviewed-renewal.result == 'success' || needs.reviewed-renewal.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: 8e83ad279a3d091c4c0befbdf816029c8eeb4516
+          persist-credentials: false
+      - name: Test receipt admission and refusal controls
+        run: PYTHONPATH=scripts python3 -m unittest discover -s tests -p test_native_electra_homogeneous_review.py -v
+      - name: Qualify exact homogeneous tariff groups without contacting the source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ github.event.schedule }}
+        run: python3 scripts/native_electra_review_scheduled.py --out "$RUNNER_TEMP/electra-native-review"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-electra-homogeneous-native-review
+          path: |
+            ${{ runner.temp }}/electra-native-review/review.json
+            ${{ runner.temp }}/electra-native-review/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+
   bump-tariff-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '41 7 * * *'
     runs-on: ubuntu-24.04
