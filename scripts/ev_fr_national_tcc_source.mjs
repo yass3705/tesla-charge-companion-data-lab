@@ -1,12 +1,13 @@
 // National-v2 read-only input adapter. Does not fabricate or emit v1 receipts.
 // A consumer must independently obtain official GitHub run metadata and a reviewed native admission.
 import assert from 'node:assert/strict';
-import {readFileSync as read,readdirSync as ls,lstatSync} from 'node:fs';
+import {readFileSync as read,readdirSync as ls,lstatSync,existsSync,writeFileSync,renameSync} from 'node:fs';
+import {serialize,deserialize} from 'node:v8';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {SOURCE,read as readV1} from './ev_fr_after.mjs';
-import {parent,digest,reserve,verify} from './ev_fr_national_v2.mjs';
+import {parent,digest,step} from './ev_fr_national_v2.mjs';
 const schema='fr-national-tcc-input/v2';
 export const TCC_CONSUMER={repositoryId:1389080856,workflowId:464106426,path:'.github/workflows/ev-fr-native-auto.yml'};
 const repository=1339783323, branch='qualify/ev-fr-national-v2',path='.github/workflows/ev-fr-national-v2-inactive.yml';
@@ -40,6 +41,31 @@ function binding(authority,initial,admission){
   assert(admission?.approved===true&&admission.generation===initial.generation&&admission.manifestPin===authority.manifestPin&&admission.geometryPin===authority.geometryPin&&admission.inventoryPin===authority.inventoryPin&&admission.selectionPin===authority.selectionPin&&admission.profileProof===authority.profileProof&&admission.profileTransport===authority.profileTransport&&admission.workflowHead===authority.workflowHead&&admission.reviewCommit===authority.reviewCommit,'NATIONAL_ADMISSION_MISMATCH');
   assert(hex(authority.workflowHead,40)&&hex(authority.reviewCommit,40));
 }
+// A reviewed collector change opens a new authority epoch. Each earlier epoch stays bound to its exact original
+// manifest, workflow revision and last event, so neither old nor new evidence can borrow the other's authority.
+export function epochAt(admission,seq){
+  const past=admission?.epochs??[];
+  assert(Array.isArray(past)&&past.every((e,i)=>Number.isSafeInteger(e.lastSequence)&&e.lastSequence>=(i?past[i-1].lastSequence+1:0)),'NATIONAL_EPOCH_ORDER');
+  const e=past.find(x=>seq<=x.lastSequence);
+  if(!e)return admission;
+  for(const k of ['manifestPin','profileProof','profileTransport'])assert(hex(e[k],64),'NATIONAL_EPOCH');
+  for(const k of ['workflowHead','reviewCommit'])assert(hex(e[k],40),'NATIONAL_EPOCH');
+  return {...admission,manifestPin:e.manifestPin,profileProof:e.profileProof,profileTransport:e.profileTransport,workflowHead:e.workflowHead,reviewCommit:e.reviewCommit};
+}
+// Same-job reuse of one completed inspection. The key covers the exact journal, inventory and admission; the clean
+// pinned checkout is proved again on every use. A separate job always starts without a cache and re-derives it.
+export async function inspectNationalOnce(args,cache){
+  if(!cache)return inspectNational(args);
+  assert(!args.fixture);
+  const key=digest([args.commit,args.inventoryCommit,args.admission]);
+  if(existsSync(cache)){
+    const saved=deserialize(read(cache));
+    if(saved.key===key){checkout(args.root,args.commit);checkout(args.inventoryRoot,args.inventoryCommit);return saved.view}
+  }
+  const view=await inspectNational(args);
+  writeFileSync(cache+'.tmp',serialize({key,view}),{mode:0o600});renameSync(cache+'.tmp',cache);
+  return view;
+}
 // The fixture flag merely unlocks negative/structural testing. It never yields admissible evidence.
 export async function inspectNational({root,commit,inventoryRoot,inventoryCommit,admission,fetchOfficialRun,fetchOfficialJobs,now=Date.now(),fixture=false}){
   checkout(root,commit);
@@ -47,7 +73,7 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
   assert(h.generation===final.generation&&h.event===final.stage&&h.statePin===parent(final)&&Number.isSafeInteger(h.sequence)&&h.sequence>=0&&hex(h.eventPin,64));
   assert(h.eventFile==='events/'+String(h.sequence).padStart(8,'0')+'.json'&&sha(file(root,h.eventFile))===h.eventPin);
   const list=ls(join(root,'events')).sort();assert(list.length===h.sequence+1);
-  let state,initial,bootstrap,inventory,verified=[],entries=[],targetIds=new Set(),lastRun=null;
+  let state,initial,bootstrap,inventory,verified=[],entries=[],targetIds=new Set(),lastRun=null,prior=null;
   for(const [seq,name] of list.entries()){
     assert(name===String(seq).padStart(8,'0')+'.json');
     const bytes=file(root,'events/'+name),event=JSON.parse(bytes),eventPin=sha(bytes);
@@ -57,7 +83,7 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
       if(fixture){assert(['fixture-init','fixture-renewal'].includes(event.kind));}
       else{
         assert(event.kind==='reviewed-init'&&/^fr-live-national-[a-z0-9-]{8,40}$/.test(initial.generation),'NATIONAL_NOT_NATIVE');
-        binding(event.authority,initial,admission);
+        binding(event.authority,initial,epochAt(admission,seq));
         assert(event.inventory.commit===inventoryCommit&&event.inventory.path==='lot-000000/raw.json'&&event.inventory.sha256===initial.inventoryPin,'NATIONAL_INVENTORY_SOURCE');
         checkout(inventoryRoot,inventoryCommit);const raw=file(inventoryRoot,event.inventory.path);
         assert(sha(raw)===initial.inventoryPin);inventory=JSON.parse(raw);
@@ -78,19 +104,21 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
           }
         }else assert(event.bootstrap==='renewal'&&initial.done.length===0&&initial.reports.length===0,'NATIONAL_RENEWAL_SCOPE');
       }
-      state=initial;continue;
+      state=initial;prior={bytes,event};continue;
     }
-    if(event.kind==='reservation'){state=reserve(state,parent(state),event.startedAt,event.run);continue}
-    assert(event.kind==='verified'&&event.fixture===fixture,'NATIONAL_EVENT_SCOPE');
-    const claim=state.claim;assert(claim&&claim.run===event.run);
-    state=verify(state,parent(state),event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
+    const reviewed=fixture?null:epochAt(admission,seq),before=state;
+    if(event.kind!=='reservation')assert(['verified','recovery'].includes(event.kind)&&event.fixture===fixture,'NATIONAL_EVENT_SCOPE');
+    state=step(state,event,prior);prior={bytes,event};
+    if(event.kind==='reservation')continue;
+    if(!fixture)binding(event.authority,initial,reviewed);
+    if(event.kind==='recovery')continue; // no supplier data and nothing to qualify
+    const claim=before.claim;assert(claim&&claim.run===event.run);
     if(!fixture){
-      binding(event.authority,initial,admission);
       assert(typeof fetchOfficialRun==='function','NATIONAL_RUN_PROOF_MISSING');
       const run=await fetchOfficialRun(event.run);
       // Only a completed failed run requires job proof; it can never be inferred from local data.
       const jobsProof=run.conclusion==='failure'&&typeof fetchOfficialJobs==='function'?await fetchOfficialJobs(event.run):undefined;
-      officialRun(run,{id:event.run,workflowId:admission.workflowId,workflowHead:admission.workflowHead,jobsProof});
+      officialRun(run,{id:event.run,workflowId:admission.workflowId,workflowHead:reviewed.workflowHead,jobsProof});
     }
     const c=event.result.checkpoint,p=event.result.proof;
     // The reducer independently verifies every terminal location, EVSE and connector and partitions all requested IDs.

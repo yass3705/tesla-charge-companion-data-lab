@@ -31,7 +31,7 @@ head(journal,rev);
 const gh=head(prod,prodTip);
 const prodData=gh('rev-parse','HEAD^').trim();
 // V2 is a separate native source, never projected as fictitious v1 receipts.
-import {inspectNational,qualificationInput} from './ev_fr_national_tcc_source.mjs';
+import {inspectNationalOnce,qualificationInput} from './ev_fr_national_tcc_source.mjs';
 const issuer=process.env.NATIONAL_ADMISSION_ISSUER,issuerRoot=process.env.NATIONAL_ADMISSION_ROOT,inventoryRoot=process.env.NATIONAL_INVENTORY_ROOT,inventoryCommit=process.env.NATIONAL_INVENTORY_SHA;
 assert.match(issuer??'',/^[a-f0-9]{40}$/);assert(issuerRoot&&inventoryRoot);
 const issuerGit=head(issuerRoot,issuer);
@@ -44,9 +44,9 @@ const main=api(base+'branches/main','--jq','.commit.sha');
 assert.equal(api(base+'compare/'+issuer+'...'+main+'?per_page=1','--jq','.merge_base_commit.sha'),issuer,'unreviewed issuer');
 const nativeTip=api(base+'git/ref/heads/ev-fr-national-v2/'+reviewed.generation,'--jq','.object.sha');
 assert.match(nativeTip,/^[a-f0-9]{40}$/);assert.equal(api(base+'compare/'+rev+'...'+nativeTip+'?per_page=1','--jq','.merge_base_commit.sha'),rev,'journal commit not in native ref');
-const sourceView=await inspectNational({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
+const sourceView=await inspectNationalOnce({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
   fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'})),
-  fetchOfficialJobs:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id+'/jobs?per_page=100'],{encoding:'utf8'}))});
+  fetchOfficialJobs:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id+'/jobs?per_page=100'],{encoding:'utf8'}))},process.env.NATIONAL_VIEW_CACHE);
 assert(sourceView.chain===pin&&sourceView.generation===reviewed.generation);
 const input=qualificationInput(sourceView,offset);
 const {locations,verified,targetIds}=input,targetReceipt=input.receipt,previous=sourceView.eventChain;

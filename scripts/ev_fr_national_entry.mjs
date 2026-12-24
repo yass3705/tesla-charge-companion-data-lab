@@ -10,9 +10,10 @@ import {createHash} from 'node:crypto';
 import {SOURCE} from './ev_fr_after.mjs';
 import {business} from './ev_fr_diagnostics.mjs';
 import {openProfile,supplierGate} from './ev_fr_access.mjs';
-import {parent,digest,next,reserve,verify,renew,initializeFromPilot} from './ev_fr_national_v2.mjs';
+import {parent,digest,next,reserve,recover,step,verify,renew,initializeFromPilot} from './ev_fr_national_v2.mjs';
 const repo='yass3705/tesla-charge-companion-data-lab',remote='https://github.com/'+repo+'.git';
 const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
+const MIN_LOT_GAP_MS=300000;
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:30000000}).trim();
@@ -47,15 +48,14 @@ function checkout(cwd,url,ref,expect){
     git(cwd,'checkout','--detach','-q',expect);
     const state=read(cwd,'state.json'),head=read(cwd,'head.json');
     assert(head.statePin===parent(state)&&head.event===state.stage&&head.generation===state.generation,'NATIONAL_JOURNAL_CORRUPT');
-    let replay;
+    let replay,prior=null;
     const events=readdirSync(join(cwd,'events')).sort();assert(events.length===head.sequence+1,'NATIONAL_JOURNAL_GAP');
     for(const [seq,file] of events.entries()){
       assert(file===String(seq).padStart(8,'0')+'.json','NATIONAL_JOURNAL_GAP');
-      const event=read(cwd,'events/'+file);
+      const raw=readFileSync(join(cwd,'events/'+file)),event=JSON.parse(raw);
       if(seq===0){assert(['fixture-init','fixture-renewal','reviewed-init'].includes(event.kind)&&event.initialState);replay=event.initialState;parent(replay)}
-      else if(event.kind==='reservation')replay=reserve(replay,parent(replay),event.startedAt,event.run);
-      else if(event.kind==='verified')replay=verify(replay,parent(replay),event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
-      else throw Error('NATIONAL_JOURNAL_EVENT');
+      else replay=step(replay,event,prior);
+      prior={bytes:raw,event};
     }
     assert(parent(replay)===parent(state),'NATIONAL_JOURNAL_REPLAY');
     if(head.eventFile){
@@ -99,11 +99,13 @@ async function historical(source,request,opener,fixture,clock){
   assert(git(source,'rev-parse','HEAD')===SOURCE&&!git(source,'status','--porcelain'),'HISTORICAL_SOURCE_CHANGED');
   const {collectMixed}=await import(pathToFileURL(join(source,'scripts/ev_provider_mixed_segment.mjs')).href);
   const {detailReply}=await opener();
-  let until=0,stopped=false,offset=0;const observed=[];
+  let until=0,stopped=false,offset=0;const observed=[],transport=[];let calls=0;
   const result=await collectMixed(request.paged,request.group,async(...args)=>{
     assert(!stopped&&clock()>=until,'PROVIDER_HOLD');
     const vars=args[1],targets=vars.pk?[vars.pk]:request.group.slice(offset,offset+5);if(!vars.pk)offset+=5;
-    const response=await detailReply(...args,targets),now=clock();
+    const response=await detailReply(...args,targets),now=clock();calls++;
+    // Typed, sanitized and durable. An unclassified failure stays network_unverified; nothing here permits a retry.
+    if(response.status===0)transport.push({call:calls,ms:response.ms??null,kind:response.transportKind??'unclassified',phase:response.transportPhase??null,code:response.transportCode??null,sites:targets});
     const h=response.retryAfter??response.responseHeaders?.retryAfter;
     if(h!=null){const u=/^\d+$/.test(String(h))?now+Number(h)*1000:Date.parse(h);assert(Number.isSafeInteger(u)&&u>=0);until=Math.max(until,u)}
     if(response.quotaUntil!=null){assert(Number.isSafeInteger(response.quotaUntil)&&response.quotaUntil>=0);until=Math.max(until,response.quotaUntil)}
@@ -118,7 +120,7 @@ async function historical(source,request,opener,fixture,clock){
     const site=observed.flatMap(x=>x.sites).find(x=>String(x.chargingLocationPk)===row.id);if(site)row.detail={...site,...row.detail};
   }
   const incomplete=observed.map(x=>({...x,sites:x.sites.filter(site=>!complete.has(String(site.chargingLocationPk)))})).filter(x=>x.sites.length);
-  return {result,incomplete,until};
+  return {result,incomplete,until,transport};
 }
 async function execute({url,generation,expected,run,fixture,source,opener,authorize,clock=Date.now}){
   checkRemote(url,generation,fixture);assert(sha(expected));
@@ -126,15 +128,24 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
     const ref=refFor(generation,fixture),before=checkout(cwd,url,ref,expected);
     assert(before.state.generation===generation);
     await authorize(before.state); // MUST precede any reservation or opener.
-    const action=next(before.state,clock());
-    if(action.kind!=='collect')return {action,tip:expected};
-    const claimed=reserve(before.state,parent(before.state),clock(),run);
-    const claimCommit=persist(cwd,url,ref,expected,claimed,{kind:'reservation',run,startedAt:claimed.claim.startedAt,providerCalls:0});
+    let action=next(before.state,clock()),base=before.state,baseCommit=expected;
+    if(action.kind==='recover'){
+      // The recovery is its own CAS-reserved append-only event, bound to the raw evidence it reviewed, before any call.
+      const bytes=readFileSync(join(cwd,before.head.eventFile)),last=JSON.parse(bytes),startedAt=clock();
+      const cause=last.transport?.at(-1)?.kind??'undetermined';
+      const recovered=recover(base,parent(base),startedAt,last);
+      const authority=await authorize(recovered);
+      baseCommit=persist(cwd,url,ref,expected,recovered,{kind:'recovery',fixture,run,startedAt,evidenceSequence:before.head.sequence,evidencePin:hashBytes(bytes),cause,probe:recovered.recovery.probe,...(fixture?{}:{authority}),providerCalls:0,published:false});
+      base=recovered;action=next(base,clock());
+    }
+    if(action.kind!=='collect')return {action,tip:baseCommit};
+    const claimed=reserve(base,parent(base),clock(),run);
+    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
     const admitted=await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
-    const {result,incomplete,until}=await historical(source,claimed.claim.request,opener,fixture,clock);
+    const {result,incomplete,until,transport}=await historical(source,claimed.claim.request,opener,fixture,clock);
     const finishedAt=clock();const state=verify(claimed,parent(claimed),run,result,finishedAt,until,until);
-    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,...(fixture?{}:{authority:admitted}),result,incomplete,finishedAt,quotaUntil:until,retryAfterUntil:until,published:false});
+    const commit=persist(cwd,url,ref,claimCommit,state,{kind:'verified',fixture,run,...(fixture?{}:{authority:admitted}),result,incomplete,transport,finishedAt,quotaUntil:until,retryAfterUntil:until,published:false});
     // Reload independent Git tip and receipt before emitting next instruction.
     return temporary(async checked=>{
       const verified=checkout(checked,url,ref,commit);assert(parent(verified.state)===parent(state));
@@ -247,7 +258,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     return temporary(async dir=>{
       const before=checkout(dir,remote,refFor(generation,false),expected);
       authorize(before.state);
-      assert(next(before.state,Date.now()).kind==='collect','NATIONAL_NOT_READY');
+      assert(['collect','recover'].includes(next(before.state,Date.now()).kind),'NATIONAL_NOT_READY');
       return {action:{kind:'verified-access-and-scope'},tip:expected};
     });
   }
@@ -260,12 +271,13 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       const event=read(dir,before.head.eventFile);
       assert((mode==='forward'?event.kind==='verified':event.kind==='reviewed-init'&&before.state.lot===0)&&event.run===run&&before.state.stage==='verified','UNVERIFIED_SUCCESSOR');
       const action=next(before.state,Date.now());
-      if(action.kind==='wait'){
-        const delay=action.until-Date.now();assert(delay<=5*3600000,'LONG_QUOTA_HOLD');
-        await new Promise(r=>setTimeout(r,Math.max(0,delay)+1000));
-      }else assert(action.kind==='collect','NO_SUCCESSOR');
+      assert(['wait','collect','recover'].includes(action.kind),'NO_SUCCESSOR');
+      // Never run lots closer together than the already observed national cadence, even now that replay is faster.
+      const until=Math.max(action.until??0,(event.finishedAt??0)+MIN_LOT_GAP_MS),delay=until-Date.now();
+      assert(delay<=5*3600000,'LONG_QUOTA_HOLD');
+      if(delay>0)await new Promise(r=>setTimeout(r,delay+1000));
       authorize(before.state);
-      assert(tip(dir,remote,ref)===expected&&next(before.state,Date.now()).kind==='collect','STALE_HANDOFF');
+      assert(tip(dir,remote,ref)===expected&&['collect','recover'].includes(next(before.state,Date.now()).kind),'STALE_HANDOFF');
       execFileSync('gh',['api','--method','POST','repos/'+repo+'/actions/workflows/ev-fr-national-v2-inactive.yml/dispatches','--input','-'],
         {input:JSON.stringify({ref:'qualify/ev-fr-national-v2',inputs:{generation,parent:expected,profile:profileId}}),stdio:['pipe','ignore','pipe']});
       return {action:{kind:'forwarded'},tip:expected};
@@ -281,7 +293,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   // No raw records printed. Dispatch only a validated collect successor; waiting/terminal/review is explicit.
   const a=result.action;console.log(JSON.stringify({kind:a.kind,until:a.until??null,tip:result.tip,verified:result.verified,remaining:result.remaining,reports:result.reports}));
   if(process.env.GITHUB_OUTPUT&&a.kind==='prepared'){const {appendFileSync}=await import('node:fs');appendFileSync(process.env.GITHUB_OUTPUT,'prepared='+result.tip+'\n')}
-  if(process.env.GITHUB_OUTPUT&&result.verified!==undefined&&['collect','wait'].includes(a.kind)){
+  if(process.env.GITHUB_OUTPUT&&result.verified!==undefined&&['collect','wait','recover'].includes(a.kind)){
     const {appendFileSync}=await import('node:fs');
     appendFileSync(process.env.GITHUB_OUTPUT,'next='+result.tip+'\nwaitUntil='+(a.until??0)+'\n');
   }
