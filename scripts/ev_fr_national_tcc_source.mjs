@@ -1,12 +1,13 @@
 // National-v2 read-only input adapter. Does not fabricate or emit v1 receipts.
 // A consumer must independently obtain official GitHub run metadata and a reviewed native admission.
 import assert from 'node:assert/strict';
-import {readFileSync as read,readdirSync as ls,lstatSync} from 'node:fs';
+import {readFileSync as read,readdirSync as ls,lstatSync,existsSync,writeFileSync,renameSync} from 'node:fs';
+import {serialize,deserialize} from 'node:v8';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {SOURCE,read as readV1} from './ev_fr_after.mjs';
-import {parent,digest,reserve,verify} from './ev_fr_national_v2.mjs';
+import {parent,digest,step} from './ev_fr_national_v2.mjs';
 const schema='fr-national-tcc-input/v2';
 export const TCC_CONSUMER={repositoryId:1389080856,workflowId:464106426,path:'.github/workflows/ev-fr-native-auto.yml'};
 const repository=1339783323, branch='qualify/ev-fr-national-v2',path='.github/workflows/ev-fr-national-v2-inactive.yml';
@@ -15,11 +16,23 @@ const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 function checkout(root,commit){assert(hex(commit,40)&&git(root,'rev-parse','HEAD')===commit&&git(root,'status','--porcelain','--untracked-files=all','--ignored')==='','UNPINNED_JOURNAL')}
 const file=(root,p)=>{const path=join(root,p);assert(lstatSync(path).isFile());return read(path)};
-export function officialRun(run,{id,workflowId,workflowHead}){
+export function officialRun(run,{id,workflowId,workflowHead,jobsProof}){
   assert(Number.isSafeInteger(workflowId)&&workflowId>0&&hex(workflowHead,40)&&String(run.id)===String(id),'NATIONAL_RUN_ID');
   assert(run.repository.id===repository&&run.head_repository.id===repository&&run.workflow_id===workflowId&&run.path===path&&run.head_branch===branch&&run.head_sha===workflowHead,'NATIONAL_RUN_ORIGIN');
-  assert(run.event==='workflow_dispatch'&&run.run_attempt===1&&run.status==='completed'&&run.conclusion==='success','NATIONAL_RUN_NOT_COMPLETE');
+  assert(run.event==='workflow_dispatch'&&run.run_attempt===1&&run.status==='completed','NATIONAL_RUN_NOT_COMPLETE');
   assert((run.actor.id===302232195||(run.actor.id===41898282&&run.actor.login==='github-actions[bot]'))&&run.triggering_actor.id===run.actor.id,'NATIONAL_RUN_ACTOR');
+  if(run.conclusion==='success')return 'native-run-success';
+  // A downstream relay failure is not a failed extraction. Only the exact official successful collect/access jobs,
+  // with the same run attempt and pinned workflow head, plus a verified terminal journal event can qualify.
+  assert(run.conclusion==='failure'&&jobsProof?.total_count===5&&Array.isArray(jobsProof.jobs)&&jobsProof.jobs.length===5,'NATIONAL_COLLECT_JOB_PROOF_REQUIRED');
+  const jobs=new Map(jobsProof.jobs.map(j=>[j.name,j]));
+  assert.deepEqual([...jobs.keys()].sort(),['access','collect','prepare','relay','relay-init']);
+  assert(new Set(jobsProof.jobs.map(j=>j.id)).size===5&&jobsProof.jobs.every(j=>Number.isSafeInteger(j.id)&&j.id>0&&j.run_id===run.id&&j.run_attempt===1&&j.head_sha===workflowHead&&j.status==='completed'),'NATIONAL_JOB_ORIGIN');
+  const success=(name,step)=>{const j=jobs.get(name);assert(j.conclusion==='success'&&Array.isArray(j.steps)&&j.steps.every(x=>x.status==='completed'&&x.conclusion==='success')&&j.steps.filter(x=>x.name===step).length===1,'NATIONAL_COLLECTION_NOT_SUCCESSFUL');};
+  success('access','Run node scripts/ev_fr_national_entry.mjs check');
+  success('collect','Run umask 077');
+  assert(jobs.get('prepare').conclusion==='skipped'&&jobs.get('relay-init').conclusion==='skipped'&&jobs.get('relay').conclusion==='failure'&&jobs.get('relay').steps?.some(x=>x.status==='completed'&&x.conclusion==='failure'),'NATIONAL_FAILURE_NOT_RELAY_ONLY');
+  return 'native-collect-success-relay-failure';
 }
 function binding(authority,initial,admission){
   assert(authority?.schema==='fr-national-collector-authority/v2'&&authority.generation===initial.generation&&authority.source===SOURCE);
@@ -28,14 +41,39 @@ function binding(authority,initial,admission){
   assert(admission?.approved===true&&admission.generation===initial.generation&&admission.manifestPin===authority.manifestPin&&admission.geometryPin===authority.geometryPin&&admission.inventoryPin===authority.inventoryPin&&admission.selectionPin===authority.selectionPin&&admission.profileProof===authority.profileProof&&admission.profileTransport===authority.profileTransport&&admission.workflowHead===authority.workflowHead&&admission.reviewCommit===authority.reviewCommit,'NATIONAL_ADMISSION_MISMATCH');
   assert(hex(authority.workflowHead,40)&&hex(authority.reviewCommit,40));
 }
+// A reviewed collector change opens a new authority epoch. Each earlier epoch stays bound to its exact original
+// manifest, workflow revision and last event, so neither old nor new evidence can borrow the other's authority.
+export function epochAt(admission,seq){
+  const past=admission?.epochs??[];
+  assert(Array.isArray(past)&&past.every((e,i)=>Number.isSafeInteger(e.lastSequence)&&e.lastSequence>=(i?past[i-1].lastSequence+1:0)),'NATIONAL_EPOCH_ORDER');
+  const e=past.find(x=>seq<=x.lastSequence);
+  if(!e)return admission;
+  for(const k of ['manifestPin','profileProof','profileTransport'])assert(hex(e[k],64),'NATIONAL_EPOCH');
+  for(const k of ['workflowHead','reviewCommit'])assert(hex(e[k],40),'NATIONAL_EPOCH');
+  return {...admission,manifestPin:e.manifestPin,profileProof:e.profileProof,profileTransport:e.profileTransport,workflowHead:e.workflowHead,reviewCommit:e.reviewCommit};
+}
+// Same-job reuse of one completed inspection. The key covers the exact journal, inventory and admission; the clean
+// pinned checkout is proved again on every use. A separate job always starts without a cache and re-derives it.
+export async function inspectNationalOnce(args,cache){
+  if(!cache)return inspectNational(args);
+  assert(!args.fixture);
+  const key=digest([args.commit,args.inventoryCommit,args.admission]);
+  if(existsSync(cache)){
+    const saved=deserialize(read(cache));
+    if(saved.key===key){checkout(args.root,args.commit);checkout(args.inventoryRoot,args.inventoryCommit);return saved.view}
+  }
+  const view=await inspectNational(args);
+  writeFileSync(cache+'.tmp',serialize({key,view}),{mode:0o600});renameSync(cache+'.tmp',cache);
+  return view;
+}
 // The fixture flag merely unlocks negative/structural testing. It never yields admissible evidence.
-export async function inspectNational({root,commit,inventoryRoot,inventoryCommit,admission,fetchOfficialRun,now=Date.now(),fixture=false}){
+export async function inspectNational({root,commit,inventoryRoot,inventoryCommit,admission,fetchOfficialRun,fetchOfficialJobs,now=Date.now(),fixture=false}){
   checkout(root,commit);
   const h=JSON.parse(file(root,'head.json')), final=JSON.parse(file(root,'state.json'));
   assert(h.generation===final.generation&&h.event===final.stage&&h.statePin===parent(final)&&Number.isSafeInteger(h.sequence)&&h.sequence>=0&&hex(h.eventPin,64));
   assert(h.eventFile==='events/'+String(h.sequence).padStart(8,'0')+'.json'&&sha(file(root,h.eventFile))===h.eventPin);
   const list=ls(join(root,'events')).sort();assert(list.length===h.sequence+1);
-  let state,initial,bootstrap,inventory,verified=[],entries=[],targetIds=new Set(),lastRun=null;
+  let state,initial,bootstrap,inventory,verified=[],entries=[],targetIds=new Set(),lastRun=null,prior=null;
   for(const [seq,name] of list.entries()){
     assert(name===String(seq).padStart(8,'0')+'.json');
     const bytes=file(root,'events/'+name),event=JSON.parse(bytes),eventPin=sha(bytes);
@@ -45,7 +83,7 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
       if(fixture){assert(['fixture-init','fixture-renewal'].includes(event.kind));}
       else{
         assert(event.kind==='reviewed-init'&&/^fr-live-national-[a-z0-9-]{8,40}$/.test(initial.generation),'NATIONAL_NOT_NATIVE');
-        binding(event.authority,initial,admission);
+        binding(event.authority,initial,epochAt(admission,seq));
         assert(event.inventory.commit===inventoryCommit&&event.inventory.path==='lot-000000/raw.json'&&event.inventory.sha256===initial.inventoryPin,'NATIONAL_INVENTORY_SOURCE');
         checkout(inventoryRoot,inventoryCommit);const raw=file(inventoryRoot,event.inventory.path);
         assert(sha(raw)===initial.inventoryPin);inventory=JSON.parse(raw);
@@ -66,21 +104,28 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
           }
         }else assert(event.bootstrap==='renewal'&&initial.done.length===0&&initial.reports.length===0,'NATIONAL_RENEWAL_SCOPE');
       }
-      state=initial;continue;
+      state=initial;prior={bytes,event};continue;
     }
-    if(event.kind==='reservation'){state=reserve(state,parent(state),event.startedAt,event.run);continue}
-    assert(event.kind==='verified'&&event.fixture===fixture,'NATIONAL_EVENT_SCOPE');
-    const claim=state.claim;assert(claim&&claim.run===event.run);
-    state=verify(state,parent(state),event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
+    const reviewed=fixture?null:epochAt(admission,seq),before=state;
+    if(event.kind!=='reservation')assert(['verified','recovery'].includes(event.kind)&&event.fixture===fixture,'NATIONAL_EVENT_SCOPE');
+    state=step(state,event,prior);prior={bytes,event};
+    if(event.kind==='reservation')continue;
+    if(!fixture)binding(event.authority,initial,reviewed);
+    if(event.kind==='recovery')continue; // no supplier data and nothing to qualify
+    const claim=before.claim;assert(claim&&claim.run===event.run);
     if(!fixture){
-      binding(event.authority,initial,admission);
       assert(typeof fetchOfficialRun==='function','NATIONAL_RUN_PROOF_MISSING');
-      officialRun(await fetchOfficialRun(event.run),{id:event.run,workflowId:admission.workflowId,workflowHead:admission.workflowHead});
+      const run=await fetchOfficialRun(event.run);
+      // Only a completed failed run requires job proof; it can never be inferred from local data.
+      const jobsProof=run.conclusion==='failure'&&typeof fetchOfficialJobs==='function'?await fetchOfficialJobs(event.run):undefined;
+      officialRun(run,{id:event.run,workflowId:admission.workflowId,workflowHead:reviewed.workflowHead,jobsProof});
     }
     const c=event.result.checkpoint,p=event.result.proof;
-    const complete=!state.stop&&state.due<=event.finishedAt&&!c.halt&&c.pending.length===0&&c.verified.length>0&&p.verified===p.requested&&p.requested===c.verified.length;
+    // The reducer independently verifies every terminal location, EVSE and connector and partitions all requested IDs.
+    // Pending locations never enter qualificationInput; a completed native event is not a nationwide-complete lot.
+    const complete=c.verified.length>0&&p.verified===c.verified.length&&p.pending===c.pending.length&&p.requested===p.verified+p.pending;
     const eligible=!fixture&&complete&&event.finishedAt<=now&&now-event.finishedAt<=7*86400000;
-    entries.push({schema,lot:state.lot,eventSequence:seq,receipt:eventPin,rawSha256:eventPin,run:String(event.run),complete,eligible,sites:c.verified.length});
+    entries.push({schema,lot:state.lot,eventSequence:seq,receipt:eventPin,rawSha256:eventPin,run:String(event.run),complete,eligible,sites:c.verified.length,pending:c.pending.length,fullyComplete:c.pending.length===0&&!c.halt});
     for(const row of c.verified){assert(!targetIds.has(row.id));targetIds.add(row.id);verified.push({...row,nativeReceipt:eventPin,nativeRawSha256:eventPin,origin:'native-v2'})}
     lastRun=event.run;
   }

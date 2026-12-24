@@ -7,6 +7,8 @@ import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { replay, spatialPairs } from './ev_fr_historical_identity.mjs';
+import {findAliasExact} from './ev_fr_national_operator_alias.mjs';
+import { findNationalGroups } from './ev_fr_national_group_qualification.mjs';
 
 const [journal,prod,map,legacyCode]=process.argv.slice(2);
 assert(journal&&prod&&map&&(legacyCode||process.env.TCC_BROWSER_REVIEW==='1'),'Usage: node scripts/ev_fr_historical_replay.mjs JOURNAL PROD HISTORIC_MAP HISTORIC_SOURCE');
@@ -29,7 +31,7 @@ head(journal,rev);
 const gh=head(prod,prodTip);
 const prodData=gh('rev-parse','HEAD^').trim();
 // V2 is a separate native source, never projected as fictitious v1 receipts.
-import {inspectNational,qualificationInput} from './ev_fr_national_tcc_source.mjs';
+import {inspectNationalOnce,qualificationInput} from './ev_fr_national_tcc_source.mjs';
 const issuer=process.env.NATIONAL_ADMISSION_ISSUER,issuerRoot=process.env.NATIONAL_ADMISSION_ROOT,inventoryRoot=process.env.NATIONAL_INVENTORY_ROOT,inventoryCommit=process.env.NATIONAL_INVENTORY_SHA;
 assert.match(issuer??'',/^[a-f0-9]{40}$/);assert(issuerRoot&&inventoryRoot);
 const issuerGit=head(issuerRoot,issuer);
@@ -42,8 +44,9 @@ const main=api(base+'branches/main','--jq','.commit.sha');
 assert.equal(api(base+'compare/'+issuer+'...'+main+'?per_page=1','--jq','.merge_base_commit.sha'),issuer,'unreviewed issuer');
 const nativeTip=api(base+'git/ref/heads/ev-fr-national-v2/'+reviewed.generation,'--jq','.object.sha');
 assert.match(nativeTip,/^[a-f0-9]{40}$/);assert.equal(api(base+'compare/'+rev+'...'+nativeTip+'?per_page=1','--jq','.merge_base_commit.sha'),rev,'journal commit not in native ref');
-const sourceView=await inspectNational({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
-  fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'}))});
+const sourceView=await inspectNationalOnce({root:journal,commit:rev,inventoryRoot,inventoryCommit,admission:reviewed,
+  fetchOfficialRun:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id],{encoding:'utf8'})),
+  fetchOfficialJobs:id=>JSON.parse(execFileSync('gh',['api','repos/yass3705/tesla-charge-companion-data-lab/actions/runs/'+id+'/jobs?per_page=100'],{encoding:'utf8'}))},process.env.NATIONAL_VIEW_CACHE);
 assert(sourceView.chain===pin&&sourceView.generation===reviewed.generation);
 const input=qualificationInput(sourceView,offset);
 const {locations,verified,targetIds}=input,targetReceipt=input.receipt,previous=sourceView.eventChain;
@@ -105,7 +108,9 @@ for(const row of actualPairs){
 }
 const found=[];
 const result=replay({stations:stationPoints,locations,verified,published,historic:historical,includeUnit:u=>targetIds.has(String(u.station)),onCandidate:c=>found.push({...c,previousOffers:baseline.get(c.id)??[]})});
-export {found,baseLineForQualification,offset,targetReceipt,targetIds,result};
+const groupFound=findNationalGroups({stations:stationPoints,locations,verified,targetIds,baseline});
+const aliasFound=findAliasExact({stations:stationPoints,locations,verified,targetIds,baseline});
+export {found,groupFound,aliasFound,baseLineForQualification,offset,targetReceipt,targetIds,result};
 function baseLineForQualification(){return {p,tiles,overlay,pinned,dataManifest:JSON.parse(m),verifiedOrigin:{journalVerified:true,irveVerified:true,
   journalCommit:rev,journalPin:pin,nativeChainSha:previous,...input.origin,irveReceiptSha256:mf['snapshot-inputs/FR/irve-renewal.json'],
   irveVersion:sha(irveRaw),irveRun:irveReceipt.runId,irveRetrievedAt:irveReceipt.sourceRetrievedAt}};}

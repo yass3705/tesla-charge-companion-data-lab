@@ -11,22 +11,39 @@ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const gid=x=>typeof x==='string'&&/^fr-(?:live-)?national-[a-z0-9-]{8,40}$/.test(x);
 const ids=x=>Array.isArray(x)&&x.every(s=>typeof s==='string'&&/^\d{1,20}$/.test(s))&&new Set(x).size===x.length;
 const sorted=x=>[...x].sort();
-const clone=x=>JSON.parse(JSON.stringify(x));
+const plain=x=>JSON.parse(JSON.stringify(x));
+// Key order and content are unchanged. Immutable strings are shared; every mutable container is copied.
+const clone=s=>({...s,done:[...s.done],queue:[...s.queue],retry:[...s.retry],reports:s.reports.map(r=>({...r})),
+  attempts:{...s.attempts},claim:plain(s.claim),...(s.recovery===undefined?{}:{recovery:plain(s.recovery)})});
 const retryable=new Set(['evse_pages_remaining','local_deadline','provider_wait','provider_transport_unverified']);
 const eq=(a,b)=>assert.deepEqual(a,b);
+// Bounded transport recovery. A status 0 is neither a supplier refusal nor a proven local deadline: the
+// journal stays stopped, a cooldown elapses, then one minimal real probe must succeed before normal lots resume.
+export const RECOVERY=Object.freeze({limit:3,cooldownsMs:[900000,3600000,14400000],cleanLots:3,probeSites:5});
+const transportHalt='provider_transport_budget';
+const noRecovery=()=>({count:0,haltedAt:0,probe:null,clean:0});
 function check(s){
   assert(s.schema===schema&&gid(s.generation)&&hex(s.inventoryPin)&&hex(s.geometryPin)&&hex(s.sourceReceipt));
   assert(Number.isSafeInteger(s.lot)&&s.lot>=0&&Number.isSafeInteger(s.due)&&s.due>=0);
   assert(ids(s.selected)&&ids(s.done)&&ids(s.queue)&&ids(s.reports.map(r=>r.id)));
   const all=[...s.done,...s.queue,...s.reports.map(r=>r.id)];
-  assert(ids(all));eq(sorted(all),s.selected);
+  // Same exact partition as comparing the sorted lists: unique IDs, equal size, every ID selected, selection ordered.
   const queued=new Set(s.queue), selected=new Set(s.selected);
+  assert(new Set(all).size===all.length&&all.length===selected.size&&all.every(x=>selected.has(x)));
+  assert(s.selected.every((x,i)=>i===0||s.selected[i-1]<x));
   assert(ids(s.retry)&&s.retry.every(x=>queued.has(x)));
   assert(Object.entries(s.attempts).every(([id,n])=>selected.has(id)&&Number.isSafeInteger(n)&&n>=0));
   assert(s.reports.every(r=>typeof r.reason==='string'&&r.reason&&Number.isSafeInteger(r.attempts)&&r.attempts>=0));
   assert(['verified','in-flight'].includes(s.stage));
   if(s.stage==='in-flight')assert(s.claim&&hex(s.claim.parent)&&s.claim.request);
   else assert(s.claim===null);
+  if(s.recovery!==undefined){
+    const v=s.recovery;
+    eq(Object.keys(v).sort(),['clean','count','haltedAt','probe']);
+    assert(Number.isSafeInteger(v.count)&&v.count>=0&&v.count<=RECOVERY.limit&&Number.isSafeInteger(v.haltedAt)&&v.haltedAt>=0);
+    assert(Number.isSafeInteger(v.clean)&&v.clean>=0&&v.clean<RECOVERY.cleanLots);
+    assert(v.probe===null||(ids(v.probe)&&v.probe.length>0&&v.probe.length<=RECOVERY.probeSites&&v.probe.every(x=>queued.has(x))&&!s.stop&&v.count>0));
+  }
 }
 export function parent(s){check(s);return digest(s)}
 function base({generation,selected,inventoryPin,geometryPin,sourceReceipt,done=[],reports=[],due=0}){
@@ -63,27 +80,66 @@ export async function initializeFromPilot({root,generation,selected,geometryPin,
 }
 // Exact old receipt plus scope proof must be checked by the admission layer before calling.
 export function initializeFixture(args){return base(args)}
-export function next(s,now){
-  check(s);assert(Number.isSafeInteger(now)&&now>=0);
+export function next(s,now){check(s);return nextOf(s,now)}
+function nextOf(s,now){
+  assert(Number.isSafeInteger(now)&&now>=0);
   if(s.stage!=='verified')return {kind:'hold',reason:'unresolved_reservation'};
+  // A halt recorded before this contract has no recovery field: recover() enforces its cooldown from the event itself.
+  if(s.stop===transportHalt){
+    const v=s.recovery??{count:0,haltedAt:0};
+    if(v.count>=RECOVERY.limit)return {kind:'hold',reason:'transport_recovery_exhausted'};
+    const until=Math.max(s.due,v.haltedAt+RECOVERY.cooldownsMs[v.count]);
+    return now<until?{kind:'wait',until}:{kind:'recover'};
+  }
   if(s.stop)return {kind:'hold',reason:s.stop};
   if(now<s.due)return {kind:'wait',until:s.due};
+  if(s.recovery?.probe)return {kind:'collect',request:{paged:[],group:s.recovery.probe}};
   if(s.retry.length)return {kind:'collect',request:{paged:s.retry.slice(0,5),group:[]}};
   if(s.queue.length)return {kind:'collect',request:{paged:[],group:s.queue.slice(0,200)}};
   if(s.reports.some(r=>!r.resolution))return {kind:'review',count:s.reports.filter(r=>!r.resolution).length};
   return {kind:'terminal'};
 }
 export function reserve(s,expected,now,run){
-  assert(parent(s)===expected,'STALE_HANDOFF');
+  assert(parent(s)===expected,'STALE_HANDOFF');return reserveAt(s,expected,now,run);
+}
+function reserveAt(s,expected,now,run){
   assert(typeof run==='string'&&/^[a-zA-Z0-9-]+$/.test(run));
-  const n=next(s,now);assert(n.kind==='collect','NOT_READY');
+  const n=nextOf(s,now);assert(n.kind==='collect','NOT_READY');
   const after=clone(s);
   after.stage='in-flight';after.claim={parent:expected,request:n.request,run,startedAt:now};
   check(after);return after;
 }
+// Append-only recovery of one halted transport, bound to the immediately preceding verified event. `last` must be
+// that exact event; the journal adapter also binds its raw SHA-256. No completed site is ever requeued.
+export function recover(s,expected,now,last){
+  assert(parent(s)===expected,'STALE_HANDOFF');return recoverAt(s,expected,now,last);
+}
+function recoverAt(s,expected,now,last){
+  assert(s.stage==='verified','STALE_HANDOFF');
+  assert(s.stop===transportHalt,'RECOVERY_NOT_TRANSPORT');
+  const c=last?.result?.checkpoint,p=last?.result?.proof;
+  assert(last?.kind==='verified'&&c?.halt===transportHalt&&p?.halt===transportHalt,'RECOVERY_EVIDENCE');
+  const codes=p.attempts.map(a=>a.status);
+  assert(codes.length>0&&codes.every(x=>x===200||x===0)&&codes.at(-1)===0,'RECOVERY_NOT_TRANSPORT_ONLY');
+  assert(last.quotaUntil===0&&last.retryAfterUntil===0&&c.resumeNotBeforeUtc===null,'RECOVERY_PROVIDER_PAUSE');
+  const prior=s.recovery??{count:0,haltedAt:last.finishedAt,probe:null,clean:0};
+  assert(prior.haltedAt===last.finishedAt,'RECOVERY_EVIDENCE');
+  assert(prior.count<RECOVERY.limit,'RECOVERY_EXHAUSTED');
+  assert(Number.isSafeInteger(now)&&now>=Math.max(s.due,last.finishedAt+RECOVERY.cooldownsMs[prior.count]),'RECOVERY_COOLDOWN');
+  const queued=new Set(s.queue);
+  const failed=c.pending.filter(x=>x.reason==='provider_transport_unverified'&&queued.has(x.id)).map(x=>x.id);
+  const probe=(failed.length?failed:s.queue).slice(0,RECOVERY.probeSites);
+  assert(probe.length,'RECOVERY_NO_PROBE');
+  const after=clone(s);
+  after.stop=null;after.recovery={count:prior.count+1,haltedAt:prior.haltedAt,probe,clean:0};after.previous=expected;
+  check(after);return after;
+}
 // Result contract is the existing collector checkpoint/proof; no transport is called here.
 export function verify(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=0){
-  assert(parent(s)===expected&&s.stage==='in-flight'&&s.claim.run===run,'STALE_HANDOFF');
+  assert(parent(s)===expected,'STALE_HANDOFF');return verifyAt(s,expected,run,result,finishedAt,quotaUntil,retryAfterUntil);
+}
+function verifyAt(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=0){
+  assert(s.stage==='in-flight'&&s.claim.run===run,'STALE_HANDOFF');
   assert(Number.isSafeInteger(finishedAt)&&finishedAt>=s.claim.startedAt);
   assert([quotaUntil,retryAfterUntil].every(x=>Number.isSafeInteger(x)&&x>=0));
   const {checkpoint:c,proof:p}=result;
@@ -118,7 +174,33 @@ export function verify(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterU
   after.queue=after.queue.filter(id=>!remove.has(id));
   after.retry=after.queue.filter(id=>(after.attempts[id]??0)>0);
   after.reports.sort((a,b)=>a.id.localeCompare(b.id));
+  if(after.stop===transportHalt&&s.recovery!==undefined)after.recovery={...s.recovery,haltedAt:finishedAt,probe:null,clean:0};
+  else if(after.recovery){
+    if(after.stop)after.recovery={...after.recovery,probe:null};
+    else if(after.recovery.probe){
+      // Only an answered, halt-free request ends the probe. A 429 keeps the same probe after the supplier's delay.
+      const left=after.recovery.probe.filter(id=>after.queue.includes(id));
+      after.recovery.probe=codes.every(x=>x===200)||!left.length?null:left;
+    }else if(after.recovery.count&&codes.every(x=>x===200)){
+      // Several consecutive clean lots close the incident; an isolated success does not restore the budget.
+      after.recovery.clean++;if(after.recovery.clean>=RECOVERY.cleanLots)after.recovery=noRecovery();
+    }else after.recovery.clean=0;
+  }
   check(after);return after;
+}
+// One journal transition, shared by the collector and the independent consumer. `prior` is {bytes,event} of the
+// immediately preceding event file, so a recovery is bound to the exact raw evidence it reviewed.
+// `s` must be a checked initial state or the result of the previous step: every transition checks its own result.
+export function step(s,event,prior){
+  const pin=digest(s);
+  if(event.kind==='reservation')return reserveAt(s,pin,event.startedAt,event.run);
+  if(event.kind==='verified')return verifyAt(s,pin,event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
+  if(event.kind==='recovery'){
+    assert(event.providerCalls===0&&event.published===false&&/^[a-zA-Z0-9-]+$/.test(event.run),'NATIONAL_JOURNAL_EVENT');
+    assert(event.evidencePin===createHash('sha256').update(prior.bytes).digest('hex'),'RECOVERY_EVIDENCE_PIN');
+    return recoverAt(s,pin,event.startedAt,prior.event);
+  }
+  throw Error('NATIONAL_JOURNAL_EVENT');
 }
 // Trusted-admission caller must bind the evidence to a review receipt; this module does not claim
 // authenticity or provider cursor validity. A generic report is not enough to requeue a site.
@@ -139,7 +221,7 @@ export function renew(s,expected,now,args){
   assert(parent(s)===expected&&next(s,now).kind==='terminal','TERMINAL_REQUIRED');
   assert(args.generation!==s.generation&&args.inventoryPin!==s.inventoryPin,'FRESH_INVENTORY_REQUIRED');
   const after=base({...args,sourceReceipt:expected,due:Math.max(now,args.due??0),done:[],reports:[]});
-  after.previous=expected;return after;
+  after.recovery=noRecovery();after.previous=expected;check(after);return after;
 }
 // Native git ref compare-and-swap. No network; tested against an isolated bare/local repo.
 // Active refs are prohibited; a production adapter must use its standard scoped Git CAS and access reviewer.
