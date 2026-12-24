@@ -1,0 +1,41 @@
+name: Secondary source failure diagnostics offline
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/v9-scheduled.yml'
+      - '.github/workflows/secondary-source-diagnostic-tests.yml'
+permissions:
+  contents: read
+jobs:
+  offline-fr-secondary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 707982ba3516b0243432a5292420650555dbe7c3
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Test preserved parser and independent failure artifact
+        run: |
+          test "$(git rev-parse HEAD)" = "707982ba3516b0243432a5292420650555dbe7c3"
+          python -m unittest discover -s tests -p test_v9_france_fixed_secondary.py -v
+  offline-gb-ubitricity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1453010441d90bc0ad99d88cab9dd7c11003082f
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Test terminal HTTP report and unchanged PCPR semantics
+        run: |
+          test "$(git rev-parse HEAD)" = "1453010441d90bc0ad99d88cab9dd7c11003082f"
+          python -m unittest discover -s tests -p test_uk_ubitricity_pcpr_collect.py -v
+          python -m unittest discover -s tests -p test_uk_ubitricity_pcpr_tariff_semantics.py -v
+          python -m unittest discover -s tests -p test_v9_uk_ubitricity.py -v
