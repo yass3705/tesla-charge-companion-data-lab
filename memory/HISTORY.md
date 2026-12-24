@@ -4,6 +4,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
+
+## 2026-12-24 (soir) — Dernière donnée extraite et rapprochements IRVE
+
+- Demande de Yassine : TCC doit toujours montrer le dernier tarif extrait, et relier plus de prises Electroverse à l'IRVE. Accord explicite pour trois règles, inscrites dans la SOP.
+- Production #305 : 17 909 prises avec les derniers tarifs directs extraits. Production #306 : 12 722 offres Electroverse actualisées et 15 022 prises reliées. Publications vérifiées dans les données en ligne.
+- Chaîne native Electroverse arrêtée à 23 h 08 UTC par une liste GitHub incohérente, sans écriture ; relancée à 23 h 41 UTC, correctif dans Production #307.
+
 ## 2026-12-24 — Moteur rapide déployé, prix Zunder remplacés, rattachement Electroverse élargi
 
 Accord de Yassine donné pour les quatre points (« Oui pour tout, fusionne, déploie et remplace les prix Zunder »).
