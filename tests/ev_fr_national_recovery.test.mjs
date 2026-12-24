@@ -102,13 +102,13 @@ test('transport classification claims a local deadline only for our own signal a
 });
 test('diagnostics leave the admitted request, identity and redirect policy unchanged',{skip:!process.env.NATIONAL_NATIVE_TEST},async()=>{
   const {open}=await import('../scripts/ev_fr_profiles/historical.mjs');
-  const fetch0=globalThis.fetch,key=process.env.ELECTROVERSE_API_KEY;let seen;
-  globalThis.fetch=async(url,o)=>{seen={url,o};return Response.json({data:{}})};process.env.ELECTROVERSE_API_KEY='fixture-only';
+  const name='ELECTROVERSE_API_KEY',fetch0=globalThis.fetch,key=process.env[name];let seen;
+  globalThis.fetch=async(url,o)=>{seen={url,o};return Response.json({data:{}})};process.env[name]='fixture-only';
   try{
     const client=await open();assert.equal((await client.detailReply('q',{a:1})).status,200);
     const {signal,...rest}=seen.o;assert(signal instanceof AbortSignal);assert.equal(seen.url,'https://api.electroverse.com/graphql/');
     assert.deepEqual(rest,{redirect:'error',headers:{'Api-Key':'fixture-only','User-Agent':'TCC-Data-Lab/1.0','Content-Type':'application/json'},method:'POST',body:'{"query":"q","variables":{"a":1}}'});
-  }finally{globalThis.fetch=fetch0;if(key===undefined)delete process.env.ELECTROVERSE_API_KEY;else process.env.ELECTROVERSE_API_KEY=key}
+  }finally{globalThis.fetch=fetch0;if(key===undefined)delete process.env[name];else process.env[name]=key}
 });
 test('authority epochs are exact, ordered and cannot lend authority to one another',()=>{
   const now={manifestPin:hex(1),profileProof:hex(2),profileTransport:hex(3),workflowHead:sha(4),reviewCommit:sha(5),generation:'g'};
