@@ -709,11 +709,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:ubitricity_pcpr","slug":"GB_ubitricity_pcpr","timeout":50,"node":"22","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"FR:sigeif","slug":"FR_sigeif","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:ubitricity_pcpr","slug":"GB_ubitricity_pcpr","ref":"1453010441d90bc0ad99d88cab9dd7c11003082f","timeout":50,"node":"22","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"FR:sigeif","slug":"FR_sigeif","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ matrix.source == 'GB:ubitricity_pcpr' && '1453010441d90bc0ad99d88cab9dd7c11003082f' || '48b8ea4a013e7716cc2ced5fb0f916267e9b119f' }}
+          ref: ${{ matrix.ref || '48b8ea4a013e7716cc2ced5fb0f916267e9b119f' }}
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:

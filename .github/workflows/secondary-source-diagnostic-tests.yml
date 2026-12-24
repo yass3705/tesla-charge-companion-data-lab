@@ -39,3 +39,47 @@ jobs:
           python -m unittest discover -s tests -p test_uk_ubitricity_pcpr_collect.py -v
           python -m unittest discover -s tests -p test_uk_ubitricity_pcpr_tariff_semantics.py -v
           python -m unittest discover -s tests -p test_v9_uk_ubitricity.py -v
+  offline-import-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: proposal
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1937d1108cb2533c40898e80be90336208ecab16
+          path: baseline
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e67599bf0f00735285c7bb7c3c0676dc08ef9047
+          path: transport
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      - name: Verify the actual prepared-import route parser sees only two changed pins
+        working-directory: transport
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from scripts.v9_global_import_transport import routes
+          path = ".github/workflows/v9-scheduled.yml"
+          old, unknown_old = routes((Path("../baseline") / path).read_text())
+          new, unknown_new = routes((Path("../proposal") / path).read_text())
+          assert new.keys() == old.keys()
+          assert unknown_new == unknown_old
+          changes = {key: new[key] for key in new if new[key] != old[key]}
+          expected = {
+              ("FR:fixed_tariff_secondary", "reviewed-renewal"): "707982ba3516b0243432a5292420650555dbe7c3",
+              ("GB:ubitricity_pcpr", "restored-national-direct"): "1453010441d90bc0ad99d88cab9dd7c11003082f",
+          }
+          assert changes.keys() == expected.keys(), changes.keys()
+          for key, pin in expected.items():
+              assert changes[key] == dict(old[key], ref=pin)
+          print("Exact verified import routes: only secondary and Ubitricity pins changed")
+          PY
