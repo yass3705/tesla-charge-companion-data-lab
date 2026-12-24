@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - scripts/ev_fr_recovery_review.mjs
+      - scripts/ev_fr_incident666_diagnostic_fixture.mjs
+      - tests/ev_fr_incident666_diagnostic_fixture.test.mjs
       - tests/ev_fr_recovery_review.test.mjs
       - .github/workflows/ev-fr-recovery-review.yml
 permissions:
@@ -23,4 +25,4 @@ jobs:
           test "$(git rev-parse FETCH_HEAD)" = a7164c3ec9bf2ae07712cd46005d77e102e9fa38
           git show FETCH_HEAD:events/00000666.json > "$RUNNER_TEMP/incident/event.json"
           git show FETCH_HEAD:state.json > "$RUNNER_TEMP/incident/state.json"
-          EV_INCIDENT_DIR="$RUNNER_TEMP/incident" node --test tests/ev_fr_recovery_review.test.mjs
+          EV_INCIDENT_DIR="$RUNNER_TEMP/incident" node --test tests/ev_fr_recovery_review.test.mjs tests/ev_fr_incident666_diagnostic_fixture.test.mjs
