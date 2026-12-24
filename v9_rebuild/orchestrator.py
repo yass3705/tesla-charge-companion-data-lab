@@ -1252,6 +1252,12 @@ def run_source(spec: dict, out_root: Path, *, root: Path = ROOT, attempts: int =
                 failure_dir.mkdir(parents=True, exist_ok=True)
                 diagnostic = {"sourceId": source_id, "attempt": attempt, **process_failure(completed)}
                 (failure_dir / "process.json").write_text(json.dumps(diagnostic, indent=2) + "\n")
+                if france_fixed_secondary_module:
+                    # Structured, source-specific evidence only; never retained objects.
+                    from v9_rebuild.france_fixed_secondary import DIAGNOSTIC
+                    proof = staged / DIAGNOSTIC
+                    if proof.is_file() and not proof.is_symlink():
+                        shutil.copyfile(proof, failure_dir / "diagnostic.json")
                 if spec["module"] == "belgium_nap":
                     # Preserve already received public pages separately from
                     # immutable objects. This is diagnostic state, not last-good.

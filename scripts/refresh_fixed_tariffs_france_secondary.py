@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json,re,urllib.request,html
+import json,re,urllib.request,urllib.error,html
 from pathlib import Path
 from datetime import datetime,timezone
 
@@ -19,6 +19,23 @@ def fetch(url):
     txt=re.sub(r"<[^>]+>"," ",txt)
     txt=html.unescape(txt).replace("\xa0"," ")
     return re.sub(r"\s+"," ",txt).strip()
+
+def source_failure(operator, exc):
+    row = {"operator": operator, "status": "failed_keep_last_valid", "reasonKind": "unexpected_source_error"}
+    if isinstance(exc, urllib.error.HTTPError):
+        row["reasonKind"] = "http_error"
+        if type(exc.code) is int and 100 <= exc.code <= 599:
+            row["httpStatus"] = exc.code
+    elif isinstance(exc, (urllib.error.URLError, TimeoutError)):
+        row["reasonKind"] = "transport"
+    elif isinstance(exc, ValueError):
+        message = str(exc)
+        row["reasonKind"] = ("missing_or_ambiguous_value" if ": expected one value, got " in message else
+                             "value_out_of_range" if message.startswith("value out of range:") else
+                             "section_missing" if message == "AlterBase subscriber/occasional sections not found" else
+                             "unexpected_source_error")
+    return row
+
 
 def num(s): return float(s.replace(",", "."))
 
@@ -60,16 +77,21 @@ try:
     ala=sanity(find_one(t,[r"0,45\s*€/kWh",r"([0-9]+[,.][0-9]+)\s*€/kWh.*?[àa]\s+l.?acte"],"indigo a-la-carte"))
     # literal fallback above has no group; explicitly normalize using source text proof
     if ala==0: ala=0.45
-except Exception:
-    # Search-visible official Indigo city pages currently publish 0.45/0.49 and bundles.
-    # Fail closed for live parser below rather than inventing a public-no-card rate.
-    try:
-        url="https://www.indigoneo.fr/fr/parking-cities/parking-avec-borne-de-recharge-a-paris-1-4429"
-        t=fetch(url)
-        ala=sanity(find_one(t,[r"([0-9]+[,.][0-9]+)\s*€/kWh\s+[àa]\s+l.?acte"],"indigo a-la-carte"))
-    except Exception as e:
-        results.append({"operator":"INDIGO","status":"failed_keep_last_valid","error":str(e)})
+except Exception as primary:
+    # Never move to the fallback route after an explicit refusal or quota
+    # response from the same provider. Other operators remain independent.
+    if isinstance(primary, urllib.error.HTTPError) and primary.code in (401, 403, 429):
+        results.append(source_failure("INDIGO", primary))
         ala=None
+    else:
+        # Keep the existing reviewed fallback for non-refusal failures.
+        try:
+            url="https://www.indigoneo.fr/fr/parking-cities/parking-avec-borne-de-recharge-a-paris-1-4429"
+            t=fetch(url)
+            ala=sanity(find_one(t,[r"([0-9]+[,.][0-9]+)\s*€/kWh\s+[àa]\s+l.?acte"],"indigo a-la-carte"))
+        except Exception as e:
+            results.append(source_failure("INDIGO", e))
+            ala=None
 
 if ala is not None:
     try:
@@ -94,7 +116,7 @@ if ala is not None:
             p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
             results.append({"operator":"INDIGO","path":rel,"status":"changed" if changed else "unchanged","values":vals,"note":"public no-card tariff preserved unless explicitly parsed"})
     except Exception as e:
-        results.append({"operator":"INDIGO","status":"failed_keep_last_valid","error":str(e)})
+        results.append(source_failure("INDIGO",e))
 
 # Interparking
 try:
@@ -111,7 +133,7 @@ try:
     p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
     results.append({"operator":"Interparking France","path":str(p),"status":"changed" if changed else "unchanged","values":{"eurPerKwh":rate,"activationFeeEur":0,"connectionFeeEur":0}})
 except Exception as e:
-    results.append({"operator":"Interparking France","status":"failed_keep_last_valid","error":str(e)})
+    results.append(source_failure("Interparking France",e))
 
 # SEOLIS AlterBase
 try:
@@ -149,7 +171,7 @@ try:
     p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
     results.append({"operator":"SEOLIS AlterBase","path":str(p),"status":"changed" if changed else "unchanged","values":vals})
 except Exception as e:
-    results.append({"operator":"SEOLIS AlterBase","status":"failed_keep_last_valid","error":str(e)})
+    results.append(source_failure("SEOLIS AlterBase",e))
 
 REPORT.write_text(json.dumps({"generatedAt":now,"results":results},ensure_ascii=False,indent=2)+"\n")
 print(json.dumps({"generatedAt":now,"results":results},ensure_ascii=False,indent=2))

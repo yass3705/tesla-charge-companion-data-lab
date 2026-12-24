@@ -7,6 +7,7 @@ import runpy
 import subprocess
 import tempfile
 import unittest
+from urllib.error import HTTPError
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -49,10 +50,14 @@ def seeds_and_pages(base: Path):
     return seeds, pages
 
 
-def runner_for(pages):
+def runner_for(pages, calls=None):
     def runner(command, **kwargs):
         def urlopen(request, **_):
             page = next(value for domain, value in pages.items() if domain in request.full_url)
+            if calls is not None:
+                calls.append(request.full_url)
+            if isinstance(page, Exception):
+                raise page
             return io.BytesIO(page.encode())
         old = Path.cwd()
         try:
@@ -92,6 +97,55 @@ class FranceFixedSecondaryTests(unittest.TestCase):
             pages["interparking.fr"] = pages["interparking.fr"].replace("0,5", "0,6")
             with self.assertRaisesRegex(ValueError, "price changed|archived tariff changed"):
                 france_fixed_secondary.run(base / "price", seeds=seeds, runner=runner_for(pages))
+
+    def test_refusal_retains_independent_diagnosis_without_fallback(self):
+        for status in (401, 403, 429):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                seeds, pages = seeds_and_pages(base)
+                # The failure text is intentionally sensitive-looking and may
+                # never enter the sanitized proof. No provider request is made.
+                pages["indigoneo.fr"] = HTTPError("https://example.invalid", status, "private fixture detail", {}, None)
+                calls = []
+                process = runner_for(pages, calls)
+                source = next(row for row in read_sources() if row["id"] == "FR:fixed_tariff_secondary")
+
+                def failed_run(command, **_):
+                    try:
+                        france_fixed_secondary.run(Path(command[-1]), seeds=seeds, runner=process)
+                    except RuntimeError as err:
+                        return subprocess.CompletedProcess(command, 1, "", str(err))
+                    raise AssertionError("partial result must fail closed")
+
+                artifacts = base / "artifacts"
+                result = run_source(source, artifacts, attempts=1, runner=failed_run)
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(any(x.is_file() for x in (artifacts / "objects").rglob("*")))
+                path = artifacts / "failures/FR_fixed_tariff_secondary/attempt-1/diagnostic.json"
+                raw = path.read_text()
+                self.assertNotIn("private fixture detail", raw)
+                self.assertNotIn("https://example.invalid", raw)
+                diag = json.loads(raw)
+                self.assertFalse(diag["publication"])
+                self.assertFalse(diag["tariffDateRenewed"])
+                self.assertEqual([r["status"] for r in diag["sources"]], ["held", "unchanged_under_existing_parser_review_only", "unchanged_under_existing_parser_review_only"])
+                self.assertEqual(diag["sources"][0]["httpStatus"], status)
+                self.assertEqual(sum("indigoneo.fr" in url for url in calls), 1)
+                self.assertEqual(len(calls), 3)
+                for p, seed in seeds.items():
+                    self.assertEqual(json.loads(seed.read_text()), json.loads((france_fixed_secondary.ROOT / p).read_text()))
+
+    def test_changed_price_is_held_even_if_other_sources_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            seeds, pages = seeds_and_pages(base)
+            pages["interparking.fr"] = "Coût de recharge 0,99 €/kWh"
+            out = base / "change"
+            with self.assertRaises(ValueError):
+                france_fixed_secondary.run(out, seeds=seeds, runner=runner_for(pages))
+            diag = json.loads((out / france_fixed_secondary.DIAGNOSTIC).read_text())
+            self.assertEqual([r["status"] for r in diag["sources"]], ["unchanged_under_existing_parser_review_only", "held", "unchanged_under_existing_parser_review_only"])
+            self.assertFalse(diag["publication"])
 
 
 if __name__ == "__main__":
