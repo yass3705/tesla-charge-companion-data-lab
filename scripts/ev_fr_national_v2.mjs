@@ -20,6 +20,9 @@ const eq=(a,b)=>assert.deepEqual(a,b);
 // Bounded transport recovery. A status 0 is neither a supplier refusal nor a proven local deadline: the
 // journal stays stopped, a cooldown elapses, then one minimal real probe must succeed before normal lots resume.
 export const RECOVERY=Object.freeze({limit:3,cooldownsMs:[900000,3600000,14400000],cleanLots:3,probeSites:5});
+// Recorded in each reservation, so every earlier event keeps replaying with the plan it was reserved under.
+// The pinned collector admits five paged sites and sixty calls: five calls per paged site, one per five grouped sites.
+export const MIXED='mixed-v1';
 const transportHalt='provider_transport_budget';
 const noRecovery=()=>({count:0,haltedAt:0,probe:null,clean:0});
 function check(s){
@@ -80,8 +83,9 @@ export async function initializeFromPilot({root,generation,selected,geometryPin,
 }
 // Exact old receipt plus scope proof must be checked by the admission layer before calling.
 export function initializeFixture(args){return base(args)}
-export function next(s,now){check(s);return nextOf(s,now)}
-function nextOf(s,now){
+export function next(s,now,plan){check(s);return nextOf(s,now,plan)}
+function nextOf(s,now,plan){
+  assert(plan===undefined||plan===MIXED,'UNKNOWN_PLAN');
   assert(Number.isSafeInteger(now)&&now>=0);
   if(s.stage!=='verified')return {kind:'hold',reason:'unresolved_reservation'};
   // A halt recorded before this contract has no recovery field: recover() enforces its cooldown from the event itself.
@@ -94,17 +98,21 @@ function nextOf(s,now){
   if(s.stop)return {kind:'hold',reason:s.stop};
   if(now<s.due)return {kind:'wait',until:s.due};
   if(s.recovery?.probe)return {kind:'collect',request:{paged:[],group:s.recovery.probe}};
+  if(plan===MIXED&&s.queue.length){
+    const paged=s.retry.slice(0,5),held=new Set(s.retry),limit=Math.min(200,5*(60-5*paged.length));
+    return {kind:'collect',request:{paged,group:s.queue.filter(x=>!held.has(x)).slice(0,limit)}};
+  }
   if(s.retry.length)return {kind:'collect',request:{paged:s.retry.slice(0,5),group:[]}};
   if(s.queue.length)return {kind:'collect',request:{paged:[],group:s.queue.slice(0,200)}};
   if(s.reports.some(r=>!r.resolution))return {kind:'review',count:s.reports.filter(r=>!r.resolution).length};
   return {kind:'terminal'};
 }
-export function reserve(s,expected,now,run){
-  assert(parent(s)===expected,'STALE_HANDOFF');return reserveAt(s,expected,now,run);
+export function reserve(s,expected,now,run,plan){
+  assert(parent(s)===expected,'STALE_HANDOFF');return reserveAt(s,expected,now,run,plan);
 }
-function reserveAt(s,expected,now,run){
+function reserveAt(s,expected,now,run,plan){
   assert(typeof run==='string'&&/^[a-zA-Z0-9-]+$/.test(run));
-  const n=nextOf(s,now);assert(n.kind==='collect','NOT_READY');
+  const n=nextOf(s,now,plan);assert(n.kind==='collect','NOT_READY');
   const after=clone(s);
   after.stage='in-flight';after.claim={parent:expected,request:n.request,run,startedAt:now};
   check(after);return after;
@@ -193,7 +201,7 @@ function verifyAt(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=
 // `s` must be a checked initial state or the result of the previous step: every transition checks its own result.
 export function step(s,event,prior){
   const pin=digest(s);
-  if(event.kind==='reservation')return reserveAt(s,pin,event.startedAt,event.run);
+  if(event.kind==='reservation')return reserveAt(s,pin,event.startedAt,event.run,event.plan);
   if(event.kind==='verified')return verifyAt(s,pin,event.run,event.result,event.finishedAt,event.quotaUntil,event.retryAfterUntil);
   if(event.kind==='recovery'){
     assert(event.providerCalls===0&&event.published===false&&/^[a-zA-Z0-9-]+$/.test(event.run),'NATIONAL_JOURNAL_EVENT');

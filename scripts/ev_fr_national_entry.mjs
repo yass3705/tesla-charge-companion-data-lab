@@ -10,10 +10,11 @@ import {createHash} from 'node:crypto';
 import {SOURCE} from './ev_fr_after.mjs';
 import {business} from './ev_fr_diagnostics.mjs';
 import {openProfile,supplierGate} from './ev_fr_access.mjs';
-import {parent,digest,next,reserve,recover,step,verify,renew,initializeFromPilot} from './ev_fr_national_v2.mjs';
+import {parent,digest,next,reserve,recover,step,verify,renew,initializeFromPilot,MIXED} from './ev_fr_national_v2.mjs';
 const repo='yass3705/tesla-charge-companion-data-lab',remote='https://github.com/'+repo+'.git';
 const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
-const MIN_LOT_GAP_MS=300000;
+// Dispatch and start-up add about 143 s: this restores the 266 s median observed between lots 1 and 333.
+const MIN_LOT_GAP_MS=120000;
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:30000000}).trim();
@@ -139,8 +140,8 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
       base=recovered;action=next(base,clock());
     }
     if(action.kind!=='collect')return {action,tip:baseCommit};
-    const claimed=reserve(base,parent(base),clock(),run);
-    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,startedAt:claimed.claim.startedAt,providerCalls:0});
+    const claimed=reserve(base,parent(base),clock(),run,MIXED);
+    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,plan:MIXED,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
     const admitted=await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until,transport}=await historical(source,claimed.claim.request,opener,fixture,clock);
@@ -272,7 +273,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       assert((mode==='forward'?event.kind==='verified':event.kind==='reviewed-init'&&before.state.lot===0)&&event.run===run&&before.state.stage==='verified','UNVERIFIED_SUCCESSOR');
       const action=next(before.state,Date.now());
       assert(['wait','collect','recover'].includes(action.kind),'NO_SUCCESSOR');
-      // Never run lots closer together than the already observed national cadence, even now that replay is faster.
+      // Keep the national cadence observed before the 666 halt, even now that replay is faster.
       const until=Math.max(action.until??0,(event.finishedAt??0)+MIN_LOT_GAP_MS),delay=until-Date.now();
       assert(delay<=5*3600000,'LONG_QUOTA_HOLD');
       if(delay>0)await new Promise(r=>setTimeout(r,delay+1000));
