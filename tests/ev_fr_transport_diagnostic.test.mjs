@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {transport} from '../scripts/ev_fr_profiles/historical.mjs';
+import {transportWithDiagnostics as transport} from '../scripts/ev_fr_profiles/historical_transport_diagnostic.mjs';
 import {parent,next} from '../scripts/ev_fr_national_v2.mjs';
 
 const reply=(fn,signalFactory)=>transport(()=>({}),fn,()=>100,signalFactory);
