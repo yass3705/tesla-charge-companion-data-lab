@@ -1,0 +1,30 @@
+name: Diagnostic hors ligne des états Bump conservés
+on:
+  push:
+    branches: [claude/sharp-knuth-txaw86]
+    paths: ['scripts/diag/bump_checkpoint_replay.py', '.github/workflows/diag-bump-checkpoint-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 475bd21022321bde9516da527a7806f7b4af438c
+          path: pinned
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          get() { gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$2/zip" > "$RUNNER_TEMP/$2.zip"; mkdir -p "$RUNNER_TEMP/in/$1"; unzip -q "$RUNNER_TEMP/$2.zip" -d "$RUNNER_TEMP/in/$1"; }
+          get state-1216a 16957039798; get state-1216b 17033961719; get state-1217 17127518408
+          get state-1223 17677385360; get state-1224 17778356505
+          get collection-1202 15572139092; get collection-1209 16342698483
+          python3 scripts/diag/bump_checkpoint_replay.py "$RUNNER_TEMP/in" pinned
