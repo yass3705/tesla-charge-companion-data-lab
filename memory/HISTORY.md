@@ -4,6 +4,16 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
+## 2026-12-24 — Moteur rapide déployé, prix Zunder remplacés, rattachement Electroverse élargi
+
+Accord de Yassine donné pour les quatre points (« Oui pour tout, fusionne, déploie et remplace les prix Zunder »).
+
+- **Moteur** : Production [#301](https://github.com/yass3705/tesla-charge-companion-production/pull/301) (`68a81de3`) déployée à 21:47 UTC ([51672669195](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51672669195)), rattachée à la publication par [#302](https://github.com/yass3705/tesla-charge-companion-production/pull/302) (`5dbd6ab1`). Reconstruction globale réelle réussie juste après ([51673295669](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51673295669)).
+- **Electroverse** : Data Lab [#486](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/486) (`ada61731`) et [#487](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/487) (`58f4625a`), Production [#303](https://github.com/yass3705/tesla-charge-companion-production/pull/303) (`e1acfe81`). Lot 8 : 91 160 → 91 171, onze ajouts tous dus aux nouvelles règles ; lot 41 : 91 244 → 91 249.
+- **Zunder** : Data Lab [#488](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/488) (`5a152e6b`) collecte 260 stations, 259 valides au premier passage réel ([51675398924](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51675398924)) ; une station portugaise tenue pour fuseau horaire. Production [#304](https://github.com/yass3705/tesla-charge-companion-production/pull/304) (`a0e44944`), publiée au run [51678842269](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51678842269) : 594 bornes en France, 1 165 en Espagne, de 0,25 à 0,70 €/kWh selon station, heure et formule ; 1 082 copies REVE à 0,699985 € retirées. Restent 6 lignes REVE de deux stations absentes de la liste officielle.
+- **Incidents corrigés** : le parcours navigateur chargeait les données en direct dès que le site et le dépôt avaient le même moteur (Electra 0,54 lu, 0,49 attendu) ; une PR en validation passait pour un écrivain et coupait le relais Electroverse (runs 51671536719 et 51676683466). Tout est dans #304.
+- **REVE** : [#489](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/489) (`ddd378cb`), relecture bornée d'une liste GitHub incohérente.
+
 ## 2026-12-24 — Electroverse accéléré et revue du projet
 
 - Lots mixtes et cadence de 2 minutes : Data Lab [#484](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/484) (`c433601d`) et [#485](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/485) (`4733a356`), Production [#300](https://github.com/yass3705/tesla-charge-companion-production/pull/300) (`d59468dc`). Coupure de 45 s au 35e appel du premier lot mixte, reprise automatique 15 minutes plus tard (run 51666947298, 5/5), puis lots 51667580093 (188 sites sur 202) et 51668730841 (158 sur 204), sans 429.
