@@ -9,6 +9,7 @@ import hashlib
 import shutil
 from datetime import datetime,timezone,timedelta
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,9 @@ from v9_rebuild.electroverse import ROOT
 
 
 COUNTRIES = {"FR": "france", "IT": "italy", "DE": "germany", "GB": "uk"}
+# Keep the marker boundary strict. Only public, fixed-shape fields are allowed.
+SHAPE_REASONS={"location_uuid_mismatch","invalid_coordinates","no_usable_direct_price","missing_static_uuid","detail_shape_invalid","connector_container_invalid","connector_row_shape_invalid","country_candidates_absent","country_priced_locations_absent","unclassified_shape"}
+PUBLIC_UUID=re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 
 def output_path(country: str) -> Path:
@@ -74,10 +78,16 @@ def failure_marker(result,country):
     if len(values)!=1:return {"reason":"unknown"}
     try:
         p=json.loads(values[0])
-        if set(p)!={"country","reason","httpStatus","retryAfterSeconds","requestsStarted"} or p["country"]!=country:
+        required={"country","reason","httpStatus","retryAfterSeconds","requestsStarted"}
+        if not isinstance(p,dict) or not required<=set(p) or set(p)-required-{"shapeReason","locationUuid"} or p["country"]!=country:
             return {"reason":"unknown"}
         if p["reason"] not in {"country_data_shape","transport","response_unparseable","provider_http_error","provider_refused","provider_rate_limited","provider_retry_after"}:
             return {"reason":"unknown"}
+        if set(p)-required:
+            if p["reason"]!="country_data_shape" or not isinstance(p.get("shapeReason"),str) or p["shapeReason"] not in SHAPE_REASONS:
+                return {"reason":"unknown"}
+            if "locationUuid" in p and (not isinstance(p["locationUuid"],str) or not PUBLIC_UUID.fullmatch(p["locationUuid"])):
+                return {"reason":"unknown"}
         if type(p["requestsStarted"]) is not int or not 0<=p["requestsStarted"]<=100000:return {"reason":"unknown"}
         if p["httpStatus"] is not None and (type(p["httpStatus"]) is not int or not 100<=p["httpStatus"]<=599):return {"reason":"unknown"}
         if p["retryAfterSeconds"] is not None and (type(p["retryAfterSeconds"]) is not int or p["retryAfterSeconds"]<0):return {"reason":"unknown"}

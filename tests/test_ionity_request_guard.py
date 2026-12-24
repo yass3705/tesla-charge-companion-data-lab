@@ -2,7 +2,7 @@ import json,sys,unittest,urllib.error,io
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
-from ionity_request_guard import Guard,AcquisitionStopped,request_json,verified_map
+from ionity_request_guard import Guard,AcquisitionStopped,request_json,verified_map,CountryShapeError
 URL="https://example.test/data"
 class GuardTests(unittest.TestCase):
     def assert_stop(self,status,reason,wait=None):
@@ -34,4 +34,21 @@ class GuardTests(unittest.TestCase):
         for reason,status,wait in [("provider_rate_limited",429,10),("provider_rate_limited",429,400),("provider_refused",403,None)]:
             with self.assertRaises(AcquisitionStopped):g.stop(reason,status,wait)
         self.assertEqual(g.report(),{"reason":"provider_refused","httpStatus":403,"retryAfterSeconds":400,"requestsStarted":0})
+    def test_typed_shape_diagnostic_only_public_uuid_and_fixed_reason(self):
+        uid="8a0d0f9b-abcd-4123-a0bc-123456789ab0"
+        g=Guard()
+        def malformed(item):
+            raise CountryShapeError("no_usable_direct_price",item["uuid"])
+        with self.assertRaises(AcquisitionStopped):
+            verified_map([{"uuid":uid}],malformed,1,g)
+        self.assertEqual(g.report(),{"reason":"country_data_shape","httpStatus":None,"retryAfterSeconds":None,"requestsStarted":0,"shapeReason":"no_usable_direct_price","locationUuid":uid})
+        with self.assertRaises(AcquisitionStopped):g.stop("provider_refused",403)
+        self.assertEqual(g.report(),{"reason":"provider_refused","httpStatus":403,"retryAfterSeconds":None,"requestsStarted":0})
+    def test_unknown_shape_never_reveals_message_or_non_public_identity(self):
+        g=Guard()
+        def malformed(item):
+            raise ValueError("arbitrary raw provider payload")
+        with self.assertRaises(AcquisitionStopped):
+            verified_map([{"uuid":"not-a-public-uuid"}],malformed,1,g)
+        self.assertEqual(g.report(),{"reason":"country_data_shape","httpStatus":None,"retryAfterSeconds":None,"requestsStarted":0,"shapeReason":"unclassified_shape"})
 if __name__=="__main__":unittest.main()

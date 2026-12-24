@@ -1,10 +1,25 @@
 """Stop shared IONITY acquisition on refusals/rate limits without logging raw replies."""
-import json,threading,time
+import json,threading,time,re
 import urllib.request,urllib.error
 from datetime import datetime,timezone
 from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor,as_completed,CancelledError
 class AcquisitionStopped(RuntimeError):pass
+SHAPE_REASONS={"location_uuid_mismatch","invalid_coordinates","no_usable_direct_price","missing_static_uuid","detail_shape_invalid","connector_container_invalid","connector_row_shape_invalid","country_candidates_absent","country_priced_locations_absent","unclassified_shape"}
+PUBLIC_UUID=re.compile(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+class CountryShapeError(ValueError):
+    def __init__(self,reason,location_uuid=None):
+        self.shape_reason=reason if isinstance(reason,str) and reason in SHAPE_REASONS else "unclassified_shape"
+        self.location_uuid=location_uuid
+        super().__init__("IONITY country shape validation failed")
+def shape_fields(exc,item=None):
+    """Only allowlisted classification and public static UUID, never body text."""
+    reason=exc.shape_reason if isinstance(exc,CountryShapeError) else "unclassified_shape"
+    value=exc.location_uuid if isinstance(exc,CountryShapeError) else (item.get("uuid") if isinstance(item,dict) else None)
+    row={"shapeReason":reason}
+    if isinstance(value,str) and PUBLIC_UUID.fullmatch(value):
+        row["locationUuid"]=value.lower()
+    return row
 class Guard:
     def __init__(self):
         self.lock=threading.Lock();self.event=threading.Event();self.result=None;self.calls=0
@@ -12,13 +27,18 @@ class Guard:
         with self.lock:
             if self.event.is_set():raise AcquisitionStopped("acquisition_stopped")
             self.calls+=1
-    def stop(self,reason,status=None,retry=None):
+    def stop(self,reason,status=None,retry=None,shape=None):
         priority={"country_data_shape":1,"transport":2,"response_unparseable":2,"provider_http_error":3,"provider_retry_after":4,"provider_rate_limited":5,"provider_refused":6}
         with self.lock:
             previous=self.result
             waits=[x for x in (retry,previous["retryAfterSeconds"] if previous else None) if x is not None]
             if previous is None or priority[reason]>priority[previous["reason"]]:
                 self.result={"reason":reason,"httpStatus":status,"retryAfterSeconds":retry}
+                if reason=="country_data_shape" and isinstance(shape,dict):
+                    sr=shape.get("shapeReason");uid=shape.get("locationUuid")
+                    if isinstance(sr,str) and sr in SHAPE_REASONS:
+                        self.result["shapeReason"]=sr
+                        if isinstance(uid,str) and PUBLIC_UUID.fullmatch(uid):self.result["locationUuid"]=uid.lower()
             self.result["retryAfterSeconds"]=max(waits) if waits else None
             self.event.set()
         raise AcquisitionStopped("acquisition_stopped")
@@ -60,7 +80,7 @@ def request_json(url,headers,guard,attempts=4):
 def verified_map(items,worker,workers,guard):
     result=[];errors=[]
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures=[pool.submit(worker,x) for x in items]
+        futures={pool.submit(worker,x):x for x in items}
         for future in as_completed(futures):
             try:
                 value=future.result()
@@ -72,7 +92,7 @@ def verified_map(items,worker,workers,guard):
                 for other in futures:other.cancel()
             except (ValueError,KeyError,TypeError,AttributeError) as exc:
                 errors.append(exc)
-                try:guard.stop("country_data_shape")
+                try:guard.stop("country_data_shape",shape=shape_fields(exc,futures[future]))
                 except AcquisitionStopped:pass
                 for other in futures:other.cancel()
             except Exception as exc:
@@ -84,8 +104,8 @@ def verified_map(items,worker,workers,guard):
         # override an earlier shape failure before the wrapper sees the result.
     if errors or guard.event.is_set():raise AcquisitionStopped("acquisition_stopped")
     return result
-def emit_failure(country,guard,reason=None):
+def emit_failure(country,guard,reason=None,shape=None):
     if reason and not guard.event.is_set():
-        try:guard.stop(reason)
+        try:guard.stop(reason,shape=shape)
         except AcquisitionStopped:pass
     print("TCC_IONITY_RESULT "+json.dumps({"country":country,**guard.report()},sort_keys=True))

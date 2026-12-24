@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from v9_rebuild.electroverse import ROOT
-from v9_rebuild.ionity import output_path, run, validate_country, validate_output
+from v9_rebuild.ionity import output_path, run, validate_country, validate_output, failure_marker
 from v9_rebuild.orchestrator import read_sources, run_source
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -141,6 +141,26 @@ class IonityFamilyTests(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 validate_output(root / "partial")
 
+    def test_typed_de_shape_retains_independent_country_proof(self):
+        uid="8a0d0f9b-abcd-4123-a0bc-123456789ab0"
+        marker={"country":"DE","reason":"country_data_shape","httpStatus":None,"retryAfterSeconds":None,"requestsStarted":34,"shapeReason":"no_usable_direct_price","locationUuid":uid}
+        def result(payload):
+            return SimpleNamespace(returncode=2,stdout="TCC_IONITY_RESULT "+json.dumps(payload))
+        self.assertEqual(failure_marker(result(marker),"DE"),{k:v for k,v in marker.items() if k!="country"})
+        for bad in (dict(marker,shapeReason="raw provider message"),dict(marker,locationUuid="non-public key"),dict(marker,extra="anything"),dict(marker,reason="provider_refused",httpStatus=403)):
+            self.assertEqual(failure_marker(result(bad),"DE"),{"reason":"unknown"})
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);base=OfflineIonityRunner()
+            def runner(command,**kwargs):
+                if "--country" in command and command[command.index("--country")+1]=="DE":
+                    return result(marker)
+                return base(command,**kwargs)
+            with self.assertRaises(RuntimeError):run(root/"partial",runner=runner)
+            report=json.loads((root/"partial/ionity-partial/receipt.json").read_text())
+            self.assertFalse(report["publication"])
+            self.assertEqual([r["status"] for r in report["countries"]],["verified_independent_country","verified_independent_country","failed","verified_independent_country"])
+            self.assertEqual(report["countries"][2]["shapeReason"],"no_usable_direct_price")
+            self.assertEqual(report["countries"][2]["locationUuid"],uid)
 
 if __name__ == "__main__":
     unittest.main()

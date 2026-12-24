@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure
+from ionity_request_guard import Guard, AcquisitionStopped, request_json as guarded_request, verified_map, emit_failure, CountryShapeError, shape_fields
 from ionity_tariff_context import capture, connector_context
 GUARD=Guard()
 
@@ -98,22 +98,29 @@ def parse_direct_connector(raw: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def normalize_location(static: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any] | None:
+    if not isinstance(detail,dict):
+        raise CountryShapeError("detail_shape_invalid",static.get("uuid"))
     if static.get("cpoIdentifier") != CANONICAL_CPO or detail.get("cpoIdentifier") != CANONICAL_CPO:
         return None
     if str(detail.get("country") or "").strip().upper() != TARGET_COUNTRY:
         return None
     if str(static.get("uuid") or "") != str(detail.get("uuid") or ""):
-        raise ValueError(f"IONITY location UUID mismatch: {static.get('uuid')} / {detail.get('uuid')}")
+        raise CountryShapeError("location_uuid_mismatch",static.get("uuid"))
 
     latitude = finite_number(detail.get("latitude"))
     longitude = finite_number(detail.get("longitude"))
     if latitude is None or longitude is None:
-        raise ValueError(f"IONITY {TARGET_COUNTRY} location has invalid coordinates: {detail.get('uuid')}")
+        raise CountryShapeError("invalid_coordinates",static.get("uuid"))
 
     raw_connectors = detail.get("connectors") or []
-    connectors = [parsed for item in raw_connectors if (parsed := parse_direct_connector(item))]
+    if not isinstance(raw_connectors,list):
+        raise CountryShapeError("connector_container_invalid",static.get("uuid"))
+    try:
+        connectors = [parsed for item in raw_connectors if (parsed := parse_direct_connector(item))]
+    except (ValueError,KeyError,TypeError,AttributeError):
+        raise CountryShapeError("connector_row_shape_invalid",static.get("uuid")) from None
     if not connectors:
-        raise ValueError(f"IONITY {TARGET_COUNTRY} location has no usable Direct price: {detail.get('uuid')}")
+        raise CountryShapeError("no_usable_direct_price",static.get("uuid"))
 
     missing = len(raw_connectors) - len(connectors)
     return {
@@ -138,7 +145,7 @@ def normalize_location(static: dict[str, Any], detail: dict[str, Any]) -> dict[s
 def hydrate_location(static: dict[str, Any]) -> dict[str, Any] | None:
     uuid = str(static.get("uuid") or "").strip()
     if not uuid:
-        raise ValueError("IONITY static location without UUID")
+        raise CountryShapeError("missing_static_uuid")
     return normalize_location(static, request_json(DETAIL_URL.format(uuid=uuid)))
 
 
@@ -227,9 +234,9 @@ def live_build(workers: int) -> dict[str, Any]:
         if latitude is not None and longitude is not None and south <= latitude <= north and west <= longitude <= east:
             candidates.append(item)
 
-    if not candidates:raise ValueError("IONITY country candidates absent")
+    if not candidates:raise CountryShapeError("country_candidates_absent")
     locations=verified_map(candidates,hydrate_location,max(1,min(workers,24)),GUARD)
-    if not locations:raise ValueError("IONITY country priced locations absent")
+    if not locations:raise CountryShapeError("country_priced_locations_absent")
     payload = make_payload(static_locations, operated, locations)
     payload["counts"]["geographicCandidateLocationCount"] = len(candidates)
     return payload
@@ -272,7 +279,7 @@ if __name__ == "__main__":
     try:main()
     except AcquisitionStopped:
         emit_failure(TARGET_COUNTRY,GUARD);raise SystemExit(2)
-    except (ValueError,KeyError,TypeError,AttributeError):
-        emit_failure(TARGET_COUNTRY,GUARD,"country_data_shape");raise SystemExit(2)
+    except (ValueError,KeyError,TypeError,AttributeError) as exc:
+        emit_failure(TARGET_COUNTRY,GUARD,"country_data_shape",shape=shape_fields(exc));raise SystemExit(2)
     except Exception:
         emit_failure(TARGET_COUNTRY,GUARD,"transport");raise SystemExit(2)
