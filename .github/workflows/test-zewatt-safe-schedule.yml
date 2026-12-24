@@ -1,0 +1,32 @@
+name: Ze-Watt schedule exact partial receipt wiring
+on:
+  push:
+    branches: [qualify/zewatt-safe-schedule-20261224]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('.github/workflows/v9-scheduled.yml').read_text()
+          j=s.split('  reviewed-renewal:',1)[1].split('  electric55-renewal:',1)[0]
+          expected='"source":"FR:zewatt","slug":"FR_zewatt","ref":"6f46d2e12ea1daacfef76881473c4a52427547a9"'
+          assert j.count(expected)==1 and "41 3 * * 3" in j
+          assert j.index("scripts/zewatt_preflight.py")<j.index("Collect and verify the historical method")
+          assert "failure() && matrix.source == 'FR:zewatt'" in j and "zewatt-partial-review.json.gz" in j
+          assert "tcc-v9-zewatt-partial-review" in j and "contents: write" not in j
+          print("Exact independent source pin, diagnostic and guard wiring PASS")
+          PY
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 6f46d2e12ea1daacfef76881473c4a52427547a9
+          path: qualification
+          persist-credentials: false
+      - run: cd qualification && node tests/zewatt-stop-fixture.mjs && PYTHONPATH=. python3 -m unittest discover -s tests -p test_zewatt_partial_review.py -v && PYTHONPATH=. python3 -m unittest discover -s tests -p test_zewatt_preflight.py -v
