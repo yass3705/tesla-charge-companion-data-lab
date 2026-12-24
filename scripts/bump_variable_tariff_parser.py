@@ -52,9 +52,50 @@ def parse_duration_minutes(s: str) -> int:
     raise ValueError(f"unsupported duration: {s!r}")
 
 
+CLOCK = r"\d{1,2}:\d{2} [AP]M"
+SPAN = r"\d+h(?:\d+)?|\d+ minutes?"
+# Wording served since mid-December 2026. Each line maps to the one previously
+# served for the same tariff ID, components and conditions.
+CURRENT_LINES = [(re.compile(a), b) for a, b in (
+    (rf"Consumption: {MONEY} € Inc\. VAT / kWh( between {CLOCK} and {CLOCK})?",
+     lambda m: f"Energy consumption: {m[1]} €/kWh{m[2] or ''}"),
+    (rf"Then {MONEY} € Inc\. VAT / kWh( between {CLOCK} and {CLOCK})",
+     lambda m: f"Then {m[1]} €/kWh{m[2]}"),
+    (rf"Duration: {MONEY} € Inc\. VAT / minute( after (?:{SPAN}) of usage| between {CLOCK} and {CLOCK})?",
+     lambda m: f"Duration: {m[1]} €/minute{m[2] or ''}"),
+    (rf"Then {MONEY} € Inc\. VAT / minute( after (?:{SPAN}) of usage and between {CLOCK} and {CLOCK})",
+     lambda m: f"Then {m[1]} €/minute{m[2]}"),
+    (rf"Charging access fee: \+?{MONEY} € Inc\. VAT / session(?: of more than {MONEY} kWh consumed(?: and after ({SPAN}) of usage)?)?",
+     lambda m: f"Fixed price: {m[1]} €" + (f" above {m[2]}kWh consumed" if m[2] else "")
+               + (f" and after {m[3]} of usage" if m[3] else "")),
+    (rf"Minimum billing amount: {MONEY} € Inc\. VAT / session",
+     lambda m: f"Minimum {m[1]} € Inc. VAT"),
+    (r"While charging:|While parking \(no energy delivered\):", lambda m: m[0]),
+)]
+
+
+def previous_wording(text: str) -> str:
+    """Translate the current wording; one unknown line rejects the whole tariff."""
+    if "Inc. VAT / " not in text:
+        return text
+    out = []
+    for line in text.split("\n"):
+        if line.strip():
+            for pattern, render in CURRENT_LINES:
+                m = pattern.fullmatch(line)
+                if m:
+                    line = render(m)
+                    break
+            else:
+                raise ValueError(f"unsupported current wording: {line!r}")
+        out.append(line)
+    return "\n".join(out)
+
+
 def parse_tariff(t: dict[str, Any]) -> dict[str, Any]:
-    long = str(t.get("long") or "").replace("\u202f", " ")
-    parking = str(t.get("parkingText") or "").replace("\u202f", " ")
+    source_long = str(t.get("long") or "").replace("\u202f", " ")
+    source_parking = str(t.get("parkingText") or "").replace("\u202f", " ")
+    long, parking = previous_wording(source_long), previous_wording(source_parking)
     rules: list[dict[str, Any]] = []
     charging_section = long.split("While charging:", 1)[-1].split("While parking (no energy delivered):", 1)[0]
 
@@ -151,7 +192,19 @@ def parse_tariff(t: dict[str, Any]) -> dict[str, Any]:
         if min(abs(float(api_energy) - x) for x in parsed_energy) > 0.001:
             raise ValueError(f"headline energy mismatch {api_energy} vs {parsed_energy}")
 
-    return {"rules": rules, "sourceLong": long, "sourceParking": parking or None}
+    if long != source_long:
+        # Every translated line must have produced its rule: never drop a component.
+        kinds = Counter(r["kind"] for r in rules)
+        zero_parking = "While parking (no energy delivered):" in long and not any(k.startswith("post_charge") for k in kinds)
+        expected = len(re.findall(r"^(?:Fixed price|Energy consumption|Duration|Minimum)\b", long, re.M))
+        if sum(kinds.values()) + int(zero_parking) != expected:
+            raise ValueError(f"current wording not fully represented: {source_long!r}")
+        flat = t.get("flatFeeEur")
+        fees = [r["amountEur"] for r in rules if r["kind"] == "flat_fee"]
+        if isinstance(flat, (int, float)) != bool(fees) or any(abs(float(flat) - f) > 0.001 for f in fees):
+            raise ValueError(f"headline fixed fee mismatch {flat} vs {fees}")
+
+    return {"rules": rules, "sourceLong": source_long, "sourceParking": source_parking or None}
 
 
 def main() -> None:

@@ -128,5 +128,68 @@ class CheckpointTests(unittest.TestCase):
             self.open(self.sha()).phase("tariff",[("group","evse-b")],lambda p:p[0],lambda p:None,graph.valid_tariff_unit)
 
 
+class FrozenInventoryTests(unittest.TestCase):
+    """Two real main() passes on consecutive days, supplier and data.gouv simulated."""
+    def station(self, n):
+        return {"stationKey":f"S{n}","idStationItinerance":f"S{n}","name":f"Station {n}","address":"Paris","latitude":48.0+n,"longitude":2.0,"points":[{"idPdcItinerance":f"FRBMPE{n}","suffix":str(n),"powerKw":"22"}]}
+
+    def source(self, day):
+        return {"datasetApi":graph.DATASET_API,"datasetId":"d","resourceId":"r","resourceModified":day,"headers":["nom_station"]}
+
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name);self.cp=self.root/"cp.json";self.calls=[];self.limited={"g2"}
+
+    def tile(self, tile):
+        n=round(tile["zone"]["topLeft"]["latitude"]-48);self.calls.append(tile["key"])
+        return {"key":tile["key"],"status":200,"errors":[],"locations":[{"locationId":n,"name":f"Station {n}","latitude":48.0+n,"longitude":2.0,"evses":[{"evseId":f"e{n}","identifier":str(n),"suffix":str(n),"tariffGroupId":f"g{n}"}]}]}
+
+    def tariff(self, pair):
+        self.calls.append(pair[0])
+        if pair[0] in self.limited:return pair,{"status":429,"retryAfterSeconds":300}
+        return pair,{"status":200,"errors":[],"tariff":None}
+
+    def run_main(self, official, now, sha=None):
+        argv=["x","--checkpoint",str(self.cp)]+(["--checkpoint-sha256",sha] if sha else [])
+        out={n:self.root/n for n in ("OUT_GZ","OUT_REPORT","OUT_SUMMARY")}
+        cp=graph.BumpCheckpoint
+        with patch.object(sys,"argv",argv),patch.object(graph,"official_stations",side_effect=official) as get,patch.object(graph,"fetch_tile",self.tile),patch.object(graph,"fetch_tariff",self.tariff),patch.object(graph,"CHECKPOINT_MODE",True),patch.multiple(graph,**out),patch.object(graph,"BumpCheckpoint",lambda a,b,c=None:cp(a,b,c,clock=lambda:now)),patch("builtins.print"):
+            graph.main()
+        return get
+
+    def sha(self):return hashlib.sha256(self.cp.read_bytes()).hexdigest()
+
+    def interrupted(self):
+        with self.assertRaisesRegex(RuntimeError,"HTTP 429"):
+            self.run_main(lambda _:([self.station(1),self.station(2)],self.source("day-1")),1000)
+
+    def test_next_day_resumes_frozen_inventory_without_repeating_success(self):
+        self.interrupted();self.calls.clear();self.limited=set()
+        get=self.run_main(lambda _:([self.station(n) for n in (1,2,3)],self.source("day-2")),90000,self.sha())
+        get.assert_not_called()
+        self.assertEqual(self.calls,["g2"])
+        summary=json.loads((self.root/"OUT_SUMMARY").read_text())
+        self.assertEqual(summary["counts"]["officialStations"],2)
+
+    def test_changed_frozen_inventory_breaks_the_binding(self):
+        self.interrupted();state=json.loads(self.cp.read_text())
+        state["inputs"]["stations"][0]["name"]="Other";self.cp.write_text(json.dumps(state))
+        with self.assertRaisesRegex(ValueError,"input or schema"):
+            self.run_main(lambda _:self.fail("no refetch"),90000,self.sha())
+
+    def test_legacy_state_without_inventory_is_never_adopted(self):
+        self.interrupted();state=json.loads(self.cp.read_text());del state["inputs"];self.cp.write_text(json.dumps(state))
+        with self.assertRaisesRegex(ValueError,"input or schema"):
+            self.run_main(lambda _:([self.station(1)],self.source("day-2")),90000,self.sha())
+
+    def test_frozen_state_survives_transport(self):
+        import v9_g2_bump_checkpoint_transport as t
+        self.interrupted();b=self.root/"bundle"
+        digest=t.export_bundle(self.cp,b,1,1,"a"*40,"live")
+        self.assertEqual(t.restore_bundle(b,self.root/"back.json",digest,1,1,"a"*40,"live"),self.sha())
+        state=json.loads(self.cp.read_text());state["inputs"]["stations"][0]["email"]="x";self.cp.write_text(json.dumps(state))
+        with self.assertRaisesRegex(t.TransportRejected,"inputs_station"):t.validate_state(self.cp)
+
+
 if __name__ == "__main__":
     unittest.main()

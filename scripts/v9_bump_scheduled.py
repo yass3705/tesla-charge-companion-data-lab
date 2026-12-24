@@ -15,6 +15,11 @@ from v9_rebuild import bump_tariffs
 from scripts.v9_g2_bump_checkpoint_transport import export_bundle,restore_bundle,validate_state
 SID="FR:bump_tariffs";JOB="bump-tariff-renewal";ART="tcc-v9-bump-renewal-state"
 S=next(s for s in read_sources() if s["id"]==SID)
+# Reviewed 24/12: this exact state holds no refusal or pause. It kept no
+# inventory, so it can never be resumed; it is replaced once, not reset silently.
+SUPERSEDED={"status":"checkpoint","runId":51610993207,"headSha":"df18cabea735fa48554ebebc6b2fdaadacda6bc5",
+            "checkpointSha256":"dcd015511b66cb954f2e46a39c203d963454714c9703e12ba2bf496b7c751c5b",
+            "failureKind":"checkpoint_binding_or_shape_review","notBefore":0}
 def dt(s):return datetime.fromisoformat(s.replace("Z","+00:00"))
 def identity(run):
     return run.get("workflow_id")==WORKFLOW and run.get("head_branch")=="main" and run.get("event")=="schedule" and run.get("repository",{}).get("id")==REPO_ID and run.get("run_attempt")==1
@@ -63,9 +68,10 @@ def classify_failure(e,cp=None):
     elif any(r.get("reasonKind")=="graphql_error" for r in rows):kind="graphql_error_review";eligible=False
     elif 429 in statuses:kind="provider_rate_limited";eligible=bool(cp and cp["notBefore"]>0)
     elif cp and cp["notBefore"]>0:kind="unknown_pause_review";eligible=False
-    elif ("bump_graphql_national_tariffs.py",425,"main") in lines:kind="tariff_units_incomplete";eligible=bool(cp)
-    elif ("bump_graphql_national_tariffs.py",388,"main") in lines:kind="map_units_incomplete";eligible=bool(cp)
+    elif ("bump_graphql_national_tariffs.py",443,"main") in lines:kind="tariff_units_incomplete";eligible=bool(cp)
+    elif ("bump_graphql_national_tariffs.py",406,"main") in lines:kind="map_units_incomplete";eligible=bool(cp)
     elif any(f["file"]=="bump_graphql_national_tariffs.py" and f["function"] in {"__init__","phase"} for f in frames):kind="checkpoint_binding_or_shape_review";eligible=False
+    elif ("bump_tcc_ready_france.py",192,"main") in lines:kind="tariff_wording_review";eligible=False
     elif statuses and all(n>=500 for n in statuses):kind="transient_http";eligible=True
     else:kind="unclassified_failure_review";eligible=False
     return {"failureKind":kind,"resumeEligible":eligible,"httpStatuses":statuses,"contractDiagnostics":rows,
@@ -73,12 +79,8 @@ def classify_failure(e,cp=None):
 def decide(current,prior):
     now=dt(current["created_at"]);weekly=now.weekday()==2
     if prior and prior["status"] in ("failed","checkpoint"):
-        if prior.get("resumeEligible") is False:return "skip_review_hold"
-        if "resumeEligible" not in prior:
-            # One observed legacy checkpoint: exact source wrapper lost the
-            # inner reason, but the verified checkpoint had no refusal pause.
-            approved=(prior.get("status")=="checkpoint" and prior.get("runId")==51365100299 and prior.get("headSha")=="a4dfaef6ce7921f667377a0644bbb6f144fe4f29" and prior.get("checkpointSha256")=="dcd015511b66cb954f2e46a39c203d963454714c9703e12ba2bf496b7c751c5b" and prior.get("notBefore")==0)
-            if not approved:return "skip_review_hold"
+        if SUPERSEDED.items()<=prior.items():return "fresh"
+        if prior.get("resumeEligible") is not True:return "skip_review_hold"
     if prior and prior["status"]=="checkpoint" and now.timestamp()<prior["notBefore"]:return "skip_cooldown"
     if prior:
         age=now-dt(prior["generationStartedAt"])

@@ -23,7 +23,8 @@ jobs:
           python -m unittest discover -s tests -p test_v9_bump_checkpoint.py -v
           python -m unittest discover -s tests -p test_v9_bump_checkpoint_transport.py -v
           python -m unittest discover -s tests -p test_v9_bump_tariffs.py -v
-          git diff --exit-code 502830c9782d219d611daf5c31127b5bd7b57bf6 -- scripts/bump_graphql_national_tariffs.py scripts/bump_tcc_ready_france.py
+          python -m unittest discover -s tests -p test_bump_variable_tariff_parser.py -v
+          git diff --exit-code 502830c9782d219d611daf5c31127b5bd7b57bf6 -- scripts/bump_tcc_ready_france.py
           mkdir -p "$RUNNER_TEMP/changed"
-          cp scripts/v9_bump_scheduled.py v9_rebuild/bump_tariffs.py "$RUNNER_TEMP/changed/"
+          cp scripts/v9_bump_scheduled.py scripts/bump_graphql_national_tariffs.py scripts/bump_variable_tariff_parser.py scripts/v9_g2_bump_checkpoint_transport.py v9_rebuild/bump_tariffs.py "$RUNNER_TEMP/changed/"
           python scripts/public_safety_check.py "$RUNNER_TEMP/changed"

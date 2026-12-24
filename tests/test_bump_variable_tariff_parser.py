@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -29,6 +30,33 @@ class BumpVariableTariffParserTest(unittest.TestCase):
         self.assertEqual([r for r in rules if r["kind"] == "post_charge_occupancy"],
                          [{"kind": "post_charge_occupancy", "eurPerMinute": 0.5, "graceMinutes": 0}])
         self.assertFalse(any(r["kind"] == "charging_duration_surcharge" for r in rules))
+
+    def pairs(self):
+        path = Path(__file__).resolve().parent / "fixtures/bump_wording_20261216.json"
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def test_december_wording_gives_the_same_rules_for_every_retained_tariff(self):
+        rows = self.pairs()
+        self.assertEqual(len(rows), 29)
+        for row in rows:
+            with self.subTest(group=row["group"]):
+                self.assertEqual(row["previous"]["tariffId"], row["current"]["tariffId"])
+                self.assertNotEqual(row["previous"]["long"], row["current"]["long"])
+                self.assertEqual(parse_tariff(row["current"])["rules"], parse_tariff(row["previous"])["rules"])
+
+    def test_any_unknown_current_line_rejects_the_tariff(self):
+        for row in self.pairs():
+            for extra in ("Reservation fee: 1,00 € Inc. VAT / session", "Free on Sundays"):
+                t = dict(row["current"]); t["long"] += "\n\n" + extra
+                with self.subTest(group=row["group"], extra=extra), self.assertRaisesRegex(ValueError, "unsupported current wording"):
+                    parse_tariff(t)
+
+    def test_repeated_component_or_changed_fee_is_never_dropped(self):
+        fee = next(r["current"] for r in self.pairs() if r["current"]["flatFeeEur"] == 1.2)
+        with self.assertRaisesRegex(ValueError, "headline fixed fee mismatch"):
+            parse_tariff({**fee, "flatFeeEur": 2.0})
+        with self.assertRaisesRegex(ValueError, "not fully represented"):
+            parse_tariff({**fee, "long": fee["long"] + "\n\nConsumption: 0,55 € Inc. VAT / kWh"})
 
     def test_unknown_duration_unit_remains_rejected(self):
         with self.assertRaisesRegex(ValueError, "unsupported charging duration rule"):

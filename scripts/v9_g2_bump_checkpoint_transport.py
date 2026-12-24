@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from bump_graphql_national_tariffs import BumpCheckpoint, canonical_sha, valid_map_unit
+from bump_graphql_national_tariffs import DATASET_API, BumpCheckpoint, canonical_sha, valid_map_unit
 
 ROOT = Path(__file__).resolve().parents[1]
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -47,13 +47,32 @@ def text_value(v):
 def finite(v, low, high):
     return type(v) in (int,float) and math.isfinite(v) and low<=v<=high
 
+def validate_inputs(inputs):
+    # Public official IRVE identities only; no free-form field.
+    require(isinstance(inputs,dict) and set(inputs)=={"stations","source"}
+            and isinstance(inputs["stations"],list) and inputs["stations"],"inputs_schema")
+    s=inputs["source"]
+    require(isinstance(s,dict) and set(s)=={"datasetApi","datasetId","resourceId","resourceModified","headers"}
+            and s["datasetApi"]==DATASET_API and all(text_value(s[k]) for k in ("datasetId","resourceId","resourceModified"))
+            and isinstance(s["headers"],list) and all(isinstance(h,str) and text_value(h) for h in s["headers"]),"inputs_source")
+    for row in inputs["stations"]:
+        require(isinstance(row,dict) and set(row)=={"stationKey","idStationItinerance","name","address","latitude","longitude","points"}
+                and all(text_value(row[k]) for k in ("stationKey","idStationItinerance","name","address"))
+                and finite(row["latitude"],-90,90) and finite(row["longitude"],-180,180)
+                and isinstance(row["points"],list),"inputs_station")
+        for p in row["points"]:
+            require(isinstance(p,dict) and set(p)=={"idPdcItinerance","suffix","powerKw"}
+                    and all(text_value(v) for v in p.values()),"inputs_point")
+
 def validate_state(path):
     require(path.is_file() and not path.is_symlink() and 0<path.stat().st_size<=MAX_BYTES,"file_envelope")
     state=json.loads(path.read_bytes())
-    require(isinstance(state,dict) and set(state)=={"schemaVersion","binding","notBefore","phases"}
+    require(isinstance(state,dict) and set(state)-{"inputs"}=={"schemaVersion","binding","notBefore","phases"}
             and state["schemaVersion"]==1 and isinstance(state["binding"],str) and HEX.fullmatch(state["binding"])
             and finite(state["notBefore"],0,10**13) and isinstance(state["phases"],dict)
             and not set(state["phases"])-{"map","tariff"},"state_schema")
+    if "inputs" in state:
+        validate_inputs(state["inputs"])
     counts={}
     for phase, block in state["phases"].items():
         require(isinstance(block,dict) and set(block)=={"plan","successes"}

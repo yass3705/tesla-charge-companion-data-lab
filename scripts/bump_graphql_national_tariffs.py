@@ -281,7 +281,7 @@ class BumpCheckpoint:
                 raise ValueError("Bump checkpoint trusted SHA missing or mismatched")
             state = json.loads(raw)
             if (state.get("schemaVersion") != 1 or state.get("binding") != binding
-                    or set(state) != set(self.data) or not isinstance(state.get("phases"), dict)
+                    or set(state) - {"inputs"} != set(self.data) or not isinstance(state.get("phases"), dict)
                     or set(state["phases"]) - {"map", "tariff"}
                     or type(state.get("notBefore")) not in (int, float)
                     or not math.isfinite(state["notBefore"]) or state["notBefore"] < 0):
@@ -291,6 +291,10 @@ class BumpCheckpoint:
             raise ValueError("Bump checkpoint expected but absent")
         if self.clock() < self.data["notBefore"]:
             raise ValueError("Bump checkpoint cooldown not elapsed")
+
+    def freeze(self, stations, source):
+        """Keep the exact official inventory this generation was planned from."""
+        self.data["inputs"] = {"stations": stations, "source": source}
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -352,6 +356,17 @@ class BumpCheckpoint:
         return output
 
 
+def frozen_inputs(path, expected_sha):
+    """Inventory frozen by the generation; its link is proved by the binding check."""
+    if not path or not path.exists():
+        return None
+    raw = path.read_bytes()
+    if not expected_sha or hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise ValueError("Bump checkpoint trusted SHA missing or mismatched")
+    inputs = json.loads(raw).get("inputs")
+    return (inputs["stations"], inputs["source"]) if inputs else None
+
+
 def valid_map_unit(unit, row):
     return (isinstance(row, dict) and row.get("key") == unit["key"]
             and row.get("status") == 200 and row.get("errors") == []
@@ -372,13 +387,16 @@ def main() -> None:
     CHECKPOINT_MODE = args.checkpoint is not None
     if args.checkpoint_sha256 and not args.checkpoint:
         ap.error("--checkpoint-sha256 requires --checkpoint")
-    stations,source=official_stations(args.limit or None); tiles=build_tiles(stations)
+    frozen=frozen_inputs(args.checkpoint, args.checkpoint_sha256) if CHECKPOINT_MODE else None
+    stations,source=frozen or official_stations(args.limit or None); tiles=build_tiles(stations)
     checkpoint = None
     if CHECKPOINT_MODE:
         binding = canonical_sha({"stations": stations, "source": source, "tiles": tiles,
                                  "codeSha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                                  "mapQuery": MAP_QUERY, "tariffQuery": TARIFF_QUERY})
         checkpoint = BumpCheckpoint(args.checkpoint, binding, args.checkpoint_sha256)
+        if "inputs" in checkpoint.data or not checkpoint.data["phases"]:
+            checkpoint.freeze(stations, source)
     print(f"officialStations={len(stations)} tiles={len(tiles)}")
 
     tile_results=[]

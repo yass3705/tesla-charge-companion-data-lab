@@ -3,7 +3,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from scripts.v9_bump_scheduled import classify_failure,decide
+from scripts.v9_bump_scheduled import SUPERSEDED,classify_failure,decide
 from v9_rebuild.failure_diagnostics import process_failure
 def diag(stderr):
     e=RuntimeError("outer")
@@ -11,13 +11,25 @@ def diag(stderr):
     return e
 CURRENT={"created_at":"2026-12-24T08:00:00Z"}
 class BumpCheckpointDecision(unittest.TestCase):
-    def test_exact_legacy_checkpoint(self):
-        p={"status":"checkpoint","runId":51365100299,"headSha":"a4dfaef6ce7921f667377a0644bbb6f144fe4f29","checkpointSha256":"dcd015511b66cb954f2e46a39c203d963454714c9703e12ba2bf496b7c751c5b","notBefore":0,"generationStartedAt":"2026-12-23T15:10:28Z"}
-        self.assertEqual(decide(CURRENT,p),"resume")
-        p["checkpointSha256"]="a"*64
-        self.assertEqual(decide(CURRENT,p),"skip_review_hold")
+    def test_reviewed_state_is_replaced_once(self):
+        p={**SUPERSEDED,"resumeEligible":False,"generationStartedAt":"2026-12-23T15:10:28Z"}
+        for day in ("2026-12-25","2026-12-28"):
+            self.assertEqual(decide({"created_at":day+"T08:00:00Z"},p),"fresh")
+        for k,v in (("checkpointSha256","a"*64),("runId",1),("notBefore",9),("failureKind","graphql_error_review")):
+            self.assertEqual(decide(CURRENT,{**p,k:v}),"skip_review_hold")
+        done={"status":"complete","generationStartedAt":"2026-12-25T08:00:00Z"}
+        self.assertEqual(decide({"created_at":"2026-12-26T08:00:00Z"},done),"skip_recent_complete")
+    def test_classified_lines_are_the_real_raises(self):
+        root=Path(__file__).resolve().parents[1];src=(root/"scripts/v9_bump_scheduled.py").read_text()
+        for name,text in (("bump_graphql_national_tariffs.py","map incomplete"),("bump_graphql_national_tariffs.py","tariff phase incomplete"),("bump_tcc_ready_france.py","Variable tariff parser failures")):
+            rows=(root/"scripts"/name).read_text().splitlines()
+            n=[i for i,l in enumerate(rows,1) if "raise RuntimeError(" in l and text in l]
+            self.assertEqual(len(n),1);self.assertIn(f'("{name}",{n[0]},"main")',src)
+    def test_unknown_wording_is_named_and_held(self):
+        proof=classify_failure(diag('  File "scripts/bump_tcc_ready_france.py", line 192, in main\nRuntimeError: x'),{"notBefore":0})
+        self.assertEqual((proof["failureKind"],proof["resumeEligible"]),("tariff_wording_review",False))
     def test_ordinary_incomplete_retains_scope(self):
-        e=diag('  File "scripts/bump_graphql_national_tariffs.py", line 425, in main\nRuntimeError: arbitrary raw content')
+        e=diag('  File "scripts/bump_graphql_national_tariffs.py", line 443, in main\nRuntimeError: arbitrary raw content')
         proof=classify_failure(e,{"notBefore":0})
         self.assertEqual(proof["failureKind"],"tariff_units_incomplete")
         self.assertTrue(proof["resumeEligible"])
