@@ -1,54 +1,147 @@
-## 23 décembre 2026 — reprise des trois collectes de tarifs fixes France
+# Journal de la mémoire technique
+
+Entrées append-only, datées, de la plus récente à la plus ancienne, avec liens vers les documents et commits sources. L'historique exhaustif du code reste dans Git (`git log`) et dans les changelogs propres aux dépôts ; ce journal consigne les passages de relais et décisions transverses. L'état en vigueur est dans [CURRENT.md](CURRENT.md). Dans les entrées d'octobre, les mentions de `CURRENT.md` visent les relevés désormais conservés dans [l'archive](archive/CURRENT-2026-10.md).
+
+**Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
+
+## 2026-12-24 — remise en ordre de la mémoire
+
+- `CURRENT.md` empilait 953 lignes de relevés successifs, dont des statuts d'octobre dépassés. Il ne garde que l'état en vigueur ; les relevés d'octobre sont conservés dans [l'archive](archive/CURRENT-2026-10.md), sans les blocs déjà recopiés mot pour mot dans ce journal.
+- `HISTORY.md` : ordre chronologique et titres unifiés. Trois paragraphes rangés sous la mauvaise date ont été replacés : départ REVE du 10/12, bilan des collectes du 18/10, validation IZIVIA du 12/10.
+- État corrigé après relecture GitHub : Production #298 à `d0863ac8`, avec rétention et premier consommateur (au lieu de `600e563`) ; référence suisse servie datée du 15/10 ; flux ouverts britanniques du 23/12 ajoutés ; IRVE France séparée d'Electra Direct.
+- Documentation seulement : aucune collecte, aucun changement de code, de prix ou de publication.
+
+## 2026-12-24 — État technique TCC consolidé
+
+- Electra eMSP : 302 offres ajoutées, 23 prises rétablies, 104 458 offres en ligne. Data Lab #480 revue hebdomadaire fusionnée ; Production #298 writer prospectif en brouillon, rétention et consommateur à compléter.
+- Bump 220 tarifs équivalents + 1 nouveau validés (#51634319712), La Borne Bleue +8 prises, Ze-Watt correctif source fusionné sans recette réelle suivante. IZIVIA FAST #297 conserve la grille complète avec cap en recette pour le moteur Codex.
+- IRVE FR, Italie et Allemagne inventaires actualisés ; REVE enchaîne et publie les lots, Electroverse 60,5 % avec reprise source détenue par Yassine et consommation indépendante des lots sauvegardés. État de chaque CPO, preuves, priorités et tâches restantes dans [CURRENT.md](CURRENT.md), section 24 décembre.
+
+## 2026-12-23 — Reprise des trois collectes de tarifs fixes France
 
 La garde historique de Bélib, core FR et watch FR bloquait sur la deuxième tentative du 3 décembre malgré trois jobs sources réussis. Le correctif distingue l'identité/numéro de tentative et les preuves exactes d'upload; trois archives historiques sont explicitement attestées, sans les qualifier de fraîches. [Recette verte #51349475983](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51349475983), 16 tests et trois ZIP restaurés en recette hors ligne, aucune acquisition. Voir [preuves et suite](../docs/v9-rebuild/evidence/fr-fixed-history-repair-20261223.md). L'activation n'affecte que les trois pins FR; prochaine vérification native nécessaire.
 
-## 10 décembre 2026 — réarmement après un départ du contrôleur
+## 2026-12-23 — FR fixed-core historical recovery, Lidl Plus scope
 
-### 15 décembre 2026 : lecture directe du manifeste Tesla
+- Run #51352128081, only FR fixed sources, first attempt on main af4169c. Core job158650221347 success, collection17670633257 (set73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1), proof17670638154. Watch/Bélib source execution failed; no replacement or retries. Core artifact is an immutable verified parent only, not a proof of Lidl Plus active rate: old HTML stripping lost crossed-price semantics.
+- Public Lidl Plus FAQ https://www.lidl.fr/c/e-mobilite-faq/s10037617 states current promotional rates after crossed-out standard prices; the bank card/direct standard page is separate. Corrected source parser retains the bounded visible Plus scope and exact hash, checks only scoped dynamic rates, records previous/current values and refuses missing or ambiguous scope. No price constant in implementation; no provider call in CI.
+- Offline CI #51353639144 passed on da7a88d2e869fb5854239c6783fe0b8ff393c491: 16 history tests, 6 parser tests, public safety, actual old ZIP/proof integrity and offline new-schema continuation. The one reviewed migration verifies original wrapper fingerprint only for exact successful FR core archive, then seals new output using current registry. Scheduled parent selects latest source-specific accepted generation. Production data unchanged by this pin; next natural acquisition required. ES and FR watch/Bélib pins unchanged.
+
+## 2026-12-23 — BFC duplicate source group replaced by same-run evidence
+
+BFC historical group failed #51294702955 while the six independent native operator sources (SDEY, SICECO, SIEEEN, TDE90, SYDED, SIED70) all succeeded in #51106565351. The individual manifests cover the same BFC/SYDED official tariff pages and all scoped validated tariff policy fields, plus SIED70 complete official grid and subscription/fee conditions. Offline #51353989739 verified six native exact jobs, artifacts, CRC/file/digest, official manifest fingerprint, source times, and rejected injected independent failure or expired archive without losing other successes. Replace redundant daily provider group 02:49 UTC with evidence-only daily check after 08:53 UTC individual collections. It makes zero provider calls, produces only a proof artifact, fails on missing/changed/unverified source and retains other successes independent of unrelated matrix failures. No source-specific acquisition cadence changed. No TCC publication in this patch.
+
+## 2026-12-23 — FR fixed watch independent evidence and exact recovery parent
+
+The old watch native job #158650221116 of #51352128081 failed after actual acquisition, generic wrapper hid exact reason. Independent official public pages now show Dream .59 headline with no specified overstay amount, Mobive tariff by department, Sorégies station-specific tariffs and new -20% commercial offer; no old universal rate newly asserted. The patched watch retains independent verified unchanged source JSON and hashes, records exact bounded HTTP status or source-contract hold, and retains no importable collection on incomplete group. Exact old artifact #15687844408 migrates only its verified registry fingerprint. Offline #51356971121 validated 3 watch fixtures including independent 429 failure, 16 history fixtures, real archive, no provider calls. Scheduled pin b00cfe6d13d68cce3b39dadb635961ddc0d0e690 and safe partial artifact upload on failure; source calls and cadence unchanged. Partial evidence is not tariff publication: complete scoped admission still required; no immediate retry.
+
+## 2026-12-23 — Bélib recurring official source dynamic PDF cells
+
+Actual official PDF run #51356411496 retained public layout artifact17672074006 after bilingual booking shape mismatch; offline #51357372017 independently qualified exact retained cells/artifact17672399260 (no repeated source request). Charging effective 7 Dec 2026, booking 2 Jun 2025, updated Flex energy/connected time applies to exact eligible Paris EVSE only; production writer independently verified the scoped update. Durable source f570af16097d50a5ec4e5afb6520a4e9f8847086, offline CI #51358882719 green (old/new table fixtures, actual replay, full source/station chain, refusal and scoped parent provenance). No fixed old tariff constants: PDF cell authority, dynamic dates, separate parsed offer/FAQ annual plan fee, reservation, preauthorization, outbound roaming, connected-time and exact IRVE checks. On provider refusal no retry; preserve qualified independent charging/booking scope and do not emit importable full collection. Full source retains old canonical files plus out/belib/pdf-scoped receipt and bbox, with exact source evidence digests; partial failure artifact contains same scope and saved previous proof/run. Parking excluded, no source call/cadence increase. Activate only FR:Bélib weekly pin.
+
+## 2026-12-21 — Cadences nationales isolées
+
+IT 04:17 UTC PUN, DE 05:43 UTC BNetzA. Dispatch main ou schedule. Conserver le dernier artefact réussi, sans publication ni prix réattribués. Index IT PUBLISHED, AVAILABLE/CHARGING/RESERVED, connecteur TCC et puissance positive. Le fichier national PUN complet du collecteur reste distinct. Le registre DE est comparé par empreinte à la précédente réussite ou au CSV certifié du 8 décembre. Aucune suppression implicite.
+
+PUN #50846708452 — Un détail de moins que les clés énumérées malgré 832 groupes réussis. Reprise ciblée sur un groupe maximum. Une sortie partial conserve missing.json sans remplacer le dernier complet. Aucun retrait automatique.
+
+PUN #50848160027 — HTTP 404 sur la seule reprise ciblée. Tracer ce cas en sortie partial, sans retrait. Maintenir les autres erreurs bloquantes.
+
+## 2026-12-21 — Relais du pilote France du 21 décembre
+
+Sur la branche historique uniquement, transmettre le SHA du contrôle fr-live-20261221-01 en entrée parent. Comparaison du journal et du contrôle avant réservation, reprise des seuls manquants, sans nouvel inventaire. Le job de relais isolé ne reçoit aucun accès fournisseur. Après relecture, il envoie un workflow_dispatch au même ref si des sites restent en file. Arrêt sur accès refusé, dérive de révision ou pause supérieure à cinq heures (reprise manuelle après échéance). Les différés restent séparés. Aucun export vers TCC. Modèle scripts/ev_fr_relay.yml.in à épingler au SHA de main testé.
+
+## 2026-12-21 — Reprises et coordonnées
+
+Runs 50780739957 et 50781367254. Journal bb524fb5427b25bb29ea5a9576b7f8e6df640825, 282 emplacements distincts, 1 293 EVSE et 1 650 connecteurs. Les coordonnées imbriquées sont des indices de site uniquement. Revue indépendante sur IRVE 50764863898, aucune attribution automatique. Quand un départ commence sur des paginations en attente, il termine ces reprises sans ouvrir une nouvelle tranche de sites. Trois sites à reprendre après le lot 7.
+
+## 2026-12-21 — Reprise du 21 décembre — run 50778345136
+
+Inventaire neuf relu, 568 tuiles. Segment 1 interrompu après 71 détails complets, 9 paginations et 5 sites sans réponse après 20 secondes. Reprise manuelle limitée au parent Git et reçu vérifiés. Délai réseau historique des détails rétabli à 45 secondes. Aucun redémarrage de l’inventaire ni levée d’un arrêt HTTP. Le départ exige la branche historique admise par l’environnement, avec main épinglé.
+
+## 2026-12-21 — Accès historique France
+
+Autorisation de collecte automatisée confirmée par le propriétaire. Profil historique épinglé, environnement existant, identification Data Lab sans imitation mobile. Inventaire neuf sur les 568 tuiles historiques. Détails pilotes uniquement à l’intérieur du rectangle 48,4–49,3 N et 1,5–3,1 E avec position unique. Autres observations conservées pour contrôle géographique ultérieur. Deux segments maximum après inventaire, 60 requêtes maximum chacun. Une revue ne vaut ni admission de prix ni publication. Aucune couverture nationale présumée.
+
+## 2026-12-21 — draft/fr-review-hook
+
+Après relecture Git de chaque lot de détails, revue G5 cumulative sur le dernier pointeur v9-public-data vérifié, reçu IRVE accepté et empreintes concordantes. Le contrôle Git conserve version par reçu, provenance, compteurs et empreinte des décisions. Une revue indisponible reste en attente et les lots sont réexaminés au passage suivant. Aucune offre chargée ou écrite par cette revue, aucun alias ou groupe auto-certifié. Les preuves de groupe, contrats et opérateurs restent à fournir pour attribuer un tarif. Profil fournisseur non enregistré, aucun démarrage réel.
+
+## 2026-12-21 — Entrée Electroverse France
+
+PR #415. Le profil fixture exerce la chaîne de collecte avec réponses synthétiques. Aucun profil fournisseur vérifié enregistré. Voir FR_HISTORY_OUTPUT.md. Aucun changement de publication TCC.
+
+## 2026-12-21 — Revue G5 et tarif par groupe
+
+PR #415, FR_HISTORY_OUTPUT.md. Les prises sans code peuvent partager une politique intégralement prouvée dans un groupe exhaustif sans hériter d’identité ou de statut. Tests isolés uniquement.
+
+## 2026-12-21 — Raccordement FR hors réseau
+
+Voir FR_HISTORY_OUTPUT.md, branche draft/fr-fresh-bridge. Inventaire neuf simulé uniquement. Aucun import ou appel réel.
+
+## 2026-12-21 — Sortie historique Electroverse FR
+
+Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. Journal Git dans Data Lab. Mode collect fermé en attente de preuve d’accès fournisseur. Mode verify-storage réservé aux données fictives.
+
+## 2026-12-15 — Lecture directe du manifeste Tesla
 
 Le premier import GitHub a été interrompu par la limite REST anonyme avant toute écriture. L’importateur lit désormais le manifeste public GitHub comme fichier, puis vérifie la référence immuable et l’empreinte du catalogue. Sept tests et un import réel en copie locale réussis ; le site n’est pas redéployé par ce flux.
 
-
-## 15 décembre 2026 : transfert Tesla Mac vers Data Lab
+## 2026-12-15 — Transfert Tesla Mac vers Data Lab
 
 Rétablissement du workflow indépendant d’import du catalogue Tesla validé, manuel ou planifié. Le lot France du 15 décembre a passé en copie locale les contrôles d’intégrité, de sûreté publique et de réimport sans changement (1 185 stations au total). L’importateur ne modifie que le catalogue et son manifeste ; pas d’acquisition fournisseur ni de déploiement du site. Vérifier le manifeste `data/tesla/mac/last-good.json` et l’exécution GitHub avant de considérer le transfert effectif.
 
+## 2026-12-10 — Réarmement après un départ du contrôleur
 
 Le départ d'installation a ajouté cinq pages sur REVE. Aucun événement de fin n'a été observé pour ce lot déclenché par le bot. Le contrôleur suit donc aussi son propre enfant pendant une fenêtre bornée, sans relancer la collecte, jusqu'au reçu vérifié qui permet d'armer la minuterie. Si l'enfant n'est pas prouvé, aucun nouvel envoi. Le quota et le verrou existants restent inchangés.
 
-## 10 décembre 2026 — réarmement REVE après un lot vérifié
+## 2026-12-10 — Réarmement REVE après un lot vérifié
 
 Le contrôleur peut armer la minuterie existante quand il reçoit un état d’attente d’un lot ayant ajouté des pages. Une fin de lot REVE vérifiable peut réveiller le contrôleur, sans modification du cron ni du quota. Le réarmement exige un parent et une génération vérifiés, une file lisible et l’absence de minuterie concurrente ; le premier timer par parent est seul admissible. Le contrôle du quota est répété à son réveil. Aucun changement de collecte, de publication ou des permissions. Deux lots autonomes et le réarmement suivant restent à prouver après intégration ; l’objectif demeure vingt avancées en 24 h et un renouvellement complet.
 
-## 9 décembre 2026 — contrôle de file REVE
+## 2026-12-09 — Contrôle de file REVE
 
 La deuxième minuterie s’est arrêtée devant une file GitHub incertaine ; le contrôleur existant a ensuite fait avancer la collecte (48367892876). Le relais reteste la file en lecture seule sur une fenêtre bornée, sans relancer un dispatch dont l’acceptation serait incertaine. Autonomie durable non encore attestée.
 
-## 9 décembre 2026 — réarmement REVE explicite
+## 2026-12-09 — Réarmement REVE explicite
 
 La première minuterie a bien expiré, mais le lot [48330022913](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/48330022913) avait déjà avancé via le contrôleur existant. La minuterie n'a pas doublonné l'appel ; aucun prochain réarmement n'a été observé. La correction candidate réarme par un dispatch GitHub explicite seulement après vérification de la filiation, de la progression et du dernier reçu. La collecte et ses garde-fous demeurent inchangés. Validation de deux lots consécutifs et renouvellement complet encore requis.
 
-## 8 décembre 2026 — préparation des imports planifiés
+## 2026-12-08 — Préparation des imports planifiés
 
 Le job de préparation échouait sur `matrix_checkout` avant de lire les artefacts. Les références spécifiques Espagne et Connected Kerb passent dans les lignes de matrice. Le lecteur épinglé reproduit l’échec avant correction et reconnaît 109 routes après correction. [Incident REVE en aval de la collecte](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47940235689/job/147051966818).
 
-## 7 décembre 2026 — collectes programmées
+## 2026-12-07 — Validation des collectes programmées
 
-Les PR #375 à #383 rétablissent les collectes validées et améliorent le diagnostic de l’indisponibilité Kilowatt. Les exécutions et limites sont consignées dans [CURRENT.md](CURRENT.md).
+Les PR #375 à #383 rétablissent les collectes validées et améliorent le diagnostic de l’indisponibilité Kilowatt.
 
-## 7 décembre 2026 — offre carte Charge+ vérifiée
+Collectes Data Lab validées avec les sources en ligne et les références installées sur main. Les essais WAAT et Espagne ont repris respectivement le parent vérifié de l’incident et la génération initiale signée. Aucun de ces essais ne publie de snapshot Production.
+
+| Source | Résultat et preuve |
+|---|---|
+| Electra | Collecte complète dans le budget de 45 minutes. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929937854) |
+| Connected Kerb | Pagination avec respect de Retry-After, comparaison des références multiples indépendamment de leur ordre. Les conflits réels et les références manquantes bloquent toujours. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47935826688) |
+| Espagne | Continuation des cinq opérateurs depuis le parent signé, avec historique des changements. Eranovum distingue horaires et puissances, Zunder exige le prix à la station et à l’heure de recharge. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47935951229) |
+| WAAT | Collecte dérivée réussie avec PyYAML et playwright-core 1.55.0 sur le parent de l’incident. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936320600) |
+| Qovoltis | Conditions Nomad vérifiées via le PDF lié par le site officiel. Le paiement sans compte est attesté sur Qobox E équipée du terminal. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936617001) |
+| SIGEIF | Le collecteur actuellement épinglé lit la grille du gestionnaire en PDF. La dépendance pdftotext rétablit sa validation intégrale. [Exécution](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47937236337) |
+| TotalEnergies et Delmonicos | Offre carte Charge+ vérifiée et tarif Orne confirmé à 0,35 EUR TTC/kWh. [TotalEnergies](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790) et [Delmonicos](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47930433705) |
+| Kilowatt | L’accueil et les deux routes officielles renvoient 404. La chaîne conserve le code HTTP et bloque les produits dérivés jusqu’au retour d’un inventaire vérifiable. [Disponibilité](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47936992355) |
+| REVE | Reprise vérifiée, prochaines pages 166 pour les tarifs et 111 pour le statut. Génération partielle. [Reçu du lancement](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47928847965) |
+
+## 2026-12-07 — Offre carte Charge+ vérifiée
 
 La page officielle affiche la carte à 9,90 EUR au lieu de 19,90 EUR jusqu’au 31 décembre. Le collecteur reconnaît cette offre de décembre, conserve la séparation des tarifs directs et valide le reste du contrat archivé. [Collecte complète vérifiée](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47929614790).
 
-## 7 décembre 2026 — délai de collecte Electra
+## 2026-12-07 — Délai de collecte Electra
 
 Le job Electra du [run 47864543045](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47864543045) a été annulé après 25 minutes. Le délai du job passe à 45 minutes pour laisser au collecteur ses 40 minutes et permettre la conservation du diagnostic. La réussite de la collecte reste à vérifier sur la révision corrigée.
-
-# 18 octobre 2026 06:42 UTC — #333 : cinq workflows corrigés vérifiés, Electroverse en cours
 
 ## 2026-12-06 — Electroverse scheduled archive compatibility (pending native verification)
 
 [Daily run 47603720978](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/47603720978) stopped before any Electroverse request: the updated adapter rejected the previous collection fingerprint. The [compatibility commit](https://github.com/yass3705/tesla-charge-companion-data-lab/commit/74dfd7caf170bad1d083ecca9fbdabd7d26f3be1) allows only the exact archived daily collection from run 47475575155 (artifact 15913638215) to continue under the new adapter, with all byte and domain validation retained. ZIP integrity and real archive replay verified offline; three tampering checks rejected, 27 targeted tests passed. No supplier retry, cadence, access, or publication change. Next: prove the daily ALDI pre-join evidence on a new scheduled run; restore both previous pins if needed. No coverage claim until that proof.
+
+## 2026-10-18 — #333 : cinq workflows corrigés vérifiés, Electroverse en cours
 
 - **Code fusionné** : [#334](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/334) `cb41b1c` (Atlante, Zephyre, Suisse, IONITY), [#335](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/335) `8a48428` (nouveau cycle REVE), [#336](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/336) `f1f8d5f` (total des lignes REVE), [#337](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/337) `f056c9f` (quota inter-runs, aucun déclencheur push). 21 tests Python ciblés réussis sur main ; compilateur Zephyre sur nouveau snapshot : 16 profils, 133 EVSE exacts. Scan public avant publication réussi.
 - **Atlante** : [officiel #39104550167](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/39104550167) et [direct station #39104712486](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/39104712486) réussis. Sortie officielle publiée `a24d4ea` : ChargeBack non confirmé (`evidenceConfirmed=false`, valeurs de crédit nulles), tarifs Go officiels 0,29/0,42/0,49 EUR/kWh séparés du direct sans abonnement. Carte directe vérifiée : 170 stations FRATL, 1 463 connecteurs tarifés, zéro connecteur sans prix. Aucun crédit déduit du tarif de base.
@@ -59,7 +152,7 @@ Le job Electra du [run 47864543045](https://github.com/yass3705/tesla-charge-com
 - **Electroverse V1** : [run hebdomadaire #39097661647](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/39097661647) encore `chunk1 in_progress` depuis 04:36 UTC à 06:42 UTC ; aucun second dispatch. Audit local du manifeste pré-run existant : 128/128 shards, 22 818 stations égales au mapping, 117 292 connecteurs, zéro ID doublon, shard erroné, manque, extra ou hash invalide. Cela valide la base avant run, **pas** la consolidation du run hebdomadaire. Quatre chunks prévus : 6 000 + 6 000 + 6 000 + 4 818 ; vérifier leurs checkpoints et refaire l'audit après fin. PR #219 et prototype V2 #331 restent ouverts et non intégrés.
 - **Reste à faire** : surveiller l'avancement REVE sans doublon ni promotion ; contrôler le prochain run quota, puis la complétude finale des deux flux. Attendre les quatre chunks Electroverse, vérifier échecs par chunk, fraîcheur des 22 818 sélections et manifeste final ; corriger si nécessaire. Ne fermer #333 qu'après ces deux validations. Aucune modification Production, Stable ou Updater Test.
 
-# 18 octobre 2026 — reprise ciblée des six collectes (#333), validation en cours
+## 2026-10-18 — Reprise ciblée des six collectes (#333), validation en cours
 
 - Base Data Lab `5cc177afe642ca76fc36f71248f67357ffcb4d85` au début ; issue #333 lue. Les PR Electroverse #219 (filtre) et #331 (prototype V2) restent ouvertes et ne sont pas intégrées.
 - Atlante : le contrôle obligatoire ChargeBack 50 % dans `scripts/atlante_official.py` bloquait le workflow officiel #39029951811. L'extraction officielle locale du 18/10 a réussi avec les tarifs directs et abonnement vérifiés, `chargeback.evidenceConfirmed=false`, aucun crédit appliqué au tarif. Le workflow de tarif direct station #39017594363 avait réussi avant correction.
@@ -80,39 +173,42 @@ Le job Electra du [run 47864543045](https://github.com/yass3705/tesla-charge-com
 Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publics exacts (1 178 puis 1 179 stations), empreintes et provenances. Production #117 ajoute le constructeur épinglé et la validation candidate ; Pages PR #38765178210 réussie sans publication. Updater #19 a vérifié le secret existant sur une branche jetable : HTTP 403 au run #38764852818, sans changement de Data Lab main. Updater #20 reste ouverte et non fusionnée ; Mac/Stable actuels intacts. Le transfert automatique, la publication Production actualisée et le retrait Stable attendent une autorisation inter-dépôts vérifiée.
 
 ## 2026-10-15 — Limite vérifiée du handoff Tesla/Mac
+
 - Dans un worktree isolé d'Updater Test `425b4fca`, `src.exporter_global_v6` a été exécuté avec le catalogue Stable public courant (1 179 stations, 11 pays) comme baseline ; arrêt immédiat `RuntimeError: Groupe incomplet: BE-001`. Aucun fichier distant, secret, runner ou workflow Mac modifié, aucun candidat publié. `lot_publish.py` garde Stable comme source/cible et `dispatch_v9_preview.py` épingle son SHA ; dernier lot Mac #37962729987 du 9 octobre réussi. Le transfert du catalogue courant exige un handoff de l'artefact validé après lot, non une reconstruction depuis les seuls groupes versionnés. Verdict global inchangé : migration technique incomplète.
 
 ## 2026-10-15 — Déclencheurs Updater Test et watchdog Production
+
 - Updater Test #18 `425b4fca` : 70 anciens `push` non-Tesla retirés, dispatch/archives gardés ; parité CI #38760123825 réussie ; seuls maintenance et contrôles sur PR ont encore des déclencheurs automatiques. Tesla/Mac inchangé.
 - Stable #149 `13ea0d0e` : le site V8 reçoit les taux FX validés du Data Lab, run #38759917864, Pages #38760000686 et SHA public `56b8c401` vérifiés. Production #116 `5ebd408a` contrôle désormais Pages V9, run #38760506831 réussi ; Stable #150 `39f3097d` conserve l'ancien watchdog en manuel. L'export Tesla/Mac courant via Stable reste la dépendance de transfert prioritaire.
 
 ## 2026-10-15 — Transfert des compilations Suisse et relais IRVE Stable
+
 - Data Lab #318/#319, source suisse brute `5058290c` et runs #38758459777/#38758672942 réussis ; Production #114 `09b384a1`, compilateur CH épinglé hors ligne, run #38758717393 réussi. Stable #147 `cb5fb8c1` retire cron/push CH avec dispatch et archives conservés. Le candidat CH reste distinct du snapshot publié : 15 anciens EVSE absents de la source brute actuelle, 51 nouveaux ; aucune offre d'un EVSE commun supprimée.
 - Stable #148 `8bdc42e6` retire cron/push du relais IRVE ; Data Lab collecte encore, Production #104 et Pages valident le dernier lot épinglé. Les 449 BUMP de la génération nationale plus récente restent une anomalie de source séparée. FX/Pages/Tesla sync Stable restent actifs pour son site et le transport Mac ; migration technique globale toujours incomplète.
 
 ## 2026-10-15 — Publication V9 Production et delta de migration
+
 - Data Lab #312–#315 ont conservé des lots validés Italie, FX, France et le socle historique 0a6 ; Production #104/#110–#112 les consomme. Build #38755773180 réussi ; publication Pages Production #38756331049 réussie sur `29b0ae54`, shell et manifeste publics vérifiés (`2026-10-15-v9-datalab-baseline-candidate`, 2 463 fichiers). Stable Pages et Cloudflare inchangés.
 - Data Lab #316 fusionnée `fc3cfd2e` : cron suisse et garde last-good, CI PR #38757135676 réussie. Stable #146 fusionnée `be4cfbd9` : seul le cron/push DOT-NL est retiré, dispatch et données historiques conservés. Le cron suisse Stable reste actif en attendant une validation de consommateur CH.
 - Restent le relais Tesla/Mac vers Stable, le constructeur CH, les workflows nécessaires au site Stable et les incidents de collecte Electroverse/REVE. La migration technique demeure incomplète ; prochaine étape Tesla/Mac consommateur, sans toucher à son acquisition.
 
-## 2026-10-15 — transfert Ze-Watt, REVE et Zephyre ; extinctions ciblées
+## 2026-10-15 — Transfert Ze-Watt, REVE et Zephyre ; extinctions ciblées
 
 - Updater Test #14/#15/#16/#17 fusionnées : preuve Ze-Watt, retrait des déclencheurs Ze-Watt/Electroverse/REVE, dispatch historiques et Tesla/Mac conservés. Stable #143/#144 fusionnées : cinq miroirs V8 et Ze-Watt manuels seulement ; Pages Stable maintenu.
 - Data Lab #309 fusionnée (`8f7754c7`) avec seed REVE validé `d5bff031`; Production #105/#107/#108 fusionnées jusqu'à `3216c317`, build Espagne épinglé, parité et Pages en validation sans déploiement. REVE API 429 reste incident externe.
 - Data Lab #310 fusionnée (`0b358fcf`) : Zephyre ePowerDirect et offre exacte épinglée ; refresh #38750594661 réussi. Production #109 fusionnée `e799be46` après CI de développement et Pages réussie (sans déploiement) ; Stable #145 fusionnée `3aba11c3`, cron/push retirés et dispatch de rollback conservé. Aucune formule de prix modifiée.
 
-## 2026-10-15 — reprise différentielle du développement Codex
+## 2026-10-15 — Reprise différentielle du développement Codex
 
 - Session Codex locale retrouvée : dernier chantier OZECAR/Electroverse/REVE. OZECAR #308 déjà fusionnée avec deux runs Data Lab réussis ; cron Updater Test retiré via #13, fallback manuel gardé. Les anciens worktrees Production n'ont aucun commit unique en avance sur main. Reprise indépendante de Data Lab #301 au SHA `11617312b` : comparaison exacte EVSE/station/puissance Stable épinglé contre candidat PUN, rapport en artefact, sans tarif ni cutover. Tests locaux 2/2, CI #38734681101 en cours au dernier relevé. Blocages : 2 314 anciens IDs absents de PUN, 18 divergences de puissance à qualifier ; France #104 et REVE/Electroverse laissés à leurs chantiers spécifiques.
 
-## 2026-10-15 — migration non-Tesla : OZECAR en PR, Electroverse et REVE qualifiés
+## 2026-10-15 — Migration non-Tesla : OZECAR en PR, Electroverse et REVE qualifiés
 
 - Electroverse France déjà collecté dans Data Lab avec runs quotidiens et hebdomadaires réussis ; overlay filtré bloqué par le recensement de statuts #219. PR Data Lab #308 au SHA `f38fedbe7` migre OZECAR national avec projection publique et tests, sans supprimer Updater Test ni publier. REVE progresse à 403/468 pages tarifs, 269/454 statuts puis rencontre HTTP 429 au curseur 404 ; checkpoints préservés. Rapport différentiel, mémoire et issues mis à jour ; aucun prix ou snapshot Production modifié.
 
 ## 2026-10-15 — France IRVE #104 : origine des 449 EVSE BUMP établie
 
 - 449/449 identifiants retrouvés dans le CSV national brut de même SHA que la génération Data Lab du 15/10 ; disparition au rebuild du 11/10 à SHA source inchangé, par le filtre EF/Type 2/CCS (`d89b0ebf6`). 373 sans prise déclarée, 76 avec seule prise « autre » ; aucune activité dynamique explicite. Rapport individuel versionné sur #104. Le filtre et le validateur BUMP sont conservés ; la qualification source/CPO des prises et de l'activité bloque toujours le canary. Aucun nouveau run ni changement tarifaire.
-
 
 ## 2026-10-15 — France IRVE #104 : blocage BUMP confirmé par CI unique
 
@@ -134,29 +230,37 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - Le run Production #38506877130 compare deux générations incompatibles (48 058/165 792 contre 49 185/165 129). PR #104 mise à jour au SHA `834101c` avec pin Stable de même génération, builds comparatifs stricts et diagnostic préalable ; CI #38722672261 en échec sur collision Belib déjà présent dans la nouvelle génération ; preuve Production `19d53c0`. Source détaillée : `docs/FRANCE_IRVE_HANDOFF_2026-10-15.md` sur la branche Production #104. Aucun cutover, déploiement ou extinction Stable. Prochaine action : conclusion CI et preuve de parité métier.
 
-## 2026-10-13 — B01 Electric 55 identifiée ; frontière de clôture EnergyVision
-
-- Preuve E55C Place Lully enrichie avec borne B01, EVSE exact `FR*55C*EFR78210*P21PL*0` et 22 kW ; les conditions de déclenchement du parking restent non établies, donc aucune promotion tarifaire V9 pour ce point. EnergyVision Production #94/#95 et CI main #38448522469 vérifiées : 778 tarifs Direct calculables dans le candidat, grilles complexes non résolues, déploiement public non déclenché. Voir [état courant](CURRENT.md).
-
-## 2026-10-13 — rationalisation des GitHub Actions historiques
-
-- Règle confirmée : updater-test réservé au Tesla/Mac historique, Data Lab canonique pour CPO/eMSP ; supprimer seulement les doublons vérifiés.
-- 92 workflows historiques recensés ; 8 YAML non-Tesla supprimés dans updater-test (Electroverse bootstrap, Greenspot, GOFAST, Swisscharge, CPO counts Suisse, PowerUp, target CPO full/second pass). 84 restants et prochaines vérifications documentés dans [l'audit](../docs/updater-test-data-lab-workflow-migration-audit-2026-10-13.md). Aucune modification des workflows Tesla.
-
-# Journal de la mémoire technique
-
 ## 2026-10-15 — Ze-Watt et déclencheurs Electroverse historiques
 
 - Updater Test [#14](https://github.com/yass3705/tesla-stations-updater-test/pull/14) fusionnée `cb1ff4bf` après le run #38738305550 ; [#15](https://github.com/yass3705/tesla-stations-updater-test/pull/15) fusionnée `c243b555`, supprime le seul déclencheur automatique Ze-Watt historique. Data Lab conserve le collecteur planifié et les offres compilées ; archives et dispatch privé préservés.
 - Updater Test [#16](https://github.com/yass3705/tesla-stations-updater-test/pull/16) fusionnée `3111b462`, retire les déclencheurs `push` des sélecteur et rafraîchisseur Electroverse historiques. Collectes quotidiennes et hebdomadaires Data Lab déjà validées ; overlay EVSE #219 reste soumis à son gate de statuts. Aucun changement Tesla, secret, prix, snapshot Production ou publication.
 - Distinction explicite : ces retraits de déclencheurs ne prouvent pas l'autonomie Espagne/Italie/France ni la publication V9. REVE mensuel vers Stable, France #104 et publication Stable restent opérationnels. Voir `CURRENT.md` pour la prochaine étape.
 
+## 2026-10-13 — B01 Electric 55 identifiée ; frontière de clôture EnergyVision
+
+- Preuve E55C Place Lully enrichie avec borne B01, EVSE exact `FR*55C*EFR78210*P21PL*0` et 22 kW ; les conditions de déclenchement du parking restent non établies, donc aucune promotion tarifaire V9 pour ce point. EnergyVision Production #94/#95 et CI main #38448522469 vérifiées : 778 tarifs Direct calculables dans le candidat, grilles complexes non résolues, déploiement public non déclenché. Voir [état courant](archive/CURRENT-2026-10.md).
+
+## 2026-10-13 — Rationalisation des GitHub Actions historiques
+
+- Règle confirmée : updater-test réservé au Tesla/Mac historique, Data Lab canonique pour CPO/eMSP ; supprimer seulement les doublons vérifiés.
+- 92 workflows historiques recensés ; 8 YAML non-Tesla supprimés dans updater-test (Electroverse bootstrap, Greenspot, GOFAST, Swisscharge, CPO counts Suisse, PowerUp, target CPO full/second pass). 84 restants et prochaines vérifications documentés dans [l'audit](../docs/updater-test-data-lab-workflow-migration-audit-2026-10-13.md). Aucune modification des workflows Tesla.
+
 ## 2026-10-13 — EnergyVision BE : supplément Direct V9 à 778 PDC, Lully 22 kW confirmé
 
 - [Production #94](https://github.com/yass3705/tesla-charge-companion-production/pull/94) fusionnée : 3 795 PDC source EnergyVision, 776 offres directes simples à identité exacte dans le nouveau candidat de développement `2026-10-13-be-energyvision-official-cpo-candidate`. [Production #95](https://github.com/yass3705/tesla-charge-companion-production/pull/95) fusionnée `77d56025`, deux PDC supplémentaires à 0,37 €/kWh + 2,04 €/session, oracle de 20 kWh = 9,44 €. Total 778 Direct calculables ; les grilles conditionnelles/minutes sans validation restent indisponibles ou incalculables, sans faux tarif. CI PR [38445027765](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38445027765) verte ; vérifier la [CI main 38448522469](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38448522469). Aucune publication du candidat.
 - Electric 55 Place Lully : 22 kW ajouté à la preuve de portail par confirmation utilisateur ; PDC exact et nature du parking non prouvés, pas de propagation au réseau.
 
-## 2026-10-13 — extraction nationale eMSP par checkpoints engagée
+## 2026-10-13 — Détails UK Electroverse : pagination et contrainte GraphQL
+
+- [Data Lab #276](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/276) et [#277](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/277) fusionnées : collecte par PK bornée, seulement prises normale/Type 2/CCS et pages EVSE complètes ; CI [38444424081](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444424081) et [38444768491](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444768491) vertes.
+- [Run source 38444899024](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444899024) : 10/10 lieux, 181 EVSE admissibles, trois appels GraphQL ; [run 38445079323](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38445079323) : lot de 100 interrompu à l'offset 60 par cinq erreurs GraphQL 200 ; [run 38445474465](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38445474465) : mêmes cinq PK valides dans un run isolé. Limite officielle inconnue ; nouvelle garde à une relance transitoire, trente appels maximum et sauvegarde partielle avec offset de reprise. Artefacts de 10 et cinq PK conservés sans attribution EVSE/CPO ni prix. Aucun pin ni Pages modifié.
+
+## 2026-10-13 — Listing UK Electroverse autour des CPO connus terminé
+
+- Après Data Lab #269–#271, onze lots logiques de tuiles (douze artefacts, car un lot londonien a été scindé) ont terminé avec succès : 415/415 tuiles semences, 42 322 PK distincts, aucune tuile résiduellement tronquée. Le plafond observé de 10 000 points sur une tuile a imposé la subdivision ; la zone dense livre 16 872 PK. [Audit](../reports/emsp-national/electroverse-uk-tile-audit.json).
+- Rapprochement géographique **préparatoire** : 24 448 PK à ≤250 m des 19 239 sites CPO admissibles ; 17 591 avec plusieurs CPO proches ; 17 874 sans site semence proche. [Rapport](../reports/emsp-national/electroverse-uk-coarse-candidates.json). Aucun de ces PK n'est une offre tarifaire ni une jointure EVSE validée. Étape suivante : détails GraphQL par lots bornés, puis contrôle prise normale/Type 2/CCS, EVSE et prix. Aucune publication Production/Pages/Cloudflare.
+
+## 2026-10-13 — Extraction nationale eMSP par checkpoints engagée
 
 - Electra NL : collecte source des pages mondiales 0–59 sur 3 230 attendues, 4 548 lieux NL et 4 476 occurrences EVSE jointes par ID/GPS avec prise normale/Type 2/CCS ; 4 474 ID distincts. Deux répétitions et couverture incomplète restent à résoudre. Electroverse UK : 19 239 lieux CPO éligibles issus de huit sources forment une file de découverte nationale, sans présumer d'une offre eMSP. Scripts, workflows manuels, empreintes et limites détaillés dans `docs/v9-emsp-national-staging-2026-10-13.md`. Aucun tarif ni snapshot V9 promu, aucun déploiement.
 
@@ -164,8 +268,7 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - [Data Lab #267](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/267), fusion `658b0852`, [CI #38436662460](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38436662460) verte : **248 stations / 817 PDC à source TTC kWh simple**, dont **778 à état positif**, avec arithmétique de preuve indépendante. L'applicabilité EVSE et le prix checkout restent non confirmés, donc **0 tarifs V9 promus**. Rapport [preuve EnergyVision](../docs/integrations/energyvision-simple-kwh-proof-audit-2026-10-13.md). Aucun nouveau pin ni déploiement.
 
-
-## 2026-10-13 — pilotes eMSP internationaux limités aux prises admissibles
+## 2026-10-13 — Pilotes eMSP internationaux limités aux prises admissibles
 
 - [Data Lab #264](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/264) fusionnée `c182a73aaedf62a9300699a5f6d2de43ed29dabf` après [CI #38436011014](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38436011014) verte : filtre explicite prise normale/Type 2/CCS dans les scripts Electra NL et Electroverse UK, tests de rejet CHAdeMO/Type 1, et rapport Electra NL renouvelé. Deux EVSE Type 2 exacts/GPS du lieu Electra `fae3d27f-4a75-4824-bf52-a1853729b4fe` validés comme échantillon d'identité et de grille source ; voies eMSP 0,61 €/kWh et Direct 0,605 € TTC/kWh séparées. [Run Electroverse UK #38435395373](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38435395373) réussi : 2 Type 2 Allego exacts, 8 CCS MFG en groupe candidat, 8 CCS Source EV rejetés pour tarif eMSP contradictoire. Prix finaux eMSP et publication restent suspendus aux preuves de frais/TVA. Détails dans `docs/v9-emsp-bounded-pilots-2026-10-13.md` ; aucun déploiement.
 
@@ -173,7 +276,6 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - Data Lab [#262](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/262) fusionnée `2ff9e647`, correctif de variation [#263](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/263) fusionnée `3635cef7`. [Run principal EnergyVision #38435009280](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38435009280) **success** : **1 238 sites, 3 795 PDC, 3 633 actifs**, 1 228 grilles station non rattachées, 0 correspondance EVSE au NAP sélectionné. Artefact CPO autonome de sept jours, aucune offre V9 publiée. Accès public site par site et seuils minutes restent à qualifier ; source [EnergyVision Public Charging Network](https://transportdata.be/en/dataset/energyvision-public-charging-network-afir-datex). [Détail](../docs/integrations/energyvision-independent-cpo-supplement-2026-10-13.md).
 - Observation utilisateur Electric 55 Place Lully : **0,60 €/session + 0,08 €/min charge et 0,08 €/min parking entre 07–23h ; 0,06 €/min charge et 0,06 €/min parking entre 23–07h**. [Source séparée à PDC non identifié](../data/station_verifications/electric55_place_lully_direct_portal_user_2026_10_13.json), conservée sans attribution de prix avant clarification EVSE et nature du stationnement. Aucun nouveau pin ni Pages/Cloudflare.
-
 
 ## 2026-10-13 — Pilotes eMSP UK/NL fusionnés, CI verte
 
@@ -200,16 +302,13 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - [Data Lab stage run #38419429972](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38419429972) succeeded: 1,236 sites, 3,791 Type2/CCS PDC with 100% exact static/dynamic ID reachability, four status-only extras, 1,226 station-level ad-hoc rates with 4,778 XML price components, ten stations lacking a rate. No invented direct offer in Production. [Evidence and next reconciliation requirements](../docs/integrations/energyvision-datex-live-evidence-2026-10-13.md).
 
-
 ## 2026-10-13 — EnergyVision BE DATEX static/dynamic acquisition confirmed
 
 - [Data Lab authenticated workflow #38417695881](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38417695881) succeeded on all four routes (`200`): 1,236 static sites / 3,791 refillPoint elements / 4,778 energyPrice components, 1,238 dynamic site statuses / 3,795 refillPoint status elements. This is XML structural coverage, not validated payable tariffs. [Proof and safe staging plan](../docs/integrations/energyvision-datex-live-evidence-2026-10-13.md), [PR #250](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/250) merged and [PR #251](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/251) prepares exact site/point/rate/status staging. No prices deployed or guessed.
 
-
 ## 2026-10-13 — EnergyVision BE : première collecte XML sûre préparée
 
 - Secret `ENERGYVISION_API_KEY` déjà validé sur deux routes authentifiées `/metadata` et `/health` par le [run #38288652812](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38288652812). [PR #250](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/250) ajoute un diagnostic des flux DATEX statique/dynamique, journalisant seulement formes XML, volumes et SHA-256. La PR valide ses tests sans secret, puis un merge en main déclenche une collecte authentifiée, sans publication. L'identité EVSE et les prix directs consommateurs devront être certifiés dans une phase suivante.
-
 
 ## 2026-10-13 — GeniePoint UK, 857 prises hors prix
 
@@ -218,7 +317,6 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 ## 2026-10-13 — BUMP Direct exact, supplément IRVE actif et pin de développement
 
 - Production #90 `c6b9ea9` a épinglé le catalogue BUMP Direct courant : 1 744 EVSE exacts/55 groupes, 543 EVSE tarifés source non joints ; oracle charge seule 1,055 €, CI candidat `38405972501` et `main` `38406305858` vertes. Production #91 `f08c5d6` ajoute 21 stations/39 EVSE positivement actifs et démontrés dans l’IRVE plus récent, sans substituer la base entière : 1 783 EVSE tarifés/58 groupes, 504 non joints, trois conflits géographiques exclus. CI PR `38408105581` et preview `38408105702` vertes ; CI `main` `38408405218` et preview `38408405107` réussies, navigateur compris ; déploiement ignoré. Le nouveau candidat `2026-10-13-fr-bump-active-supplement-candidate` garde Data Lab `e39a44660`, Stable `0a6d2c34`, BUMP isolé `e22c23b1c`. Pages HTTP reste sur `2026-10-13-nine-country-be-belib-exact-candidate`, sans déploiement. Production #92 `a61164e` synchronise le rapport consolidé après CI, sans code runtime. Détails et blocages dans `CURRENT.md` et le rapport Production.
-
 
 ## 2026-10-13 — UK flux ouverts post-pin et CI BUMP
 
@@ -276,12 +374,12 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 ## 2026-10-13 — Audit V9 : abonnement, classement, devises Tesla et contrôle global des identités
 
 - Production #70 `ed4d34a`, #71 `323645a` et #72 `e18e58e` fusionnées après CI globale et pin vertes, Pages toujours ignoré. Les tarifs Electra+ ne sont dérivés que sur 320 grilles directes uniques. Le tri explicite devient strict. Tesla PT utilise la carte commune ; les prix Tesla GBP/CHF/MAD conservent leur devise source.
-- Le contrôle des 187 362 offres eMSP FR du pin public trouve 92 850 Electra et 86 782 Electroverse rattachées à une station unique, zéro EVSE national dupliqué et zéro offre multistation ; 4 521 et 3 209 offres restent non jointes. Production #73 `269811f` a créé un nouvel identifiant candidat à sources inchangées et enregistre ce garde en CI. Production #74 `0ecb47d` corrige les unités AC IRVE (675 groupes / 663 stations), marque neuf groupes DC / six stations incalculables, et archive des captures Firefox comparatives ; CI globales et épinglées vertes, Pages ignoré. Production #75 `3a0c6ae` fusionnée après CI globales et pin vertes ; libellé source opérateur + adresse pour les titres techniques, IDs tarifaires préservés. Voir [CURRENT.md](CURRENT.md) et le rapport Production #73. Aucune publication Pages/Cloudflare.
+- Le contrôle des 187 362 offres eMSP FR du pin public trouve 92 850 Electra et 86 782 Electroverse rattachées à une station unique, zéro EVSE national dupliqué et zéro offre multistation ; 4 521 et 3 209 offres restent non jointes. Production #73 `269811f` a créé un nouvel identifiant candidat à sources inchangées et enregistre ce garde en CI. Production #74 `0ecb47d` corrige les unités AC IRVE (675 groupes / 663 stations), marque neuf groupes DC / six stations incalculables, et archive des captures Firefox comparatives ; CI globales et épinglées vertes, Pages ignoré. Production #75 `3a0c6ae` fusionnée après CI globales et pin vertes ; libellé source opérateur + adresse pour les titres techniques, IDs tarifaires préservés. Voir [CURRENT.md](archive/CURRENT-2026-10.md) et le rapport Production #73. Aucune publication Pages/Cloudflare.
 
 ## 2026-10-13 — Audit public V9 : restauration Electra, résumé tarifaire et carte Tesla
 
 - Production #66 (tarifs directs Electra), #67 (résumé du tarif réellement appliqué) et #69 (Tesla Portugal en carte V9) fusionnées après CI globale et pin verts ; runs respectifs `38330916176/38330916172`, `38330924891/38330924854`, `38331242520/38331242524`. Jobs Pages ignorés.
-- Production #70 en validation : Electra+ ne réduit que l'énergie de 320 stations FR à grille directe unique et vérifiée ; 201 stations à plusieurs grilles attendent une preuve d'attribution EVSE. Aucun déploiement ; pin public inchangé. Reprise détaillée dans [CURRENT.md](CURRENT.md).
+- Production #70 en validation : Electra+ ne réduit que l'énergie de 320 stations FR à grille directe unique et vérifiée ; 201 stations à plusieurs grilles attendent une preuve d'attribution EVSE. Aucun déploiement ; pin public inchangé. Reprise détaillée dans [CURRENT.md](archive/CURRENT-2026-10.md).
 
 ## 2026-10-13 — Début de l'audit fonctionnel du site publié
 
@@ -293,12 +391,10 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - [Workflow manuel Production #38326551657](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38326551657) terminé : `candidate=success`, `deploy=success`, déploiement `7026921334` avec statut GitHub `success`. Publication autorisée et approuvée par l'utilisateur, SHA `6e3eaef101d72bf6d4855a819bcc2e4408e94528`. URL https://yass3705.github.io/tesla-charge-companion-production/ servie et redirigée vers V9, `shell-config.json` public confirme le snapshot `2026-10-13-nine-country-be-belib-exact-candidate` et FR/NL/IT/ES/CH/DE/GB/MA/BE. La validation de l'interactivité utilisateur reste post-publication, distincte du succès Pages.
 
-
 ## 2026-10-13 — Préparation sécurisée de la première V9 publique
 
 - Production [PR #65](https://github.com/yass3705/tesla-charge-companion-production/pull/65) fusionnée `6e3eaef101d72bf6d4855a819bcc2e4408e94528`. Elle ajoute un workflow manuel autonome `publish-v9-pinned-pages.yml` qui reproduit exactement le snapshot de développement épinglé plutôt que la variante dynamique R14 du workflow Global Mac. [CI sans publication #38325871695](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38325871695) verte. Pages est uniquement autorisé sous `workflow_dispatch`, `publish=true` et après validation du snapshot, des neuf pays, du navigateur et des SHA-256.
 - **En attente** : lancement GitHub Actions par utilisateur authentifié, puis vérification du job Pages et de l'URL; aucun lancement, aucune publication live affirmée.
-
 
 ## 2026-10-13 — Vérification finale du pin après les changements UI
 
@@ -321,10 +417,13 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 - Production [#56](https://github.com/yass3705/tesla-charge-companion-production/pull/56) fusionnée `a3a56c8a` : 46 offres walk-up GeniePoint exactes en plus, 281/1 138 prises tarifées, 857 sans montant ; CI global/pin verts, Pages ignoré. [#57](https://github.com/yass3705/tesla-charge-companion-production/pull/57) fusionnée `15309bf0` : nouveau pin de développement immuable `2026-10-13-uk-geniepoint-ad-hoc-candidate` validé sur PR ; anciens pins conservés. Ubitricity/Evyve bloqués par périmètre fournisseur, Zest/ChargePoint sans preuves tarifaires complètes.
 - Data Lab [#203](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/203) fusionnée `047e1911` après tests, scan public et collecte Powerdot officielle ; remises Electroverse conservées comme métadonnées non tarifaires par EVSE. [Inventaire international](../docs/v9-emsp-international-coverage-differential-2026-10-13.md) : seuls les overlays FR ont une source exacte épinglée. Production [#58](https://github.com/yass3705/tesla-charge-companion-production/pull/58) fusionnée `6926c98b` après CI candidate/global/r9 verte : neuvième pays BE et 41 706 offres ad-hoc énergie seule TTC, 28 337 EVSE pris en charge sans montant ; nouveaux et anciens pins conservés. Runs `main` post-fusion encore à relever. Aucun Pages/Cloudflare.
 
+## 2026-10-13 — Lot 1 V9 : échecs historiques différenciés, rejeu DOT-NL réparé
+
+- Production `9bedc84` déjà fusionné corrige le doublon navigateur UK PCPR ; global, Midhope, pin et r9 verts sur `160e2e2`. La [PR #55](https://github.com/yass3705/tesla-charge-companion-production/pull/55) fusionnée en `cbe4dd286` corrige seulement l'assertion du rejeu DOT-NL figé : 24 connecteurs USD/XXX restent sans offre EUR, les 161 485 autres restent calculables dans chacun des six profils ; [CI 38318304587](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38318304587) réussie. La PR historique #45, dont le merge aurait régressé le candidat, est fermée avec justification. Aucun déploiement Pages/Cloudflare, aucun changement de pin ; détails et reprise dans [CURRENT.md](archive/CURRENT-2026-10.md).
+
 ## 2026-10-12 — Collecte Powerdot réelle validée sans publication
 
 - [Run Data Lab 38298531234](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38298531234) terminé success : scan public, tests, collecte live et assertion CPO/eMSP réussis ; Powerdot Electroverse France 22 % pour 1,99 €/mois, direct CPO QR/station sans tarif national unique. Inventaire statique de 6 636 lignes, non live ; [artefact de collecte 11769846643](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38298531234/artifacts/11769846643). Aucun push de donnée canonique ni promotion Production ; correction contenue dans la PR #203 jusqu'à fusion validée.
-
 
 ## 2026-10-12 — Préparation Powerdot et IONITY dans la mémoire partagée
 
@@ -332,10 +431,6 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 - Branche Data Lab `fix/electroverse-subscriptions-powerdot-ionity-20261012` : correction de l'analyse de page par opérateur/pays, assert Powerdot 22 %, tests déterministes et registre de preuves `data/emsp/electroverse_subscription_public_evidence_202610.json`. Statut non fusionné, ni déploiement V9 ni changement historique.
 - [Première CI PR #203](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38295400173) : 5/6 tests réussis ; le remplacement global `1,99 €` modifiait par erreur le montant IONITY `11,99 €` dans la fixture. Test corrigé par commit `7524144d`; contrôle complet non encore attesté.
 - IZIVIA FAST/Express : [run 38288551568](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38288551568) réussi ; le FAST national était alors bloqué sur tarification et rapprochement. La résolution ultérieure 616/616 et sa promotion de développement sont consignées dans l'entrée IZIVIA plus bas.
-
-## 2026-10-13 — Lot 1 V9 : échecs historiques différenciés, rejeu DOT-NL réparé
-
-- Production `9bedc84` déjà fusionné corrige le doublon navigateur UK PCPR ; global, Midhope, pin et r9 verts sur `160e2e2`. La [PR #55](https://github.com/yass3705/tesla-charge-companion-production/pull/55) fusionnée en `cbe4dd286` corrige seulement l'assertion du rejeu DOT-NL figé : 24 connecteurs USD/XXX restent sans offre EUR, les 161 485 autres restent calculables dans chacun des six profils ; [CI 38318304587](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38318304587) réussie. La PR historique #45, dont le merge aurait régressé le candidat, est fermée avec justification. Aucun déploiement Pages/Cloudflare, aucun changement de pin ; détails et reprise dans [CURRENT.md](CURRENT.md).
 
 ## 2026-10-12 — Ubitricity : condition des frais après charge confirmée
 
@@ -347,7 +442,6 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 - [CI exhaustive #38308710299](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38308710299) : 616/616 stations jointes, 1 212 tarifs directs, 0 erreur. [CI combinée FR + UK #38309263354](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38309263354) réussie, ainsi que la [CI de promotion #38309567151](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38309567151) (browser, manifeste, sécurité des pins). 12 affectations CHAdeMO non prises en compte.
 - [Production PR #52](https://github.com/yass3705/tesla-charge-companion-production/pull/52) fusionnée `91b8273acac18dbea4f66fa65f8ee42b24690410` et pin développement `2026-10-12-izivia-fast-direct-candidate` contrôlé sur `main`, Data Lab `66ec5a67b5498a5e95ff5896d2d7b9ebc25fde60`. **Pas de Pages/release.** Anciennes versions de retour arrière conservées.
 
-
 ## 2026-10-12 — Rectification de la priorité PCPR Ubitricity
 
 - Data Lab [#212](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/212) fusionnée en `eb0443662` et Production [#53](https://github.com/yass3705/tesla-charge-companion-production/pull/53) en `150f77c`. Run Ubitricity Data Lab 38309335991 réussi ; quatre checks PR et cinq runs Production post-fusion réussis. Le job Pages a été ignoré ; dernier déploiement `796e7fca`. Aucun nouveau prix Ubitricity actif.
@@ -357,15 +451,11 @@ Data Lab #323 `c800e7d5` et #324 `b7952f95` conservent deux catalogues Mac publi
 
 - Audit officiel public des 458 prises rattachées aux trois références PCPR rejetées : 202 prix désormais corroborés à la prise après TVA et priorité de la fenêtre courte, 183 avec conflit lundi soir, 33 avec nouvelle référence et frais de stationnement, 39 sites déplacés et un détail indisponible. Voir [le dossier source](../docs/uk-ubitricity-rejected-tariffs-audit-2026-10-12.md). Le run PCPR quotidien 38231569077 renvoie toujours 0 site / 0 tarif avec le jeton actuel. Correctif du validateur et tests fusionnés via [#209](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/209) (`a1efdd75f`) ; [run post-fusion 38307222593](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38307222593) réussi, appels au CPO et persistance ignorés. Source Production inactive, aucune publication.
 
-- [Validation effective run #38299651696](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38299651696) **success** : 620 stations et tarifs directs officiels, 616 avec connecteurs éligibles, quatre sans connecteur pris en charge. Détails carte 0 échec, aucune repasse sollicitée, couverture précédente 482 → 616 (+134). 665 codes carte, 45 codes carte hors inventaire ; pas d'élargissement des correspondances exactes. [Artefact](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38299651696/artifacts/11769129182). Le succès de la première passe ne prouve pas l'utilisation des retries. Aucune promotion Production.
-
 ## 2026-10-12 — Récupération IZIVIA FAST (candidate)
 
 - [Run historique 38271411552](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38271411552) : 482 stations tarifées sur 620, 76 erreurs tarifaires, 59 non-appariements carte et 65 fiches carte en échec. Hypothèse testée : interruptions/rate limit de l'API pendant les requêtes concurrentes, non disparition nécessaire des sites.
 - Branche Data Lab `fix/izivia-fast-recover-map-prices-20261012` : quatre workers, repasse séquentielle des détails et prix échoués, rapports de récupération, aucun tarif inventé. [Validation nationale sans publication 38299651696](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38299651696) déclenchée ; décision de fusion suspendue à la validation effective et aux preuves.
-
-
-Entrées append-only, datées, avec liens vers les documents et commits sources. L'historique exhaustif du code reste dans Git (`git log`) et dans les changelogs propres aux dépôts ; ce journal consigne les passages de relais et décisions transverses.
+- [Validation effective run #38299651696](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38299651696) **success** : 620 stations et tarifs directs officiels, 616 avec connecteurs éligibles, quatre sans connecteur pris en charge. Détails carte 0 échec, aucune repasse sollicitée, couverture précédente 482 → 616 (+134). 665 codes carte, 45 codes carte hors inventaire ; pas d'élargissement des correspondances exactes. [Artefact](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38299651696/artifacts/11769129182). Le succès de la première passe ne prouve pas l'utilisation des retries. Aucune promotion Production.
 
 ## 2026-10-12 — Vingt CPO UK intégrés prudemment au candidat, Ubitricity toujours bloquée
 
@@ -422,117 +512,46 @@ Entrées append-only, datées, avec liens vers les documents et commits sources.
 - Data Lab [#194](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/194) : critères actuels de l'interface ajoutés à la [politique](../docs/v9-pricing-result-labels-policy-2026-10-10.md) sans réécrire la décision historique. Stable reste aligné ; Updater Test a avancé d'un commit indépendant sur `origin/main`, laissé intact.
 - Après push : [validation Production 38166416425](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38166416425) réussie, job Pages ignoré ; [build r8 38166413200](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38166413200) bloqué par l'overlay Electroverse épinglé absent. Aucun déploiement Pages de la PR observé ; dernier déploiement `main=796e7fc`.
 
-## 2026-10-11 — Initialisation locale
-
-- Inventaire des quatre dépôts sur `main`, arbres propres, sans interrogation distante. SHA consignés dans [CURRENT.md](CURRENT.md).
-- Création d'un index transversal vers les documents existants et d'une procédure de reprise Mac/mobile. Aucun code métier, donnée ou workflow modifié ; aucune publication effectuée.
-- Point de cohérence à traiter : terminologie des ambiguïtés entre le périmètre eMSP et la politique détaillée des libellés (voir `CURRENT.md`).
-
-## 2026-10-11 — Audit distant en lecture seule
-
-- `git fetch origin` dans les quatre dépôts : Production inchangé ; Data Lab +24 commits ; Stable +2 ; Updater Test +1. Aucun commit local absent de GitHub, aucun pull/commit/push effectué. Les SHA et les sujets sont dans [CURRENT.md](CURRENT.md).
-- La dernière archive de couverture France distante est un audit validé, non une publication V9. L'index des règles a été complété avec les politiques EVSE actif, frais différés, captures Electra et UK Midhope.
-- Points non résolus : divergence de vocabulaire des libellés, garde Midhope annulée par rectification tardive, sections de statut Production périmées et preuve contractuelle absente pour 78 offres Electra eMSP.
-
-## 2026-10-11 — Synchronisation locale autorisée et vérification fonctionnelle
-
-- Nouveau fetch ; contrôle d'ascendance, d'absence de modifications suivies et d'absence de collision `memory/` avec Data Lab distant. Pull en avance rapide réussi dans Data Lab (24 commits), Stable (2) et Updater Test (1) ; Production était déjà à jour. SHA finaux dans [CURRENT.md](CURRENT.md). Aucun commit, push, workflow ou déploiement effectué.
-- Lecture HTTP du shell V9 public : `snapshotId=2026-10-11-r38134963436`, candidat Stable `ce1b2649666de6528cecea0bcf7c87ef248e4483`. Développement Production distinct : `2026-10-03-nl-datalab-candidate` / Data Lab `40806cdd10c428579ed7c6b0bbecca0a01b70d12`.
-- Vérification statique du moteur : frais différés non prouvés → `complete:false`; Midhope utilise `Europe/London` et la garde du 24 octobre est retirée par l'adaptateur. L'interface et les métadonnées du registre gardent des libellés antérieurs ; écarts décrits dans `CURRENT.md`.
-- Tests Midhope non exécutables sur ce Mac : `node` disponible est v6.7.0, sans support du programme de tests `.mjs` ni de `--test`. Les tests du dépôt n'ont donc pas été déclarés passés localement.
-
-## 2026-10-11 — Préparation de la première publication
-
-- Branche locale Data Lab `docs/tcc-v9-shared-memory` créée à partir de `main=28f1aba30` ; publication et fusion soumises à validation distincte. Seuls `memory/README.md`, `memory/CURRENT.md` et `memory/HISTORY.md` appartiennent à cette préparation.
-- Références directes vers la documentation du dépôt privé retirées de l'index public ; contrôle de confidentialité et déclencheurs Actions vérifiés avant commit local.
-
-## 2026-10-11 — Continuité commune en préparation
-
-- Nouveau fetch des quatre dépôts ; #192 est fusionnée dans Data Lab `main=b5ef9caf8`, les trois autres `main` n'ont pas avancé. Data Lab local a été avancé sans fusion depuis `28f1aba30`.
-- Branche documentaire `docs/tcc-v9-agents-continuity` issue de ce `main` : ajout d'un `AGENTS.md` versionné et compléments ciblés du protocole de reprise. Aucun ancien `AGENTS.md` n'était présent à la racine de `/Users/yassine/Projects/TCC` lors de l'inspection ; le lien symbolique local pointe vers la référence Data Lab.
-
-## 2026-10-11 — Validation Node 22 et branches locales de correction
-
-- Fetch des quatre dépôts ; Data Lab avancé en fast forward au commit `01f6c2a1d`. Branches locales `fix/v9-tariff-labels-local` (Production) et `docs/v9-tariff-labels-validation-local` (Data Lab).
-- Tests Midhope et frais différés relancés localement sous Node 22. Le build local Production a débloqué SOC80 et OCPI ; OCPI a révélé que la règle `pricing.timeZone` n'était pas appliquée par le moteur. Rectification des libellés dans la politique Data Lab et correction locale du bridge/moteur Production. Snapshot local validé, SOC80, OCPI (aussi sous `TZ=UTC`), classements par catégorie et Midhope passent ; aucun push, workflow ni déploiement.
-
-## 2026-10-11 — Revue ciblée avant commits locaux
-
-- Nouveau fetch sans avance distante dans les quatre dépôts. Revue OCPI : `pricing.timeZone` appliqué ; fuseau manquant ou invalide sur règle horaire désormais incalculable ; cas DST dans les deux sens et passage de minuit testés. SOC80 et classement par catégorie revérifiés. Commit Production local `7b471d6` sur `fix/v9-tariff-labels-local` ; `dist/` exclu du commit. Publication toujours soumise à accord.
-
 ## 2026-10-11 — PR de revue et correction de fixture CI
 
 - GitHub a refusé les premiers SHA locaux à cause d'un e-mail d'auteur privé. Les commits ont été recréés avec l'adresse GitHub `noreply` sans changer la logique. PR Production #36 et Data Lab #194 ouvertes et liées, sans fusion.
 - Build r8 historique échoué sur un overlay Electroverse épinglé absent ; validation PR Production échouée après les tests runtime sur une fixture navigateur omettant `result.complete:true`. Commit Production `1dda721` corrige cette fixture et a été poussé pour revérification. Le job Pages de la validation PR était `skipped` ; aucun nouveau déploiement confirmé.
 - Validation PR Production relancée sur `1dda721` : [run 38165386824](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/38165386824) `success`, parcours navigateur réussi ; configuration Pages, upload et déploiement `skipped`. Le dernier déploiement Pages observé reste celui du SHA `796e7fc`, antérieur aux PR.
 
-## 2026-10-13 — listing UK Electroverse autour des CPO connus terminé
+## 2026-10-11 — Revue ciblée avant commits locaux
 
-- Après Data Lab #269–#271, onze lots logiques de tuiles (douze artefacts, car un lot londonien a été scindé) ont terminé avec succès : 415/415 tuiles semences, 42 322 PK distincts, aucune tuile résiduellement tronquée. Le plafond observé de 10 000 points sur une tuile a imposé la subdivision ; la zone dense livre 16 872 PK. [Audit](../reports/emsp-national/electroverse-uk-tile-audit.json).
-- Rapprochement géographique **préparatoire** : 24 448 PK à ≤250 m des 19 239 sites CPO admissibles ; 17 591 avec plusieurs CPO proches ; 17 874 sans site semence proche. [Rapport](../reports/emsp-national/electroverse-uk-coarse-candidates.json). Aucun de ces PK n'est une offre tarifaire ni une jointure EVSE validée. Étape suivante : détails GraphQL par lots bornés, puis contrôle prise normale/Type 2/CCS, EVSE et prix. Aucune publication Production/Pages/Cloudflare.
+- Nouveau fetch sans avance distante dans les quatre dépôts. Revue OCPI : `pricing.timeZone` appliqué ; fuseau manquant ou invalide sur règle horaire désormais incalculable ; cas DST dans les deux sens et passage de minuit testés. SOC80 et classement par catégorie revérifiés. Commit Production local `7b471d6` sur `fix/v9-tariff-labels-local` ; `dist/` exclu du commit. Publication toujours soumise à accord.
 
-## 2026-10-13 — détails UK Electroverse : pagination et contrainte GraphQL
+## 2026-10-11 — Validation Node 22 et branches locales de correction
 
-- [Data Lab #276](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/276) et [#277](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/277) fusionnées : collecte par PK bornée, seulement prises normale/Type 2/CCS et pages EVSE complètes ; CI [38444424081](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444424081) et [38444768491](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444768491) vertes.
-- [Run source 38444899024](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38444899024) : 10/10 lieux, 181 EVSE admissibles, trois appels GraphQL ; [run 38445079323](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38445079323) : lot de 100 interrompu à l'offset 60 par cinq erreurs GraphQL 200 ; [run 38445474465](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/38445474465) : mêmes cinq PK valides dans un run isolé. Limite officielle inconnue ; nouvelle garde à une relance transitoire, trente appels maximum et sauvegarde partielle avec offset de reprise. Artefacts de 10 et cinq PK conservés sans attribution EVSE/CPO ni prix. Aucun pin ni Pages modifié.
+- Fetch des quatre dépôts ; Data Lab avancé en fast forward au commit `01f6c2a1d`. Branches locales `fix/v9-tariff-labels-local` (Production) et `docs/v9-tariff-labels-validation-local` (Data Lab).
+- Tests Midhope et frais différés relancés localement sous Node 22. Le build local Production a débloqué SOC80 et OCPI ; OCPI a révélé que la règle `pricing.timeZone` n'était pas appliquée par le moteur. Rectification des libellés dans la politique Data Lab et correction locale du bridge/moteur Production. Snapshot local validé, SOC80, OCPI (aussi sous `TZ=UTC`), classements par catégorie et Midhope passent ; aucun push, workflow ni déploiement.
 
-## Format des prochaines entrées
+## 2026-10-11 — Continuité commune en préparation
 
-`YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
+- Nouveau fetch des quatre dépôts ; #192 est fusionnée dans Data Lab `main=b5ef9caf8`, les trois autres `main` n'ont pas avancé. Data Lab local a été avancé sans fusion depuis `28f1aba30`.
+- Branche documentaire `docs/tcc-v9-agents-continuity` issue de ce `main` : ajout d'un `AGENTS.md` versionné et compléments ciblés du protocole de reprise. Aucun ancien `AGENTS.md` n'était présent à la racine de `/Users/yassine/Projects/TCC` lors de l'inspection ; le lien symbolique local pointe vers la référence Data Lab.
 
-## 21 décembre 2026 — Sortie historique Electroverse FR
-Data Lab reste la référence. Voir FR_HISTORY_OUTPUT.md sur draft/fr-history-journal. Transport simulé, inventaire neuf, couverture nationale non prouvée. Journal Git dans Data Lab. Mode collect fermé en attente de preuve d’accès fournisseur. Mode verify-storage réservé aux données fictives.
+## 2026-10-11 — Préparation de la première publication
 
-## 21 décembre 2026 — Raccordement FR hors réseau
-Voir FR_HISTORY_OUTPUT.md, branche draft/fr-fresh-bridge. Inventaire neuf simulé uniquement. Aucun import ou appel réel.
+- Branche locale Data Lab `docs/tcc-v9-shared-memory` créée à partir de `main=28f1aba30` ; publication et fusion soumises à validation distincte. Seuls `memory/README.md`, `memory/CURRENT.md` et `memory/HISTORY.md` appartiennent à cette préparation.
+- Références directes vers la documentation du dépôt privé retirées de l'index public ; contrôle de confidentialité et déclencheurs Actions vérifiés avant commit local.
 
-## 21 décembre 2026 — Revue G5 et tarif par groupe
-PR #415, FR_HISTORY_OUTPUT.md. Les prises sans code peuvent partager une politique intégralement prouvée dans un groupe exhaustif sans hériter d’identité ou de statut. Tests isolés uniquement.
+## 2026-10-11 — Synchronisation locale autorisée et vérification fonctionnelle
 
-## 21 décembre 2026 — Entrée Electroverse France
-PR #415. Le profil fixture exerce la chaîne de collecte avec réponses synthétiques. Aucun profil fournisseur vérifié enregistré. Voir FR_HISTORY_OUTPUT.md. Aucun changement de publication TCC.
+- Nouveau fetch ; contrôle d'ascendance, d'absence de modifications suivies et d'absence de collision `memory/` avec Data Lab distant. Pull en avance rapide réussi dans Data Lab (24 commits), Stable (2) et Updater Test (1) ; Production était déjà à jour. SHA finaux dans [CURRENT.md](archive/CURRENT-2026-10.md). Aucun commit, push, workflow ou déploiement effectué.
+- Lecture HTTP du shell V9 public : `snapshotId=2026-10-11-r38134963436`, candidat Stable `ce1b2649666de6528cecea0bcf7c87ef248e4483`. Développement Production distinct : `2026-10-03-nl-datalab-candidate` / Data Lab `40806cdd10c428579ed7c6b0bbecca0a01b70d12`.
+- Vérification statique du moteur : frais différés non prouvés → `complete:false`; Midhope utilise `Europe/London` et la garde du 24 octobre est retirée par l'adaptateur. L'interface et les métadonnées du registre gardent des libellés antérieurs ; écarts décrits dans `CURRENT.md`.
+- Tests Midhope non exécutables sur ce Mac : `node` disponible est v6.7.0, sans support du programme de tests `.mjs` ni de `--test`. Les tests du dépôt n'ont donc pas été déclarés passés localement.
 
-### 21 décembre 2026 — draft/fr-review-hook
-Après relecture Git de chaque lot de détails, revue G5 cumulative sur le dernier pointeur v9-public-data vérifié, reçu IRVE accepté et empreintes concordantes. Le contrôle Git conserve version par reçu, provenance, compteurs et empreinte des décisions. Une revue indisponible reste en attente et les lots sont réexaminés au passage suivant. Aucune offre chargée ou écrite par cette revue, aucun alias ou groupe auto-certifié. Les preuves de groupe, contrats et opérateurs restent à fournir pour attribuer un tarif. Profil fournisseur non enregistré, aucun démarrage réel.
+## 2026-10-11 — Audit distant en lecture seule
 
-### 21 décembre — accès historique France
-Autorisation de collecte automatisée confirmée par le propriétaire. Profil historique épinglé, environnement existant, identification Data Lab sans imitation mobile. Inventaire neuf sur les 568 tuiles historiques. Détails pilotes uniquement à l’intérieur du rectangle 48,4–49,3 N et 1,5–3,1 E avec position unique. Autres observations conservées pour contrôle géographique ultérieur. Deux segments maximum après inventaire, 60 requêtes maximum chacun. Une revue ne vaut ni admission de prix ni publication. Aucune couverture nationale présumée.
+- `git fetch origin` dans les quatre dépôts : Production inchangé ; Data Lab +24 commits ; Stable +2 ; Updater Test +1. Aucun commit local absent de GitHub, aucun pull/commit/push effectué. Les SHA et les sujets sont dans [CURRENT.md](archive/CURRENT-2026-10.md).
+- La dernière archive de couverture France distante est un audit validé, non une publication V9. L'index des règles a été complété avec les politiques EVSE actif, frais différés, captures Electra et UK Midhope.
+- Points non résolus : divergence de vocabulaire des libellés, garde Midhope annulée par rectification tardive, sections de statut Production périmées et preuve contractuelle absente pour 78 offres Electra eMSP.
 
-### Reprise du 21 décembre — run 50778345136
-Inventaire neuf relu, 568 tuiles. Segment 1 interrompu après 71 détails complets, 9 paginations et 5 sites sans réponse après 20 secondes. Reprise manuelle limitée au parent Git et reçu vérifiés. Délai réseau historique des détails rétabli à 45 secondes. Aucun redémarrage de l’inventaire ni levée d’un arrêt HTTP. Le départ exige la branche historique admise par l’environnement, avec main épinglé.
+## 2026-10-11 — Initialisation locale
 
-### 21 décembre — reprises et coordonnées
-Runs 50780739957 et 50781367254. Journal bb524fb5427b25bb29ea5a9576b7f8e6df640825, 282 emplacements distincts, 1 293 EVSE et 1 650 connecteurs. Les coordonnées imbriquées sont des indices de site uniquement. Revue indépendante sur IRVE 50764863898, aucune attribution automatique. Quand un départ commence sur des paginations en attente, il termine ces reprises sans ouvrir une nouvelle tranche de sites. Trois sites à reprendre après le lot 7.
-
-### Relais du pilote France du 21 décembre
-Sur la branche historique uniquement, transmettre le SHA du contrôle fr-live-20261221-01 en entrée parent. Comparaison du journal et du contrôle avant réservation, reprise des seuls manquants, sans nouvel inventaire. Le job de relais isolé ne reçoit aucun accès fournisseur. Après relecture, il envoie un workflow_dispatch au même ref si des sites restent en file. Arrêt sur accès refusé, dérive de révision ou pause supérieure à cinq heures (reprise manuelle après échéance). Les différés restent séparés. Aucun export vers TCC. Modèle scripts/ev_fr_relay.yml.in à épingler au SHA de main testé.
-
-
-### 21 décembre 2026 — Cadences nationales isolées
-
-IT 04:17 UTC PUN, DE 05:43 UTC BNetzA. Dispatch main ou schedule. Conserver le dernier artefact réussi, sans publication ni prix réattribués. Index IT PUBLISHED, AVAILABLE/CHARGING/RESERVED, connecteur TCC et puissance positive. Le fichier national PUN complet du collecteur reste distinct. Le registre DE est comparé par empreinte à la précédente réussite ou au CSV certifié du 8 décembre. Aucune suppression implicite.
-
-
-PUN #50846708452 — Un détail de moins que les clés énumérées malgré 832 groupes réussis. Reprise ciblée sur un groupe maximum. Une sortie partial conserve missing.json sans remplacer le dernier complet. Aucun retrait automatique.
-
-PUN #50848160027 — HTTP 404 sur la seule reprise ciblée. Tracer ce cas en sortie partial, sans retrait. Maintenir les autres erreurs bloquantes.
-
-### 2026-12-23 — FR fixed-core historical recovery, Lidl Plus scope
-- Run #51352128081, only FR fixed sources, first attempt on main af4169c. Core job158650221347 success, collection17670633257 (set73a012f113a66e0b35f382ae4f7da6b32ea340d1dad53e80a7be28ae252205b1), proof17670638154. Watch/Bélib source execution failed; no replacement or retries. Core artifact is an immutable verified parent only, not a proof of Lidl Plus active rate: old HTML stripping lost crossed-price semantics.
-- Public Lidl Plus FAQ https://www.lidl.fr/c/e-mobilite-faq/s10037617 states current promotional rates after crossed-out standard prices; the bank card/direct standard page is separate. Corrected source parser retains the bounded visible Plus scope and exact hash, checks only scoped dynamic rates, records previous/current values and refuses missing or ambiguous scope. No price constant in implementation; no provider call in CI.
-- Offline CI #51353639144 passed on da7a88d2e869fb5854239c6783fe0b8ff393c491: 16 history tests, 6 parser tests, public safety, actual old ZIP/proof integrity and offline new-schema continuation. The one reviewed migration verifies original wrapper fingerprint only for exact successful FR core archive, then seals new output using current registry. Scheduled parent selects latest source-specific accepted generation. Production data unchanged by this pin; next natural acquisition required. ES and FR watch/Bélib pins unchanged.
-
-### 2026-12-23 — BFC duplicate source group replaced by same-run evidence
-BFC historical group failed #51294702955 while the six independent native operator sources (SDEY, SICECO, SIEEEN, TDE90, SYDED, SIED70) all succeeded in #51106565351. The individual manifests cover the same BFC/SYDED official tariff pages and all scoped validated tariff policy fields, plus SIED70 complete official grid and subscription/fee conditions. Offline #51353989739 verified six native exact jobs, artifacts, CRC/file/digest, official manifest fingerprint, source times, and rejected injected independent failure or expired archive without losing other successes. Replace redundant daily provider group 02:49 UTC with evidence-only daily check after 08:53 UTC individual collections. It makes zero provider calls, produces only a proof artifact, fails on missing/changed/unverified source and retains other successes independent of unrelated matrix failures. No source-specific acquisition cadence changed. No TCC publication in this patch.
-
-### 2026-12-23 — FR fixed watch independent evidence and exact recovery parent
-The old watch native job #158650221116 of #51352128081 failed after actual acquisition, generic wrapper hid exact reason. Independent official public pages now show Dream .59 headline with no specified overstay amount, Mobive tariff by department, Sorégies station-specific tariffs and new -20% commercial offer; no old universal rate newly asserted. The patched watch retains independent verified unchanged source JSON and hashes, records exact bounded HTTP status or source-contract hold, and retains no importable collection on incomplete group. Exact old artifact #15687844408 migrates only its verified registry fingerprint. Offline #51356971121 validated 3 watch fixtures including independent 429 failure, 16 history fixtures, real archive, no provider calls. Scheduled pin b00cfe6d13d68cce3b39dadb635961ddc0d0e690 and safe partial artifact upload on failure; source calls and cadence unchanged. Partial evidence is not tariff publication: complete scoped admission still required; no immediate retry.
-
-### 2026-12-23 — Bélib recurring official source dynamic PDF cells
-Actual official PDF run #51356411496 retained public layout artifact17672074006 after bilingual booking shape mismatch; offline #51357372017 independently qualified exact retained cells/artifact17672399260 (no repeated source request). Charging effective 7 Dec 2026, booking 2 Jun 2025, updated Flex energy/connected time applies to exact eligible Paris EVSE only; production writer independently verified the scoped update. Durable source f570af16097d50a5ec4e5afb6520a4e9f8847086, offline CI #51358882719 green (old/new table fixtures, actual replay, full source/station chain, refusal and scoped parent provenance). No fixed old tariff constants: PDF cell authority, dynamic dates, separate parsed offer/FAQ annual plan fee, reservation, preauthorization, outbound roaming, connected-time and exact IRVE checks. On provider refusal no retry; preserve qualified independent charging/booking scope and do not emit importable full collection. Full source retains old canonical files plus out/belib/pdf-scoped receipt and bbox, with exact source evidence digests; partial failure artifact contains same scope and saved previous proof/run. Parking excluded, no source call/cadence increase. Activate only FR:Bélib weekly pin.
-
-
-### 2026-12-24 — état technique TCC consolidé
-- Electra eMSP : 302 offres ajoutées, 23 prises rétablies, 104 458 offres en ligne. Data Lab #480 revue hebdomadaire fusionnée ; Production #298 writer prospectif en brouillon, rétention et consommateur à compléter.
-- Bump 220 tarifs équivalents + 1 nouveau validés (#51634319712), La Borne Bleue +8 prises, Ze-Watt correctif source fusionné sans recette réelle suivante. IZIVIA FAST #297 conserve la grille complète avec cap en recette pour le moteur Codex.
-- IRVE FR, Italie et Allemagne inventaires actualisés ; REVE enchaîne et publie les lots, Electroverse 60,5 % avec reprise source détenue par Yassine et consommation indépendante des lots sauvegardés. État de chaque CPO, preuves, priorités et tâches restantes dans [CURRENT.md](CURRENT.md), section 24 décembre.
+- Inventaire des quatre dépôts sur `main`, arbres propres, sans interrogation distante. SHA consignés dans [CURRENT.md](archive/CURRENT-2026-10.md).
+- Création d'un index transversal vers les documents existants et d'une procédure de reprise Mac/mobile. Aucun code métier, donnée ou workflow modifié ; aucune publication effectuée.
+- Point de cohérence à traiter : terminologie des ambiguïtés entre le périmètre eMSP et la politique détaillée des libellés (voir `CURRENT.md`).
