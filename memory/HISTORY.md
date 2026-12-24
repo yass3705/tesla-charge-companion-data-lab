@@ -8,7 +8,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 - Entre le 9 et le 16/12, Bump a reformulé ses textes (« Energy consumption: 0,59 €/kWh » → « Consumption: 0,59 € Inc. VAT / kWh », « Fixed price » → « Charging access fee »). Le lecteur rejetait tous les tarifs variables (29 le 16/12, 28 le 23/12). Pour ces tarifs, identifiant, composants et conditions sont inchangés par rapport au 9/12.
 - Second défaut : la reprise recalculait sa liaison sur l'inventaire IRVE du jour ; elle échoue dès qu'il change. L'état conservé ne contient pas l'inventaire d'origine et ne peut donc pas être repris.
-- Correctif prêt, non activé : traduction ligne à ligne qui rejette toute ligne inconnue, inventaire figé et lié par SHA, cause `tariff_wording_review`, remplacement unique de l'état 51610993207.
+- Correctif `b52df08` (branche `fix/bump-checkpoint-diagnostic`, CI [51654706982](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51654706982) verte), épinglé dans `main` avec l'accord de Yassine ; collecte réelle encore à vérifier : traduction ligne à ligne qui rejette toute ligne inconnue, inventaire figé et lié par SHA, cause `tariff_wording_review`, remplacement unique de l'état 51610993207.
 - Preuve hors ligne [51654357128](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51654357128) sur les lots des 16 et 23/12 : 560 lectures de tarif sur 560, règles identiques au 9/12 pour les 539 comparables, 71 tests verts. Aucun appel fournisseur, aucune publication.
 
 ## 2026-12-24 — remise en ordre de la mémoire
