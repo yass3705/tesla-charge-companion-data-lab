@@ -1,5 +1,7 @@
 // Active, directional AFIREV registry entries independently observed on the date kept with each rule.
-// Only type "Recharge" and status "Actif" are admissible. FRATL (Suspendu on 2026-12-24) therefore stays out.
+// Default registration: type "Recharge", status "Actif". Three exceptions, each authorised by the project owner on
+// 2026-12-24, keep the registry's real type and status in the evidence: FRATL (Suspendu), FRRVE and FREFL (Commun).
+// Exact identifier, same site, 15 m and connector checks are unchanged for them.
 // Identity evidence only; never a source price or substitute for a same-site proof.
 import assert from 'node:assert/strict';
 import {spatialPairs,hav} from './ev_fr_historical_identity.mjs';
@@ -21,14 +23,17 @@ const rules=[
  ['MOBIVE','CITEOSMOBILITEELECTRIQUEPARISCOGELUMIDF','FRMBI','MOBIVE',"Territoire d'Énergie Lot-et-Garonne (TE47)",'COGELUM IDF (CITEOS)','2026-12-24'],
  ['EASYCHARGE','EASYCHARGEFRECH','FRECH','Easy Charge','EASY CHARGE','EASY CHARGE','2026-12-24'],
  ['DRIVECO','DRIVECOPARTNERNETWORK','FRSSD','DRIVECO','DRIVECO','DRIVECO','2026-12-24'],
- ['ATLANTE','ATLANTEFRANCE','FRALD','Alpis - Drive','Alpis','Atlante France','2026-12-24']
+ ['ATLANTE','ATLANTEFRANCE','FRALD','Alpis - Drive','Alpis','Atlante France','2026-12-24'],
+ ['ATLANTE','ATLANTEFRANCE','FRATL','Atlante','-','-','2026-12-24','Recharge','Suspendu'],
+ ['REVEOCHARGE','REVEOSYADENFRRVE','FRRVE','REVEO','SAS LOAD STATIONS','SAS LOAD STATIONS','2026-12-24','Commun','Actif'],
+ ['ROAD','ROADFREFL','FREFL','Road','ROAD B.V.','ROAD B.V.','2026-12-24','Commun','Actif']
 ];
 export function operatorAlias(source,national,ids){
  if(!Array.isArray(ids)||!ids.length||!ids.every(full))return null;
  const matches=rules.filter(([a,b,p])=>n(source)===a&&n(national)===b&&ids.every(id=>n(id).startsWith(p+'E')));
  if(matches.length!==1)return null;
- const [, ,prefix,network,owner,operator,registryObserved]=matches[0];
- return {registry:'https://afirev.fr/prefixes/consulter-l-annuaire/',registryObserved,prefix,network,owner,operator,registrationType:'Recharge',registrationStatus:'Actif',sourceLabel:source,nationalLabel:national};
+ const [, ,prefix,network,owner,operator,registryObserved,registrationType='Recharge',registrationStatus='Actif']=matches[0];
+ return {registry:'https://afirev.fr/prefixes/consulter-l-annuaire/',registryObserved,prefix,network,owner,operator,registrationType,registrationStatus,sourceLabel:source,nationalLabel:national};
 }
 const types={'IEC_62196_T2':['Type 2','AC'],'IEC_62196_T2_COMBO':['CCS','DC'],CHADEMO:['CHAdeMO','DC']};
 const sameProfile=(c,p)=>types[c.standard?.name]?.[0]===p.standard&&types[c.standard?.name]?.[1]===p.current&&Number.isFinite(c.kilowatts)&&c.kilowatts>0&&c.kilowatts===p.power&&(!c.powerType||c.powerType===p.current);
