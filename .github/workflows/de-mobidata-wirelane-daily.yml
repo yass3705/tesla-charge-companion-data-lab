@@ -1,0 +1,53 @@
+name: DE Wirelane open-data daily exact scope
+on:
+  push:
+    branches:
+      - qualify/de-wirelane-native-20261224
+  pull_request:
+    paths:
+      - ".github/workflows/de-mobidata-wirelane-daily.yml"
+      - "scripts/de_mobidata_wirelane_*.py"
+      - "tests/test_de_mobidata_wirelane_native.py"
+  schedule:
+    - cron: "37 10 * * *"
+permissions: {}
+concurrency:
+  group: de-wirelane-open-data-daily
+  cancel-in-progress: false
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_de_mobidata_wirelane_native.py -v
+  collect:
+    needs: offline
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '37 10 * * *' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify native daily cooldown and prior refusals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/de_mobidata_wirelane_guard.py --out evidence/preflight.json
+      - name: Collect exact public source scope
+        run: python3 scripts/de_mobidata_wirelane_collect.py --out evidence/raw
+      - name: Retain both complete and stopped attempts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mobidata-wirelane-native-1
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
