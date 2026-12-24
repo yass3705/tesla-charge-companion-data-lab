@@ -1,7 +1,7 @@
 name: Electra weekly homogeneous qualification wiring
 on:
   push:
-    branches: [qualify/electra-native-scheduled-review-20261224]
+    branches: [qualify/electra-native-scheduled-review-20261224, qualify/electra-native-scheduled-consumer-20261224]
 permissions:
   contents: read
   actions: read
@@ -21,13 +21,16 @@ jobs:
           assert "needs.reviewed-renewal.result == 'success'" in j and "needs.reviewed-renewal.result == 'failure'" in j
           assert 'contents: read' in j and 'actions: read' in j and 'contents: write' not in j
           assert 'native_electra_review_scheduled.py' in j and 'receipt.json' in j and 'review.json' in j
-          assert '8e83ad279a3d091c4c0befbdf816029c8eeb4516' in j
+          assert '4a0729ca347204161275336286f2b09fd8906a81' in j
           print("Exact independent review-only weekly job wiring PASS")
           PY
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: 8e83ad279a3d091c4c0befbdf816029c8eeb4516
+          ref: 4a0729ca347204161275336286f2b09fd8906a81
           path: qualification
           persist-credentials: false
-      - run: PYTHONPATH=qualification/scripts python3 -m unittest discover -s qualification/tests -p test_native_electra_homogeneous_review.py -v
+      - run: |
+          PYTHONPATH=qualification/scripts:qualification/tests python3 -m unittest discover -s qualification/tests -p test_native_electra_homogeneous_review.py -v
+          PYTHONPATH=qualification/scripts:qualification/tests python3 -m unittest discover -s qualification/tests -p test_stage_electra_native_positive.py -v
+          PYTHONPATH=qualification/scripts:qualification/tests python3 -m unittest discover -s qualification/tests -p test_native_electra_consumer.py -v

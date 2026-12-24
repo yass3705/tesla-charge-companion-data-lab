@@ -1,6 +1,6 @@
 # État courant TCC V9
 
-**Relevé du 24 décembre 2026, 20 h 30 (Paris).** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
+**Relevé du 24 décembre 2026, 20 h 45 (Paris).** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
 
 ## Priorités et règles de travail
 
@@ -15,7 +15,7 @@
 
 ## Référence en production
 
-Pointeur public (`current.json`, branche `v9-public-data` de Production) relu le 24/12 à 19:20 UTC : [révision ae0f0b631f7674255ee1659de24ac3711e167c8c](https://github.com/yass3705/tesla-charge-companion-production/blob/6677562efc6d0b8054921e31211206b866174fd1/current.json), manifeste SHA-256 `c04e583d58fa5316bbf9b9af4a5d8294d624b9a53eab34c145c856b4e6cb5e0a`, publiée à 18:17 UTC. Dates ci-dessous relues dans les [reçus servis](https://github.com/yass3705/tesla-charge-companion-production/blob/ae0f0b631f7674255ee1659de24ac3711e167c8c/snapshot-inputs/source-renewals.json). Recontrôler le pointeur à chaque session.
+Pointeur public (`current.json`, branche `v9-public-data` de Production) relu le 24/12 après 19:30 UTC : [révision 87b25beac1d8521f9cdb662a560170dc0fa656c9](https://github.com/yass3705/tesla-charge-companion-production/blob/b7708ab6f103d593e96d836cd35b3ba029115d6b/current.json), manifeste SHA-256 `f8585f9100494b6d20121881d9940a1264158d019711faf77660db1dcea3b3fc`, publiée à 19:23 UTC. Dates ci-dessous relues dans les [reçus servis](https://github.com/yass3705/tesla-charge-companion-production/blob/87b25beac1d8521f9cdb662a560170dc0fa656c9/snapshot-inputs/source-renewals.json). Recontrôler le pointeur à chaque session.
 
 ## France
 
@@ -26,8 +26,9 @@ Pointeur public (`current.json`, branche `v9-public-data` de Production) relu le
 - **En ligne** : 104 458 offres / 104 287 EVSE, vérifiées sur PC/mobile. Le 24/12 : 302 offres ajoutées et 23 prises existantes rétablies, dont [236 ajouts](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51615727030) et [10 rétablissements](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51623641955). Aucune nouvelle prise homogène admissible avec certitude dans le dernier audit brut.
 - **Jointure** : IDs exacts normalisés, variantes documentées et historique. Station/puissance/type/ensemble complet + grille identique autorisent le prix commun, sans inférer une identité physique ni une disponibilité. Les cas multigrilles ou à frais ambigus restent à qualifier.
 - **Revue hebdomadaire** : [Data Lab #480](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/480) fusionnée (`fdf9eeb`), exécutée avec la collecte du lundi 04:47 UTC, sans nouvel appel fournisseur.
-- **Raccordement automatique** : [Production #298](https://github.com/yass3705/tesla-charge-companion-production/pull/298), **brouillon, non déployé**, en cours d'évolution, tête `d0863ac8` relevée le 24/12 (commit de 19:23 UTC). `7ef4390d` ajoute la rétention des offres lors d'une reconstruction globale ; `d0863ac8` ajoute un premier consommateur de la revue hebdomadaire. [CI hors ligne verte](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51652221414). Relire la PR avant toute reprise pour ne pas doubler un travail en cours.
-- **Reste à faire** : relire cette rétention (identité, profil, accès et statut courants ; tarifs concurrents conservés ; aucune preuve dépassée ressuscitée) et le consommateur, confirmer la requalification sur le parent courant et le CAS à la publication, valider dans le navigateur et sur la première extraction hebdomadaire réelle. Prévoir une règle de revalorisation exacte et distincte : l'étape actuelle refuse les changements de prix non qualifiés. Ne pas modifier le moteur sans preuve.
+- **Raccordement automatique : fusionné et actif.** [Production #298](https://github.com/yass3705/tesla-charge-companion-production/pull/298) (`4a0729c`) et [Data Lab #482](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/482) (`d874647`), CI vertes ([Production](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51652554451), [Data Lab](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51652815205)). La revue et le consommateur utilisent le même code ; sélection légère toutes les 15 minutes sans appel fournisseur, réévaluation sur le dernier parent signé, CAS et conservation des preuves lors d'une reconstruction.
+- **Portée** : ajouts, rétablissements strictement identiques et nouveaux prix pure-énergie plus récents, pour une offre unique à la même identité ; pas d'écrasement d'une offre plus récente ni de disponibilité déduite. Le marqueur de revue n'est pas un reçu de fraîcheur intégrale. Aucun tarif modifié par l'activation.
+- **Reste à faire** : obtenir la première preuve réelle au créneau du lundi 28/12 04:47 UTC (05:47 Paris) en vérifiant source, revue, réception, puis publication ou absence justifiée de changement. Les grilles complexes restent ouvertes. Ne pas modifier le moteur sans preuve.
 
 ### CPO à reprendre (priorité 2)
 
@@ -64,7 +65,7 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 - **Royaume-Uni** : GRIDSERVE, Blink, Source EV, Allego du 24/12 ; Connected Kerb du 24/12 et flux ouverts du 23/12, partiels. Ubitricity désactivée dans la publication : à confirmer ou corriger. Prix et identités ambigus conservés en revue.
 - **Pays-Bas / Belgique** : reçus nationaux du 23/12 et du 20/12 ; EnergyVision BE du 23/12. Vérifier séparément dernier lot et tarification.
 - **Maroc** : inventaire EVGO du 24/12, tarif manquant. L'observation utilisateur Rabat/Tanger (0,50 MAD/min de charge + 0,50 MAD/min de stationnement) n'est pas une grille nationale prouvée : pas de prix codé en dur, chercher un accès autorisé à la source officielle.
-- **Espagne REVE** : quota de 5 requêtes/h, 3 tarifs puis 2 statuts, bascule à 5 statuts après les tarifs. Lots [51631420196](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51631420196) (462/466 tarifs, 308/453 statuts), puis [51641655800](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51641655800), celui servi en ligne. Runs suivants verts, dont [51651611629](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51651611629) à 19:19 UTC ; lire le reçu exact avant de donner un décompte plus récent.
+- **Espagne REVE** : quota de 5 requêtes/h, 3 tarifs puis 2 statuts, bascule à 5 statuts après les tarifs. Lots [51631420196](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51631420196) (462/466 tarifs, 308/453 statuts), puis [51641655800](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51641655800), puis [51651611629](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51651611629), servi en ligne (reçu du 24/12 19:20 UTC). Lire le reçu exact avant de donner un décompte plus récent.
 
 ## Décisions durables toujours à respecter
 
@@ -87,6 +88,6 @@ Derniers constats connus, non revérifiés en décembre ; détails dans [l'archi
 
 ## Prochaine reprise
 
-1. Terminer Production #298, comme décrit plus haut.
+1. Le 28/12, vérifier la première intégration réelle du raccordement Electra #298/#482.
 2. Traiter les CPO français du tableau, en confiant à Codex les cas de moteur complexes.
 3. À chaque transition utile, remplacer l'état ici avec preuve, état réel en ligne et prochaine action ; ajouter une entrée courte dans `HISTORY.md`.
