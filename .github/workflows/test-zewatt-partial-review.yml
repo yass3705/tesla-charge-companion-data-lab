@@ -13,4 +13,5 @@ jobs:
           persist-credentials: false
       - run: node tests/zewatt-stop-fixture.mjs
       - run: PYTHONPATH=. python3 -m unittest discover -s tests -p test_zewatt_partial_review.py -v
+      - run: PYTHONPATH=. python3 -m unittest discover -s tests -p test_zewatt_preflight.py -v
       - run: python3 -m py_compile v9_rebuild/zewatt.py v9_rebuild/orchestrator.py

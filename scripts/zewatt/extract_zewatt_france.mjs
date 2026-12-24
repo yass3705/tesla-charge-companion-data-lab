@@ -17,7 +17,7 @@ let stop = null;
 function providerStop(status, retryAfter){
   if(![401,403,429].includes(status) && !(retryAfter && status>=400)) return false;
   if(!stop){
-    const seconds=/^\d+$/.test(retryAfter||'')?Number(retryAfter):retryAfter?Math.max(0,Math.ceil((Date.parse(retryAfter)-Date.now())/1000)):0;
+    const seconds=/^\d+$/.test(retryAfter||'')?Number(retryAfter):retryAfter?Math.max(0,Math.ceil((Date.parse(retryAfter)-Date.now())/1000)):status===429?900:0;
     stop={status,retryAfterSeconds:Number.isFinite(seconds)?seconds:null};
     console.log("TCC_ZEWATT_STOP="+status+":"+(stop.retryAfterSeconds??'unknown'));
   }
