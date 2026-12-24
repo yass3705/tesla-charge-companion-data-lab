@@ -53,9 +53,11 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 
 ### Electroverse France
 
-- Journal national `fr-live-national-20261222-01`, séquence 666, 333 lots : 24 994 / 41 280 sites (60,5 %), 13 654 en file, 2 632 reports, 11 reprises. Dernière référence `a7164c3e`. 91 139 offres conservées en ligne.
-- **Yassine gère lui-même la relance de collecte depuis le 24/12 midi** : ne pas intervenir sur l'accès ou le journal fournisseur, ni contacter Electroverse.
-- L'intégration des lots déjà vérifiés est indépendante. Le [run 51636694562](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51636694562) a refusé la publication concurrente via CAS : refaire la qualification sur le dernier parent et éviter le chevauchement, sans retraiter les succès ni changer la cadence.
+- **Collecte relancée le 24/12 à 20 h 07 UTC** à la demande de Yassine, qui confirme la validité de l'accès : même génération `fr-live-national-20261222-01`, mêmes identité, accès et secrets. Compteurs : au 24/12 20 h 21 UTC, événement 671, 335 lots, 25 004 / 41 280 sites (60,6 %), 13 644 en file, 2 632 reports, aucun arrêt. Source de vérité : `state.json` de la branche `ev-fr-national-v2/fr-live-national-20261222-01`.
+- Collecteur admis `9707a310` (`qualify/ev-fr-national-v2`). Toute modification du réducteur, de l'adaptateur, du transport ou du registre exige une ré-admission (`scripts/ev_fr_national_readmission.mjs`), une nouvelle époque dans l'admission TCC et le nouvel émetteur côté Production. Contrat : [reprise nationale](../docs/v9-rebuild/electroverse-fr-national-recovery.md).
+- Un arrêt transport se reprend seul par une sonde de cinq sites au plus (15 min, 1 h, 4 h). Après trois reprises sans trois lots propres, revue obligatoire. Cinq minutes au moins entre deux lots. Ne pas contacter Electroverse.
+- **Intégration TCC** : automatique et indépendante, un lot publié par run, requalification si la version publique change. 91 145 offres en ligne au 24/12 20 h 19 UTC.
+- **Reste à faire** : revue des 2 632 reports (surtout `provider_site_graphql_error`) quand la file sera vide, puis renouvellement automatique du cycle national, pas encore opérationnel. Une coupure en plein lot laisse `unresolved_reservation` : intervention nécessaire. Profil valable jusqu'au 21/01/2027.
 
 ## Autres pays
 

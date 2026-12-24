@@ -31,9 +31,9 @@ jobs:
             test -e "scripts/ev_fr_$f.mjs" || cp "foundation/scripts/ev_fr_$f.mjs" scripts/
           done
           NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_recovery.test.mjs tests/ev_fr_national_native.test.mjs tests/ev_fr_national_v2.test.mjs
-      - name: Replay the real halted journal and verify the exact re-admission
+      - name: Replay the real live journal and verify the exact re-admission
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin 5544bb1abf654c3dbe123f592f14d84d11064a2e a7164c3ec9bf2ae07712cd46005d77e102e9fa38
-          git worktree add -q --detach journal a7164c3ec9bf2ae07712cd46005d77e102e9fa38
+          git fetch -q --depth=1 origin 9707a310fed028a49d2b88530af63b4d12b5172a c0fd03be906513ce01df12ea812aedf37c9d296f
+          git worktree add -q --detach journal c0fd03be906513ce01df12ea812aedf37c9d296f
           node scripts/ev_fr_national_readmission.mjs journal "$(jq -er .reviewCommit config/ev-fr-national-v2-admission.json)" --verify

@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
-import {parent,digest,initializeFixture,next,reserve,recover,verify,step,renew,RECOVERY} from '../scripts/ev_fr_national_v2.mjs';
+import {parent,digest,initializeFixture,next,reserve,recover,verify,step,renew,RECOVERY,MIXED} from '../scripts/ev_fr_national_v2.mjs';
 import {initializeNativeFixture,executeFixture} from '../scripts/ev_fr_national_entry.mjs';
 import {inspectNational,epochAt} from '../scripts/ev_fr_national_tcc_source.mjs';
 import {classify,transport} from '../scripts/ev_fr_profiles/historical.mjs';
@@ -79,6 +79,22 @@ test('a 429 during the probe keeps the probe and the supplier delay; a refusal s
   assert.deepEqual(next(wait,at+quarter),{kind:'wait',until:at+2*quarter});
   assert.deepEqual(next(wait,at+2*quarter).request.group,r.recovery.probe);
   const no=run(r,at,[403]).s;assert.deepEqual(next(no,at+1e9),{kind:'hold',reason:'access'});
+});
+test('mixed lots fill the unchanged sixty-call budget and never alter an earlier reservation',()=>{
+  const s=initializeFixture(args),retry=n=>({...s,retry:s.queue.slice(0,n),attempts:Object.fromEntries(s.queue.slice(0,n).map(x=>[x,1]))});
+  for(const [n,paged,group] of [[0,0,200],[1,1,200],[4,4,200],[5,5,175],[9,5,175]]){
+    const x=retry(n),{request}=next(x,t,MIXED);
+    assert.deepEqual([request.paged.length,request.group.length],[paged,group]);
+    assert(5*paged+Math.ceil(group/5)<=60);assert(!request.group.some(id=>x.retry.includes(id)));
+    if(n)assert.deepEqual(next(x,t).request,{paged:x.retry.slice(0,5),group:[]});
+  }
+  const x=retry(9),mixed=step(x,{kind:'reservation',run:'1',startedAt:t,plan:MIXED}),legacy=step(x,{kind:'reservation',run:'1',startedAt:t});
+  assert.equal(mixed.claim.request.group.length,175);assert.equal(legacy.claim.request.group.length,0);
+  assert.throws(()=>next(x,t,'other'),/UNKNOWN_PLAN/);
+  const only={...args,selected:['1','2']},y={...initializeFixture(only),retry:['1','2'],attempts:{1:1,2:1}};
+  assert.deepEqual(next(y,t,MIXED).request,{paged:['1','2'],group:[]});
+  const {s:h,last}=halted(),at=last.finishedAt+quarter,r=recover(h,parent(h),at,last);
+  assert.deepEqual(next(r,at,MIXED).request,{paged:[],group:r.recovery.probe});
 });
 test('replay binds a recovery to the preceding raw evidence and renewals start recoverable',()=>{
   const {s,last}=halted(),bytes=Buffer.from(JSON.stringify(last)),startedAt=last.finishedAt+quarter;
