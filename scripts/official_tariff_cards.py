@@ -176,7 +176,12 @@ def collect(out, now, read=fetch):
     for key, (url, parse) in CARDS.items():
         try:
             raw = read(url, key[-2:])
-            cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(text(raw.decode("utf-8")))}
+            body = text(raw.decode("utf-8"))
+            try:
+                cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
+            except ValueError as error:  # Show the public wording that no longer matches.
+                at = max(body.find("kWh"), 0)
+                failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
         except (OSError, ValueError) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
