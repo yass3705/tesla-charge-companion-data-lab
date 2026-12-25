@@ -26,11 +26,14 @@ class Cards(unittest.TestCase):
         self.assertEqual(parse("enbw_de")["DC"], {"pricePerKwh": 0.77, "afterMinutes": 30, "eurPerMinute": 0.24})
         self.assertEqual(parse("evpass_ch")["tiers"][0], {"maxKw": 22, "pricePerKwh": 0.65, "sessionFee": 1.5})
         self.assertNotIn("perMinute", parse("move_ch")["AC"])
+        self.assertEqual(parse("aral_de"), {"dcOver50": .79, "dcUpTo50": .69, "ac": .59, "next": {"from": "2027-01-01", "dcOver50": .76, "dcUpTo50": .66, "ac": .56}})
+        self.assertNotIn("next", parse("aral_de", PAGES["aral_de"].split(" Neue Ladepreise")[0] + PAGES["aral_de"][PAGES["aral_de"].index(" Bei Aral pulse Lade"):]))
 
     def test_changed_wording_or_contradiction_yields_nothing(self):
         for key, old, new in (("plenitude_it", "60 minuti", "alcuni minuti"), ("enel_it", "Sconto di 0,05€", "Sconto di 0,06€"),
                               ("duferco_it", "Domenica e festivi 0,56", "Domenica e festivi 0,60"), ("migrol_ch", "&lt; 64 kW", "&lt; 70 kW"),
-                              ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh")):
+                              ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh"),
+                              ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))
