@@ -146,6 +146,20 @@ def deer_de(t):
     return {"pricePerKwh": price(kwh), "afterMinutes": int(first) - 1, "eurPerMinute": fee(late), "capEur": price(cap, 1, 100)}
 
 
+def aral_de(t):
+    """Price at the charger for card, QR code or app without contract, with the change the page announces, if any."""
+    if "dem Zahlen per Kreditkarte oder QR-Code fällt keine Standzeitgebühr an" not in t:
+        raise ValueError("idle fee wording changed")
+    head = r"Ladesäulentarif Klassik-Tarif Extra-Tarif ADAC e-Charge Tarif Kreditkarte, QR-Code oder Aral pulse App ohne Registrierung bzw\. Tarif .{0,300}?"
+    rest = r" €/kWh(?: 0,\d\d €/kWh){3} "
+    table = head + r"DC-Ladesäule mit über 50 kW Ladeleistung (0,\d\d)" + rest + r"DC-Ladesäule mit 50 kW Ladeleistung oder weniger (0,\d\d)" + rest + r"AC- ?Ladesäule mit 22 kW Ladeleistung oder weniger (0,\d\d)" + rest
+    found = [(m.start(), dict(zip(("dcOver50", "dcUpTo50", "ac"), map(price, m.groups())))) for m in re.finditer(table, t)]
+    changes = [(m.start(), "-".join(reversed(m[1].split(".")))) for m in re.finditer(r"Neue Ladepreise ab (\d\d\.\d\d\.\d{4})", t)]
+    if len(found) != 1 + len(changes) or len(changes) > 1 or changes and not found[0][0] < changes[0][0] < found[1][0]:
+        raise ValueError(f"{len(found)} price tables and {len(changes)} announcements")
+    return {**found[0][1], **({"next": {"from": changes[0][1], **found[1][1]}} if changes else {})}
+
+
 CARDS = {
     "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
     "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
@@ -160,6 +174,7 @@ CARDS = {
     "move_ch": ("https://move.ch/de/private/abos/move-light.php", move_ch),
     "move_comfort_ch": ("https://move.ch/de/private/abos/move-comfort.php", move_ch),
     "ewego_de": ("https://www.ewe-go.de/ladetarif", ewego_de),
+    "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
 }
 
