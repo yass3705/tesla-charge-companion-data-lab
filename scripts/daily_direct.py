@@ -5,7 +5,7 @@ One command per source. It reads the operator with its reviewed method, then wri
 collection package (manifest.json + objects/) that Production already knows how to verify.
 A refusal (401/403) holds the source until someone relaunches it by hand; a rate limit is waited for.
 """
-import argparse, csv, gzip, hashlib, io, json, math, os, re, subprocess, sys, tempfile, time, urllib.request, zipfile
+import argparse, csv, gzip, hashlib, html, io, json, math, os, re, subprocess, sys, tempfile, time, urllib.request, zipfile
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -239,7 +239,51 @@ def pages(legacy, work):
     return tree(folder, [module.REPORT, *good]), str(module.REPORT), report
 
 
-SOURCES = {"pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
+STATIONS_E = "https://stations-e.com/fr/tarification"
+
+
+def stations_e_grid(page):
+    """The whole published grid: card payment, free badge and both monthly plans, one column each."""
+    text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<!--.*?-->|<(script|style)\b.*?</\1>", "", page, flags=re.S))))
+    text = text[text.index("Comparez tous nos tarifs"):]
+    amount = r"(\d+[,.]\d+) ?€"
+
+    def one(pattern):
+        found = re.findall(pattern, text)
+        if len(found) != 1:
+            raise ValueError(f"Stations-e grid changed: {pattern[:60]} found {len(found)} times")
+        return [round(float(v.replace(",", ".")), 4) for v in (found[0] if isinstance(found[0], tuple) else (found[0],))]
+    monthly = one(rf"Sans le badge Stations-e .*?Badge universel Stations-e Gratuit .*?Formule Express-e {amount} ?/ mois .*?Formule Access-e {amount} ?/ mois")
+    slow, fast = (one(rf"Bornes {name} " + " ".join([rf"{amount} ?/ kWh"] * 4)) for name in ("22AC ou 24DC", "50DC"))
+    parking = one(r"Gratuit les (\d+) premières minutes puis au-delà (\d+[.,]\d+) ?€ ?/ ?minutes? ?; Pas de facturation entre 23h et 7h sur les bornes 22 ?AC")
+    if "Tout kWh entamé est dû" not in text or not all(0.1 <= v <= 1.5 for v in slow + fast) or not all(0 < v < 30 for v in monthly):
+        raise ValueError("Stations-e grid out of range")
+    return monthly, slow, fast, parking
+
+
+def stations_e(legacy, work):
+    rules, seen = Path("data/operator_direct/stations_e_tariff_rules_france.json"), Path("reports/fixed-tariff-refresh-france-core-latest.json")
+    page = subprocess.run(["curl", "-fsSL", "--max-time", "60", "-w", "\\n%{http_code}", STATIONS_E], capture_output=True, text=True)
+    if page.returncode:
+        status = page.stdout[-3:]
+        if status in ("401", "403", "429"):
+            raise Stop(int(status), None)
+        raise ValueError(f"Stations-e page unreadable (HTTP {status})")
+    (express, access), slow, fast, (grace, late) = stations_e_grid(page.stdout)
+    doc = json.loads((Path(__file__).resolve().parents[1] / rules).read_text())
+    plans = (doc["directPayment"], doc["offers"]["badgeUniversal"], doc["offers"]["expressE"], doc["offers"]["accessE"])
+    for plan, a, b in zip(plans, slow, fast):
+        plan.update(ac22OrDc24EurPerKwh=a, dc50EurPerKwh=b)
+    plans[2]["monthlyFeeEur"], plans[3]["monthlyFeeEur"] = express, access
+    doc["postChargeParking"].update(graceMinutes=int(grace), eurPerMinuteAfterGrace=late)
+    at = iso()
+    doc.update(energyRounding="started_kwh", source=STATIONS_E, retrievedAt=at, refresh={"mode": "automatic_official_page_parser", "source": STATIONS_E, "refreshedAt": at, "lastResult": "validated"})
+    report = {"monthly": [express, access], "22AC_or_24DC": slow, "50DC": fast, "parking": [grace, late]}
+    encode = lambda value: (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode()
+    return {str(rules): encode(doc), str(seen): encode({"generatedAt": at, "results": [{"operator": "STATIONS-E", "status": "validated", "values": report}]})}, str(seen), report
+
+
+SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
            "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot)}
 
 
