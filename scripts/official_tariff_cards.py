@@ -6,6 +6,7 @@ wording no longer matches exactly, yields no tariff and never affects the others
 """
 import argparse, datetime, hashlib, html, io, json, re, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
+import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
@@ -269,11 +270,6 @@ def pluginn_fr(t):
     return {"direct": price(bank), "basic": price(basic), "intense": price(intense), "afterMinutes": 60, "eurPerMinute": fee(late)}
 
 
-def sigeif_fr(t):
-    """The grid itself is a picture: the page dates it, and a new date means new prices to read."""
-    return {"gridSince": one(r"Grille tarifaire en vigueur \(applicable depuis le (1er octobre 2024)\)", t)[0]}
-
-
 def izivia_mamp_fr(t):
     ac, dc = one(r"proposée avec (0,\d\d) ?€/KWh pour la charge classique AC en 22 ?kW et (0,\d\d) ?€/kWh pour la charge rapide 24 ?kW DC", t)
     return {"ac22": price(ac), "dc24": price(dc)}
@@ -343,12 +339,12 @@ CARDS = {
     "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
     "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),
     "pluginn_fr": ("https://www.renault.fr/solutions-de-recharge/plug-inn-fast-charge.html", pluginn_fr),
-    "sigeif_fr": ("https://www.sigeif.fr/comment-et-ou-recharger-votre-vehicule-electrique", sigeif_fr),
     "izivia_mamp_fr": ("https://izivia.com/installation-bornes-de-recharge/metropole-aix-marseille-provence", izivia_mamp_fr),
     "ubitricity_fr": ("https://ubitricity.com/fr/conducteur/tarifs/", ubitricity_fr),
     "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
     "totalenergies_promo_fr": ("https://chargeplus.totalenergies.com/fr/op-prix-en-baisse-recharge-electrique/", totalenergies_promo_fr),
     "totalenergies_zen_fr": ("https://chargeplus.totalenergies.com/fr/optionzen/", totalenergies_zen_fr),
+    **networks.CARDS,
 }
 
 
@@ -357,7 +353,8 @@ DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergi
 
 # Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.
 LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\.com/wp-inside/uploads/[^"]+\.pdf)"', sha),
-          "shell_fr": (r'"(https://www\.shell\.fr/electric-charging/tarifs-de-shell-recharge/[^"]+/Tarifs-de-Shell-Recharge-France\.xlsx)"', sheet_words)}
+          "shell_fr": (r'"(https://www\.shell\.fr/electric-charging/tarifs-de-shell-recharge/[^"]+/Tarifs-de-Shell-Recharge-France\.xlsx)"', sheet_words),
+          **{key: (pattern, sha) for key, pattern in networks.LINKED.items()}}
 
 
 def words_of(key, url, raw, read):
@@ -367,10 +364,12 @@ def words_of(key, url, raw, read):
         if script:
             body = read(urllib.parse.urljoin(url, one(script, body)[0]), key[-2:]).decode("utf-8")
         return re.sub(r"\s+", " ", shape(body)).strip()
+    if key == "reveo_fr":
+        return networks.reveo_words(json.loads(body), text)
     page = text(strings(json.loads(body)) if url.endswith(".json") else body)
     if key in LINKED:
         pattern, shape = LINKED[key]
-        found = sorted(set(re.findall(pattern, body)))[:6]
+        found = sorted({urllib.parse.urljoin(url, u) for u in re.findall(pattern, body)})[:6]
         page = " ".join([page, *(f"[linked document {u.rsplit('/', 1)[-1]} {shape(read(u, key[-2:]))}]" for u in found)])
     return page
 
@@ -399,7 +398,7 @@ def collect(out, now, read=fetch):
                 cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
             except ValueError as error:  # Show the public wording that no longer matches.
                 at = max(body.find("kWh"), 0)
-                failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
+                failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
         except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
