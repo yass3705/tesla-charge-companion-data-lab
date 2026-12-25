@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-25 — Fin du cycle national Electroverse France
+
+- Collecte terminée à 06 h 59 UTC sans arrêt (run [51743409361](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51743409361), événement 831) : 37 149 sites vérifiés, 4 131 reports, file vide. De 24 994 sites vérifiés à la reprise du 24/12 à la fin du périmètre en 11 heures.
+- Après la reconstruction de 02 h 23 UTC, les prix de l'Italie, de la Suisse, d'Electroverse et des opérateurs français directs (17 909 prises) étaient toujours en ligne ; passages planifiés réussis.
+- 175 prises présentes à la fois dans les lots intégrés et dans les prises reliées, au même prix ; passage relancé (run [51759033822](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51759033822)).
+- Non fait : reprise des reports (cause non prouvée) et nouveau cycle (accord requis).
+
 ## 2026-12-25 — Tarifs anciens Italie, Suisse, Allemagne
 
 - Demande de Yassine : mettre à jour les tarifs anciens de ces trois pays.

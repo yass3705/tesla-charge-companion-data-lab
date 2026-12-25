@@ -58,7 +58,7 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 
 ### Electroverse France
 
-- **Collecte autonome depuis le 24/12 à 20 h 07 UTC**, même génération `fr-live-national-20261222-01`, mêmes identité, accès et secrets (accès confirmé par Yassine). Au 24/12 22 h 31 UTC : 351 lots, 27 072 / 41 280 sites (65,6 %), 11 245 en file, 2 963 reports, aucun arrêt. Source de vérité : `state.json` de la branche `ev-fr-national-v2/fr-live-national-20261222-01`.
+- **Cycle national terminé le 25/12 à 06 h 59 UTC** (génération `fr-live-national-20261222-01`, événement 831) : 414 lots, 37 149 / 41 280 sites vérifiés (90 %), file vide, 4 131 reports, aucun arrêt. Le run 51743409361 rend `review` : c'est la fin prévue, pas une panne. Source de vérité : `state.json` de la branche `ev-fr-national-v2/fr-live-national-20261222-01`.
 - Collecteur admis `b3e79086` (`qualify/ev-fr-national-v2`). Toute modification du réducteur, de l'adaptateur, du transport ou du registre exige une ré-admission (`scripts/ev_fr_national_readmission.mjs`), une nouvelle époque dans l'admission TCC et le nouvel émetteur côté Production. Contrat : [reprise nationale](../docs/v9-rebuild/electroverse-fr-national-recovery.md).
 - **Lots mixtes** : jusqu'à 5 reprises paginées et 175 à 200 sites neufs, 60 appels au plus, en série, 2 minutes au moins entre deux lots. Si les coupures à 45 s se répètent : revenir à 5 minutes en gardant les lots mixtes.
 - Un arrêt transport se reprend seul par une sonde de cinq sites au plus (15 min, 1 h, 4 h) ; prouvé en réel à 21 h 06 UTC (run 51666947298, 5/5). Après trois reprises sans trois lots propres, revue obligatoire. Ne pas contacter Electroverse.
@@ -68,7 +68,9 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 - **Dernier prix extrait et rapprochements, en ligne depuis le 24/12 à 23 h 40 UTC** ([Production #306](https://github.com/yass3705/tesla-charge-companion-production/pull/306), [run 51687713904](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51687713904)) : 12 722 offres servies ont pris un prix plus récent, dont 9 812 avec un prix au kWh différent ; 15 022 prises reliées en plus (9 640 par prix unique de station, 4 182 par code exact et nom confirmé, 1 200 par fin de code). Total Electroverse : 94 673 prises. Passage toutes les deux heures ; règles et exclusions dans la [SOP](../docs/france-irve-tariff-coverage-frozen-sop-v1.md).
 - Offres gardées telles quelles : 4 414 dont le nouveau prix n'est pas calculable avec certitude (énergie à zéro avec prix au temps, frais non prouvés), et 43 594 dont le site n'a pas encore été relu.
 - Environ 6 000 codes exacts à opérateur connu ont un prix prêt mais attendent la chaîne native, qui avance lot par lot.
-- **Reste à faire** : revue des reports (surtout `provider_site_graphql_error`) quand la file sera vide, puis renouvellement automatique du cycle national, pas encore opérationnel. Un lot expire pour TCC sept jours après sa collecte (premiers vers le 29/12). Profil valable jusqu'au 21/01/2027.
+- **Reports** : 4 077 `provider_site_graphql_error` (un seul essai), 53 `page_budget`, 1 `provider_page_unverified`. L'erreur touche environ 10 % des sites chez tous les opérateurs ; dans 652 appels sur 7 121, les cinq sites échouent ensemble. Le motif du fournisseur n'est pas conservé, donc ni disparition ni panne passagère n'est démontrée : ne pas remettre ces sites en file sans preuve. 7 555 offres servies viennent de ces sites et gardent leur prix de septembre ou d'octobre.
+- **Prochain cycle : accord de Yassine requis** (cadence, nouvelle génération, nouvel inventaire de 568 tuiles, profil couvrant cette génération). Le réducteur ne renouvelle qu'après un état terminal, donc après résolution motivée des reports. Le prochain transport doit garder un code d'erreur issu d'une liste fermée.
+- **Intégration TCC** : événement 339 sur 831 le 25/12 à 08 h 52 UTC, environ 37 événements par heure ; fin attendue vers 22 h UTC, avant l'expiration des lots (premiers vers le 29/12). Entre deux passages de `v9-ev-fr-latest-native`, une prise nouvellement intégrée peut rester aussi dans le fichier des prises reliées, au même prix (175 le 25/12) ; le passage suivant la retire. Profil valable jusqu'au 21/01/2027.
 
 ## Revue du projet du 24/12 (hors extraction Tesla)
 
@@ -108,7 +110,7 @@ Derniers constats connus, non revérifiés en décembre ; détails dans [l'archi
 
 ## Prochaine reprise
 
-1. Le 25/12 : première collecte Zunder planifiée (07:57 UTC) et sa publication ; première collecte réelle de Bump (07:41 UTC) ; causes d'échec des collecteurs ci-dessus.
+1. Le 26/12 : fin de l'intégration des lots Electroverse ; premières collectes planifiées de Zunder (07:57 UTC), Bump (07:41 UTC) et des grilles officielles (04:19 UTC). GitHub lance souvent ces tâches quotidiennes environ 7 heures après l'heure prévue : une absence le matin n'est pas une panne.
 2. Le 28/12, vérifier la première intégration réelle du raccordement Electra #298/#482.
 3. Traiter les CPO français du tableau, en confiant à Codex les cas de moteur complexes.
 4. À chaque transition utile, remplacer l'état ici avec preuve, état réel en ligne et prochaine action ; ajouter une entrée courte dans `HISTORY.md`.
