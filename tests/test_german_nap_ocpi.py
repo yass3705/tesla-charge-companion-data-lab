@@ -56,6 +56,29 @@ class GermanNap(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
                 nap.collect(pathlib.Path(folder), lambda: "2026-12-25T10:00:00Z", read, lambda s: None, lambda now: {})
 
+    def test_an_interrupted_reading_goes_on_where_it_stopped(self):
+        rows = [place("datex2_a", n) for n in range(5)]
+        whole, asked = server(rows, [feed("datex2_a"), feed("datex2_b")])
+
+        def stops(url):
+            if "source_uid=datex2_b" in url:
+                raise urllib.error.HTTPError(url, 429, "x", {}, None)
+            return whole(url)
+        with tempfile.TemporaryDirectory() as folder:
+            out, parts = pathlib.Path(folder) / "a", pathlib.Path(folder) / "parts"
+            with self.assertRaises(urllib.error.HTTPError):
+                nap.collect(out, lambda: "2026-12-25T10:00:00Z", stops, lambda s: None, lambda now: {}, parts)
+            self.assertEqual([p.name for p in parts.iterdir()], ["datex2_a.json.gz"])
+            self.assertFalse((out / "manifest.json").exists())
+            for hour, again in (("12", False), ("19", True)):
+                read, asked = server(rows, [feed("datex2_a")])
+                target = pathlib.Path(folder) / hour
+                nap.collect(target, lambda: f"2026-12-25T{hour}:00:00Z", read, lambda s: None, lambda now: {}, None, parts)
+                self.assertEqual("datex2_a" in asked, again)
+                row = json.loads((target / "manifest.json").read_text())["sources"][0]
+                doc = json.loads(gzip.decompress((target / row["artifact"]).read_bytes()))
+                self.assertEqual((doc["startedAt"], doc["retrievedAt"], len(doc["feeds"]["datex2_a"]["locations"])), (f"2026-12-25T{hour if again else '10'}:00:00Z", f"2026-12-25T{hour}:00:00Z", 5))
+
     def test_a_limit_is_waited_out_and_a_refusal_is_final(self):
         def replies(*codes):
             left = list(codes)
@@ -63,7 +86,7 @@ class GermanNap(unittest.TestCase):
             def opening(request, timeout):
                 raise urllib.error.HTTPError(request.full_url, left.pop(0), "x", {"Retry-After": "120"} if left else {}, None)
             return opening
-        for codes, waits, final in (((429, 429, 403), [120, 180], 403), ((503, 401), [20], 401), ((429,) * 5, [120, 180, 270, 360], 429)):
+        for codes, waits, final in (((429, 429, 403), [120, 180], 403), ((503, 401), [20], 401), ((429,) * 9, [120, 180, 270, 360, 450, 540, 600, 600], 429)):
             slept = []
             with mock.patch.object(nap.urllib.request, "urlopen", replies(*codes)), self.assertRaises(urllib.error.HTTPError) as caught:
                 nap.fetch("https://example.org/x", slept.append)
