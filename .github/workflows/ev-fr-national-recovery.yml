@@ -35,8 +35,8 @@ jobs:
       - name: Replay the real live journal and verify the exact re-admission
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin b3e7908626b35a4e3834743067cdb9649a2b796f 34a310650edb7b0966c90eaf3b525e75b233acfa
-          git worktree add -q --detach journal 34a310650edb7b0966c90eaf3b525e75b233acfa
+          git fetch -q --depth=1 origin 7df5ce9da3cc09a52fd098b4b2facfb6860e6900 c383cf7520746e290f93f75d8306ea63fcda76a0
+          git worktree add -q --detach journal c383cf7520746e290f93f75d8306ea63fcda76a0
           node scripts/ev_fr_national_readmission.mjs journal "$(jq -er .reviewCommit config/ev-fr-national-v2-admission.json)" --verify
       - name: The automated selection gives exactly the reviewed first national scope
         run: |
