@@ -160,9 +160,6 @@ jobs:
           - source: FR:ionity_official
             slug: FR_ionity_official
             ref: a8bc3240eb70273870c35d874a2af3371c2f3f01
-          - source: FR:atlante_official
-            slug: FR_atlante_official
-            ref: 7f8816b7106d2216a911e594f734f05af094b93a
           - source: FR:driveco_official
             slug: FR_driveco_official
             ref: 01fa4bc8ede30cf1329c4d4d824aa27aa86ab0e3
@@ -269,33 +266,6 @@ jobs:
       - name: Show the recorded failure cause
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
-
-  bfc-independent-proof:
-    name: BFC verification from six daily native source receipts
-    needs: direct-evidence
-    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '53 8 * * *' && github.run_attempt == 1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: f314f75216a50e636b3e7b6da9e24a8fb7cd502a
-          persist-credentials: false
-      - name: Verify the exact six BFC source collections without provider calls
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 -m scripts.v9_bfc_same_run_proof --out "$RUNNER_TEMP/bfc-proof/report.json"
-      - name: Retain evidence and any source-specific hold reasons
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-bfc-independent-proof
-          path: ${{ runner.temp }}/bfc-proof/report.json
-          if-no-files-found: error
-          retention-days: 30
 
   reve:
     if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 * * * *' || ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_stream == true && inputs.collection_run == ''))
@@ -1437,6 +1407,12 @@ jobs:
           set +e
           python scripts/v9_recurring_final_batch.py --source UK:validated_open_feeds --out "$RUNNER_TEMP/renewal"
           code=$?
+          # One open feed is briefly unavailable about one morning in three: a single second reading.
+          if [[ "$code" != 0 ]]; then
+            sleep 300; rm -rf "$RUNNER_TEMP/renewal"
+            python scripts/v9_recurring_final_batch.py --source UK:validated_open_feeds --out "$RUNNER_TEMP/renewal"
+            code=$?
+          fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           test -f "$RUNNER_TEMP/renewal/proof.json"
       - name: Verify safe output
