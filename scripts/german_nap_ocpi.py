@@ -19,8 +19,8 @@ LIMIT, PAGES, MINIMUM = 1000, 200, 20000
 
 
 def fetch(url, sleep=time.sleep):
-    """One page. The service limits bulk pages per minute and asks to come back later: its 429 is waited out, a few times
-    at most. An outage is tried again; any other refusal ends the reading."""
+    """One page. The service limits bulk pages, for everyone together, and asks to come back later: its 429 is waited out,
+    longer each time and for three quarters of an hour at most. An outage is tried again; any other refusal ends the reading."""
     outages = refusals = 0
     while True:
         try:
@@ -31,9 +31,10 @@ def fetch(url, sleep=time.sleep):
             if error.code == 429:
                 refusals += 1
                 asked = error.headers.get("Retry-After") or ""
-                wait = max(90 * refusals, int(asked) if asked.isdigit() else 0)
-                print(f"429, Retry-After {asked or 'absent'}: waiting {wait} s", file=sys.stderr, flush=True)
-                if refusals > 4 or wait > 900:
+                wait = max(min(90 * refusals, 600), int(asked) if asked.isdigit() else 0)
+                said = " ".join((error.read(300) if error.fp else b"").decode("utf-8", "replace").split())
+                print(f"429, Retry-After {asked or 'absent'}: waiting {wait} s {said if refusals == 1 else ''}", file=sys.stderr, flush=True)
+                if refusals > 8 or wait > 900:
                     raise
             elif error.code >= 500 and outages < 3:
                 outages += 1
@@ -106,8 +107,20 @@ def describe(feed, audiences):
             "evsesWithTariff": len({e for l in feed["links"] for e in l["evses"]}), "audiences": audiences, "operators": len({p["operator"].get("name") for p in places})}
 
 
-def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
+def kept(folder, at):
+    """Feeds an interrupted reading finished less than eight hours ago: not asked for again."""
+    found = {}
+    for path in sorted(folder.glob("*.json.gz")) if folder else ():
+        part = json.loads(gzip.decompress(path.read_bytes()))
+        age = datetime.datetime.fromisoformat(at.replace("Z", "+00:00")) - datetime.datetime.fromisoformat(part["readAt"].replace("Z", "+00:00"))
+        if datetime.timedelta(0) <= age < datetime.timedelta(hours=8):
+            found[part["uid"]] = part
+    return found
+
+
+def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds, parts=None, earlier=None):
     started = now()
+    earlier = kept(earlier, started)
     feeds, summary = {}, {}
     # The short part first: a refusal is known at once.
     opened = direct(datetime.datetime.fromisoformat(started.replace("Z", "+00:00")))
@@ -115,6 +128,12 @@ def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
         uid = feed["uid"]
         if not uid.startswith("datex2_") or uid in EXCLUDED or feed.get("attribution_license") not in LICENCES or feed.get("static_status") != "ACTIVE":
             continue
+        part = earlier.get(uid)
+        if part and part["feed"]["updatedAt"] == feed["static_data_updated_at"]:
+            feeds[uid], summary[uid], started = part["feed"], part["summary"], min(started, part["readAt"])
+            print(uid, "read at", part["readAt"], "by the interrupted reading", file=sys.stderr, flush=True)
+            continue
+        since = now()
         found = [p for p in read_all("locations", uid, read, pause) if p.get("publish") is not False and p.get("coordinates")]
         places = [p for p in map(slim, found) if p["evses"]]
         published = read_all("tariffs", uid, read, pause)
@@ -124,6 +143,9 @@ def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
                       "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs, "links": links}
         summary[uid] = describe(feeds[uid], sorted({l.get("audience", "") for l in links}))
         print(uid, summary[uid], now(), file=sys.stderr, flush=True)
+        if parts:
+            parts.mkdir(parents=True, exist_ok=True)
+            (parts / f"{uid}.json.gz").write_bytes(gzip.compress(json.dumps({"uid": uid, "readAt": since, "feed": feeds[uid], "summary": summary[uid]}).encode(), 6, mtime=0))
     if sum(s["locations"] for s in summary.values()) < MINIMUM:
         raise ValueError(f"incomplete reading: {summary}")
     for uid, feed in opened.items():
@@ -147,8 +169,11 @@ def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--parts", type=Path, help="keeps each feed as soon as it is read")
+    parser.add_argument("--earlier", type=Path, help="parts of an interrupted reading")
+    args = parser.parse_args()
     now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    print(json.dumps(collect(parser.parse_args().out, now), indent=1))
+    print(json.dumps(collect(args.out, now, parts=args.parts, earlier=args.earlier), indent=1))
 
 
 if __name__ == "__main__":

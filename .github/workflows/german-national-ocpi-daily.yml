@@ -10,16 +10,17 @@ on:
       - "tests/test_german_mobilithek_feeds.py"
   schedule:
     - cron: "8 4 * * *"
+    # Goes on with a reading the service interrupted; does nothing when today's is complete.
+    - cron: "52 9 * * *"
   workflow_dispatch:
 permissions: {}
 concurrency:
   group: german-national-ocpi-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  collect:
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+  tests:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -27,9 +28,53 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/test_german_nap_ocpi.py -v && python3 tests/test_german_mobilithek_feeds.py -v
+  # Only main reads the feeds: the service counts everyone's bulk pages together, two readings at once stop each other.
+  collect:
+    needs: tests
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 170
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Look for today's reading, whole or interrupted
+        id: earlier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          newest() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$1&per_page=20" | jq -r --arg since "$(date -u -d "-$2 hours" +%FT%TZ)" \
+              '[.artifacts[]|select(.expired==false and .workflow_run.head_branch=="main" and .workflow_run.repository_id==.workflow_run.head_repository_id and .created_at>$since)]|sort_by(.created_at)|last|select(.!=null)|"\(.id) \(.created_at)"'
+          }
+          mkdir -p earlier
+          read -r whole at < <(newest german-national-ocpi-1 12) || true
+          if [[ "$EVENT" == "52 9 * * *" && -n "${whole:-}" ]]; then echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          read -r part since < <(newest german-national-ocpi-parts 8) || true
+          if [[ -n "${part:-}" && ( -z "${whole:-}" || "$since" > "$at" ) ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$part/zip" > "$RUNNER_TEMP/parts.zip"
+            unzip -q "$RUNNER_TEMP/parts.zip" -d earlier
+          fi
+          ls earlier
       # Public API without authentication; an incomplete reading is refused.
-      - run: python3 scripts/german_nap_ocpi.py --out collection
-      - uses: actions/upload-artifact@v4
+      - if: steps.earlier.outputs.skip != 'true'
+        run: |
+          mkdir -p parts; cp earlier/*.json.gz parts/ 2>/dev/null || true
+          python3 scripts/german_nap_ocpi.py --out collection --parts parts --earlier earlier
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: german-national-ocpi-parts
+          path: parts/
+          if-no-files-found: ignore
+          retention-days: 2
+      - if: steps.earlier.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: german-national-ocpi-1
           path: collection/
