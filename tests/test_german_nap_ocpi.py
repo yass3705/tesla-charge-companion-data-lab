@@ -38,7 +38,7 @@ class GermanNap(unittest.TestCase):
         read, asked = server(rows, [feed("datex2_a"), feed("datex2_tesla"), feed("datex2_none", None), feed("bnetza_api"), feed("datex2_off", status="DISABLED")])
         with tempfile.TemporaryDirectory() as folder:
             out = pathlib.Path(folder)
-            summary = nap.collect(out, lambda: "2026-12-25T10:00:00Z", read, lambda s: None)
+            summary = nap.collect(out, lambda: "2026-12-25T10:00:00Z", read, lambda s: None, lambda now: {})
             self.assertEqual({k: summary["datex2_a"][k] for k in ("locations", "evses", "evsesWithTariff", "audiences")}, {"locations": 5, "evses": 5, "evsesWithTariff": 5, "audiences": ["AD_HOC_PAYMENT"]})
             self.assertEqual(set(asked), {None, "datex2_a"})
             row = json.loads((out / "manifest.json").read_text())["sources"][0]
@@ -54,7 +54,7 @@ class GermanNap(unittest.TestCase):
         rows = [place("datex2_a", n) for n in range(4)]
         for read, _ in (server(rows, [feed("datex2_a")], short=3), server(rows, [feed("datex2_a")], connectors=("c",)), server(rows[:2], [feed("datex2_a")]), server([place("datex2_b", 1)] * 4, [feed("datex2_a")])):
             with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
-                nap.collect(pathlib.Path(folder), lambda: "2026-12-25T10:00:00Z", read, lambda s: None)
+                nap.collect(pathlib.Path(folder), lambda: "2026-12-25T10:00:00Z", read, lambda s: None, lambda now: {})
 
     def test_a_limit_is_waited_out_and_a_refusal_is_final(self):
         def replies(*codes):

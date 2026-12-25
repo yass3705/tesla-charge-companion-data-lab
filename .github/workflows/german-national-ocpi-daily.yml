@@ -4,8 +4,10 @@ on:
     paths:
       - ".github/workflows/german-national-ocpi-daily.yml"
       - "scripts/german_nap_ocpi.py"
+      - "scripts/german_mobilithek_feeds.py"
       - "scripts/swiss_nap_ocpi.py"
       - "tests/test_german_nap_ocpi.py"
+      - "tests/test_german_mobilithek_feeds.py"
   schedule:
     - cron: "8 4 * * *"
   workflow_dispatch:
@@ -24,7 +26,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - run: python3 tests/test_german_nap_ocpi.py -v
+      - run: python3 tests/test_german_nap_ocpi.py -v && python3 tests/test_german_mobilithek_feeds.py -v
       # Public API without authentication; an incomplete reading is refused.
       - run: python3 scripts/german_nap_ocpi.py --out collection
       - uses: actions/upload-artifact@v4
