@@ -166,7 +166,7 @@ def newenergie_de(t):
     out = {}
     for tier, title, minutes in (("ac", "Normalladen bis 22 kW", 240), ("dcUpTo50", "Schnellladen bis 50 kW", 90), ("dcOver50", r"Ultra-Schnellladen (?:über|ab) 50 kW", 60)):
         cell = title + r" (\d\d) ct/kWh Blockiergebühr: (\d+) ct/min nach (\d+) Minuten"
-        kwh, late, after = one(cell + r" \(zwischen [^)]{5,40}\) " + cell, t)[3:]
+        kwh, late, after = one(cell + r" (?:\(zwischen [^)]{5,40}\) )?" + cell, t)[3:]
         if int(after) != minutes:
             raise ValueError(f"{tier}: fee after {after} minutes")
         out[tier] = {"pricePerKwh": cents(kwh), "afterMinutes": int(after), "eurPerMinute": fee(str(int(late) / 100))}
