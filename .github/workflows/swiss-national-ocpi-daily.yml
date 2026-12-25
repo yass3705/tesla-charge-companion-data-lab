@@ -1,0 +1,34 @@
+name: Swiss national charging data daily (SFOE API)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/swiss-national-ocpi-daily.yml"
+      - "scripts/swiss_nap_ocpi.py"
+      - "tests/test_swiss_nap_ocpi.py"
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: swiss-national-ocpi-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_swiss_nap_ocpi.py -v
+      # Public API without authentication; an incomplete reading is refused.
+      - run: python3 scripts/swiss_nap_ocpi.py --out collection
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swiss-national-ocpi-1
+          path: collection/
+          if-no-files-found: error
+          retention-days: 90
