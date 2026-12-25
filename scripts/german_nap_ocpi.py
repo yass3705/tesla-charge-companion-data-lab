@@ -109,6 +109,8 @@ def describe(feed, audiences):
 def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
     started = now()
     feeds, summary = {}, {}
+    # The short part first: a refusal is known at once.
+    opened = direct(datetime.datetime.fromisoformat(started.replace("Z", "+00:00")))
     for feed in read(SITE + "v1/sources")["items"]:
         uid = feed["uid"]
         if not uid.startswith("datex2_") or uid in EXCLUDED or feed.get("attribution_license") not in LICENCES or feed.get("static_status") != "ACTIVE":
@@ -124,7 +126,7 @@ def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
         print(uid, summary[uid], now(), file=sys.stderr, flush=True)
     if sum(s["locations"] for s in summary.values()) < MINIMUM:
         raise ValueError(f"incomplete reading: {summary}")
-    for uid, feed in direct(datetime.datetime.fromisoformat(now().replace("Z", "+00:00"))).items():
+    for uid, feed in opened.items():
         feeds[uid], summary[uid] = feed, describe(feed, ["AD_HOC_PAYMENT"])
         paid = {e for l in feed["links"] for e in l["evses"]}
         largest = collections.Counter((p["operator"]["name"], e["id"] in paid) for p in feed["locations"] for e in p["evses"])

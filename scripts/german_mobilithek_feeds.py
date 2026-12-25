@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Open AFIR feeds of the German national access point (Mobilithek) that MobiData BW does not republish.
 
-Public domain (CC0) files the portal itself offers for download without an account. The licence and the public access are
+Files under the portal's "free use, open data" terms, that the portal itself offers for download without an account. The licence and the public access are
 checked at every reading; a feed that asks for a contract is never read. Same shape as the feeds of german_nap_ocpi.
 """
-import collections, datetime, gzip, hashlib, json, math, time, urllib.error, urllib.request
+import collections, datetime, gzip, hashlib, json, math, sys, time, urllib.error, urllib.request
 
 PORTAL = "https://mobilithek.info/"
 OFFERS = {
@@ -169,17 +169,21 @@ def convert(static, states, now):
 
 
 def read_feeds(now, read=fetch):
-    """{uid: feed} for every open offer; any of them missing or cut short refuses the whole reading, yesterday's stays."""
+    """{uid: feed} for every open offer. One whose terms changed is no longer read; one missing or cut short refuses the
+    whole reading, yesterday's stays."""
     feeds = {}
     for uid, offer in OFFERS.items():
         about = read(f"{PORTAL}mdp-api/mdp-msa-metadata/v2/offers/{offer['offer']}")
-        if not str(about.get("standardLicense")).endswith("/cc-zero") or not str(about.get("accessRights")).endswith("/PUBLIC") or (about.get("contractOffer") or {}).get("providerApprovalRequired"):
-            raise ValueError(f"{uid}: no longer open data")
+        named = about.get("standardLicense")
+        free = str(about.get("rights")).endswith("#LICENSE_FREE_USE_OPEN_DATA") and not about.get("conditionForUse") and not about.get("customLicenseAsResource")
+        if not free or named and not named.endswith("/cc-zero") or not str(about.get("accessRights")).endswith("/PUBLIC") or (about.get("contractOffer") or {}).get("providerApprovalRequired") is not False:
+            print(f"::warning::{uid} is no longer published as open data: left out", file=sys.stderr, flush=True)
+            continue
         static = read(publication(offer["offer"]))
         places, tariffs, links, unread = convert(static, offer.get("states") and read(publication(offer["states"])), now)
         if sum(len(p["evses"]) for p in places) < offer["minimum"]:
             raise ValueError(f"{uid}: incomplete file")
         stamp = ((static.get("payload") or {}).get("aegiEnergyInfrastructureTablePublication") or {})["publicationTime"]
-        feeds[uid] = {"name": offer["name"], "offer": f"{PORTAL}offers/{offer['offer']}", "licence": "cc-zero", "attribution": offer["name"], "updatedAt": stamp, "locations": places, "tariffs": tariffs, "links": links, "unread": unread}
+        feeds[uid] = {"name": offer["name"], "offer": f"{PORTAL}offers/{offer['offer']}", "licence": "cc-zero" if named else "open-data", "attribution": offer["name"], "updatedAt": stamp, "locations": places, "tariffs": tariffs, "links": links, "unread": unread}
         del static
     return feeds

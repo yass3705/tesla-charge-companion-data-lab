@@ -78,10 +78,18 @@ class Mobilithek(unittest.TestCase):
 
         def read(url):
             asked.append(url)
-            return {"standardLicense": "http://dcat-ap.de/def/licenses/cc-zero", "accessRights": "http://x/PUBLIC", "contractOffer": {"providerApprovalRequired": True}}
-        with self.assertRaises(ValueError):
+            return {**terms, "accessRights": "http://x/PUBLIC", "contractOffer": {"providerApprovalRequired": closed}}
+        # Neither a feed that asks for a contract nor one with other terms is ever downloaded.
+        free = "https://w3id.org/mdp/schema/license#LICENSE_FREE_USE_OPEN_DATA"
+        for terms, closed in (({"standardLicense": "http://dcat-ap.de/def/licenses/cc-zero", "rights": free}, True), ({"standardLicense": None, "rights": "https://w3id.org/mdp/schema/license#OTHER"}, False),
+                              ({"standardLicense": "http://dcat-ap.de/def/licenses/other", "rights": free}, False), ({"rights": free, "conditionForUse": "ask first"}, False)):
+            asked = []
+            self.assertEqual(m.read_feeds(NOW, read), {})
+            self.assertTrue(len(asked) == len(m.OFFERS) and not any("noauth" in url for url in asked))
+        # Open data without a named licence is read: here its file is cut short, and the whole reading is refused.
+        terms, closed = {"standardLicense": None, "rights": free}, False
+        with self.assertRaisesRegex(ValueError, "incomplete file"):
             m.read_feeds(NOW, read)
-        self.assertEqual(len(asked), 1)
 
 
 if __name__ == "__main__":
