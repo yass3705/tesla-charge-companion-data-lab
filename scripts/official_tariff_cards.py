@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Daily reading of the tariff cards operators publish on their own public pages (IT, DE, CH).
+
+One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
+wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
+"""
+import argparse, datetime, hashlib, html, json, re, time, urllib.request
+from pathlib import Path
+
+SOURCE = "EU:official_tariff_cards"
+UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5"}
+CAP = 8 * 1024 * 1024
+ENBW = "EnBW mobility+ AG und Co.KG"
+sha = lambda raw: hashlib.sha256(raw).hexdigest()
+
+
+def text(page):
+    page = re.sub(r"(?is)<(script|style|noscript|svg)\b.*?</\1\s*>", " ", page)
+    page = re.sub(r"(?s)<!--.*?-->", " ", page)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
+
+
+def strings(value):
+    """Every text of a page model, in order. Some sites draw the page from this public JSON."""
+    if isinstance(value, str):
+        return value
+    return " ".join(map(strings, value.values() if isinstance(value, dict) else value)) if isinstance(value, (dict, list)) else ""
+
+
+def price(value, low=0.1, high=2.0):
+    number = round(float(value.replace(",", ".")), 4)
+    if not low <= number <= high:
+        raise ValueError(f"price out of range: {value}")
+    return number
+
+
+def fee(value):
+    return price(value, 0.01, 1.0)
+
+
+def one(pattern, body):
+    """Every occurrence on the page must say the same thing."""
+    found = {m.groups() for m in re.finditer(pattern, body)}
+    if len(found) != 1:
+        raise ValueError(f"{len(found)} readings for {pattern[:60]!r}")
+    return found.pop()
+
+
+def plenitude_it(t):
+    tier = lambda name, tail: one(r"PAY PER USE " + name + r" (\d,\d\d)€/kWh\* \*Tariffa variabile in base alla stazione In Italia Ricarica in corrente " + tail + r" (\d+) minuti di sosta gratuita", t)
+    rows = {"quick": tier("Quick", r"alternata \(AC\) fino a 22kW"), "fast": tier("Fast", r"continua \(DC\) fino a 75kW"),
+            "fast_plus_ultrafast": tier(r"Fast\+ / Ultra Fast", r"continua \(DC\) maggiore o uguale a 75kW")}
+    fees = one(r"sulle colonnine Quick \(AC fino a 22kW\) pari a (\d,\d\d)€/min \(la tariffa non si applica nella fascia (23)-(7)\), sulle colonnine Fast \(DC fino a 75kW\) "
+               r"pari a (\d,\d\d)€/min \(H24\) e sulle colonnine Fast\+ e Ultrafast \(DC oltre 75kW\) pari (?:a )?(\d,\d\d)€/min \(H24\)", t)
+    if "Le prese AC su colonnine Fast, Fast+ e Ultra Fast seguono la tariffa della colonnina" not in t:
+        raise ValueError("column rule changed")
+    out = {k: {"pricePerKwh": price(p), "graceMinutes": int(g), "eurPerMinute": fee(f)} for (k, (p, g)), f in zip(rows.items(), (fees[0], fees[3], fees[4]))}
+    out["quick"]["exemptLocalWindows"] = [{"start": "23:00", "end": "07:00"}]
+    return out
+
+
+def enel_it(t):
+    grid = re.compile(r"Giorno Notte 0?7:00-19:59 20:00-6:59 (\d,\d\d) (\d,\d\d) €/kWh €/kWh")
+
+    def plan(title):
+        if t.count(title) != 1:
+            raise ValueError(f"Enel plan {title!r} not found once")
+        body = t[t.index(title):][:1100]
+        at = [body.find(k) for k in ("quick AC fino a 43 kW", "fast DC 43 kW-99 kW", "ultra fast HPC >99 kW")]
+        rows = grid.findall(body)[:3]
+        if len(rows) != 3 or min(at) < 0 or at != sorted(at):
+            raise ValueError("Enel plan layout changed")
+        return {k: {"day": price(d), "night": price(n)} for k, (d, n) in zip(("AC", "DC", "HPC"), rows)}
+    basic = plan("Tariffa a consumo Ricarica")
+    out = {"dayStart": "07:00", "nightStart": "20:00", "basic": basic}
+    for key, name in (("super", "PlugAndGo Super"), ("explorer", "PlugAndGo Explorer")):
+        cut, monthly = one(name + r" Sconto di (0,\d\d)€ su tariffa Basic e prenotazioni illimitate\.? (\d+(?:,\d\d)?) ?€/mese", t)
+        found = plan(name + " Sconto di")
+        # The advertised discount and the printed prices must agree.
+        if any(abs(basic[k][w] - fee(cut) - found[k][w]) > 1e-9 for k in basic for w in ("day", "night")):
+            raise ValueError(f"{name}: discount and prices disagree")
+        out[key] = {**found, "monthlyFeeEur": price(monthly, 1, 60)}
+    return out
+
+
+def duferco_it(t):
+    pair = r" (\d,\d\d)€/kWh su Quick/Fast e (\d,\d\d)€/kWh su Ultra Fast"
+    peak = one(r"da lunedì a sabato 08:00-12:00 e 15:00-22:00" + pair, t)
+    low = one(r"da lunedì a sabato 12:00-15:00 e 22:00-08:00" + pair, t)
+    if one(r"Domenica e festivi" + pair, t) != low or "fascia con prezzo maggiore" not in t:
+        raise ValueError("Duferco calendar changed")
+    return {k: {"peak": price(peak[i]), "offPeak": price(low[i])} for i, k in enumerate(("quick_fast_le_100kw", "ultra_fast_gt_100kw"))}
+
+
+def freetox_it(t):
+    row = one(r"AC: €(\d,\d\d)/kWh DC: €(\d,\d\d)/kWh HPC: €(\d,\d\d)/kWh", t)
+    return dict(zip(("AC", "DC", "HPC"), map(price, row)))
+
+
+def neogy_it(t):
+    rest = one(r"excluding South Tyrol .{0,60}?Neogy Quick alternating current (\d,\d\d) €/kWh Neogy Fast direct current (\d,\d\d) €/kWh Neogy Hyper direct current (\d,\d\d) €/kWh", t)
+    home = one(r"stations in South Tyrol .{0,60}?Neogy Quick alternating current (\d,\d\d) €/kWh Neogy Fast and Hyper direct current (\d,\d\d) €/kWh", t)
+    return dict(zip(("OTHER_ITALY_QUICK", "OTHER_ITALY_FAST", "OTHER_ITALY_HYPER", "SOUTH_TYROL_QUICK", "SOUTH_TYROL_DC"), map(price, rest + home)))
+
+
+def enbw_de(t):
+    row = lambda k: one(k + r": (\d\d) ct/kWh \| Blockiergebühr nach (\d+) min Anschlussdauer: (\d\d) ct/min", t[t.index("Für das Ad-hoc-Laden an EnBW-Ladestationen gelten aktuell folgende Preise"):][:400])
+    return {k: {"pricePerKwh": price(str(int(p) / 100)), "afterMinutes": int(m), "eurPerMinute": fee(str(int(f) / 100))} for k in ("AC", "DC") for p, m, f in [row(k)]}
+
+
+def migrol_ch(t):
+    rows = dict(re.findall(r"M-Charge < (\d+) kW CHF (0\.\d\d)", t))
+    if set(rows) != {"22", "64", "200", "400"}:
+        raise ValueError("Migrol tiers changed")
+    return {"tiers": [{"maxKw": int(k), "pricePerKwh": price(rows[k])} for k in sorted(rows, key=int)]}
+
+
+def evpass_ch(t):
+    start, slow, mid, fast = one(r"um den Ladevorgang zu starten\. ≤ 22kW CHF (\d\.\d\d) \+ (0,\d\d) / kWh ≤ 80kW CHF (0\.\d\d) / kWh > 80kW CHF (0\.\d\d) / kWh", t)
+    return {"tiers": [{"maxKw": 22, "pricePerKwh": price(slow), "sessionFee": price(start, 0.1, 5)}, {"maxKw": 80, "pricePerKwh": price(mid)}, {"maxKw": 1000, "pricePerKwh": price(fast)}]}
+
+
+def fastned_ch(t):
+    return {"direct": price(one(r"CHF (0\.\d\d) in Switzerland", t)[0]), "gold": price(one(r"\(CHF (0\.\d\d) per kWh in Switzerland\)", t)[0])}
+
+
+def lidl_ch(t):
+    plus = one(r"mit Lidl Plus beträgt\*\*: AC: (0\.\d\d) CHF DC: (0\.\d\d) CHF", t)
+    web = one(r"webbasierte Laden beträgt\*\*: AC: (0\.\d\d) CHF DC: (0\.\d\d) CHF", t)
+    return {"direct": dict(zip(("AC", "DC"), map(price, web))), "plus": dict(zip(("AC", "DC"), map(price, plus)))}
+
+
+def move_ch(t):
+    """'From' prices: the time supplement is printed for DC only."""
+    ac, dc, late = one(r"AC [Aa]b CHF (0\.\d\d) DC [Aa]b CHF (0\.\d\d) \+ CHF (0\.\d\d) / Min\. ab der 61 Minute", t)
+    return {"AC": {"fromPricePerKwh": price(ac)}, "DC": {"fromPricePerKwh": price(dc), "afterMinutes": 60, "perMinute": fee(late)}}
+
+
+def ewego_de(t):
+    return {"pricePerKwh": price(one(r"EWE Go-Ladestation (0,\d\d) € / kWh Partner-Ladestation", t)[0])}
+
+
+def deer_de(t):
+    kwh, late, first, cap = one(r"Ad-hoc Ladetarif AC \+ DC Strompreis (0,\d\d)€ / kWh Blockiergebühr\* (0,\d\d)€ / Min\. \(\*ab Min\. (\d+) nach Beginn des Ladevorgangs, max\. (\d+)€\)", t)
+    return {"pricePerKwh": price(kwh), "afterMinutes": int(first) - 1, "eurPerMinute": fee(late), "capEur": price(cap, 1, 100)}
+
+
+CARDS = {
+    "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
+    "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
+    "duferco_it": ("https://dufercoenergia.com/dufercomobility/servizi-ricarica/", duferco_it),
+    "freetox_it": ("https://freeto-x.it/metodi-di-pagamento/pagamento-con-carta-di-credito/", freetox_it),
+    "neogy_it": ("https://www.neogy.it/en/public-network-charging/direct-payment.html", neogy_it),
+    "enbw_de": ("https://www.enbw.com/service/faq/e-mobilitaet", enbw_de),
+    "migrol_ch": ("https://www.migrol.ch/fr/concernant-la-voiture/bornes-de-recharge/bornes-de-recharge-publiques/", migrol_ch),
+    "evpass_ch": ("https://www.evpass.ch/fr_ch/laden/preise.model.json", evpass_ch),
+    "fastned_ch": ("https://www.fastnedcharging.com/en/charging/tariffs", fastned_ch),
+    "lidl_ch": ("https://www.lidl.ch/c/de-CH/e-ladesaeulen/s10023632", lidl_ch),
+    "move_ch": ("https://move.ch/de/private/abos/move-light.php", move_ch),
+    "move_comfort_ch": ("https://move.ch/de/private/abos/move-comfort.php", move_ch),
+    "ewego_de": ("https://www.ewe-go.de/ladetarif", ewego_de),
+    "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
+}
+
+
+def fetch(url, language):
+    for wait in (3, 10, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45) as stream:
+                raw = stream.read(CAP + 1)
+            if len(raw) > CAP:
+                raise ValueError("page too large")
+            return raw
+        except OSError:
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
+def collect(out, now, read=fetch):
+    cards, failures = {}, {}
+    for key, (url, parse) in CARDS.items():
+        try:
+            raw = read(url, key[-2:])
+            body = raw.decode("utf-8")
+            body = text(strings(json.loads(body)) if url.endswith(".json") else body)
+            try:
+                cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
+            except ValueError as error:  # Show the public wording that no longer matches.
+                at = max(body.find("kWh"), 0)
+                failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
+        except (OSError, ValueError) as error:
+            failures[key] = f"{type(error).__name__}: {error}"[:300]
+    if not cards:
+        raise SystemExit("no tariff card could be read: " + json.dumps(failures))
+    body = (json.dumps({"schemaVersion": 1, "checkedAt": now(), "cards": cards, "failures": failures}, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode()
+    digest, folder = sha(body), "objects/" + SOURCE.replace(":", "_") + "/"
+    target = out / (folder + digest)
+    target.mkdir(parents=True)
+    (target / "cards.json").write_bytes(body)
+    row = {"source": SOURCE, "status": "ok", "artifact_set_sha256": digest, "artifact": folder + digest + "/cards.json", "sha256": digest,
+           "files": [{"path": "cards.json", "bytes": len(body), "sha256": digest}]}
+    (out / "manifest.json").write_text(json.dumps({"schema_version": 1, "status": "complete", "created_at": now(), "sources": [row]}, indent=1) + "\n")
+    return cards, failures
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    cards, failures = collect(parser.parse_args().out, now)
+    for key, card in cards.items():
+        print(key, json.dumps(card["tariff"], ensure_ascii=False))
+    for key, reason in failures.items():
+        print(f"::warning title=Tariff card not read::{key}: {reason}")
+
+
+if __name__ == "__main__":
+    main()
