@@ -58,7 +58,7 @@ def read_all(module, uid, read=fetch, pause=time.sleep):
 
 
 def slim(place):
-    """What a price needs: identity, place, connectors and tariff links. Live states are left out."""
+    """What a price needs: identity, place and connectors. Live states are left out."""
     kept = {k: place.get(k) for k in ("original_id", "name", "address", "postal_code", "city", "coordinates") if place.get(k)}
     kept["coordinates"] = [place["coordinates"]["latitude"], place["coordinates"]["longitude"]]
     kept["operator"] = {k: v for k, v in (place.get("operator") or {}).items() if k in ("name", "emobility_uid") and v}
@@ -66,10 +66,24 @@ def slim(place):
         kept["owner"] = place["owner"]["name"]
     if (place.get("opening_times") or {}).get("twentyfourseven"):
         kept["always"] = True
-    kept["evses"] = [{"id": e["evse_id"], "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power"), "tariffs": c.get("tariff_ids") or []}
+    kept["evses"] = [{"id": e["evse_id"], "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power")}
                                                         for c in e.get("connectors") or []]}
                      for pool in place.get("charging_pool") or [] for e in pool.get("evses") or [] if e.get("evse_id") and e.get("status") not in ("REMOVED", "PLANNED")]
     return kept
+
+
+def assigned(rows, places, tariffs):
+    """Which published tariff applies to which charging point, for whom and since when."""
+    points = {e.get("uid"): e.get("evse_id") for p in places for pool in p.get("charging_pool") or [] for e in pool.get("evses") or []}
+    names = {t["id"]: t["original_id"] for t in tariffs}
+    links = []
+    for row in rows:
+        if row.get("connectors"):
+            raise ValueError("tariff assigned to single connectors: not read yet")
+        evses = sorted({points[e["evse_uid"]] for e in row.get("evses") or [] if points.get(e["evse_uid"])})
+        if evses and row["tariff_id"] in names:
+            links.append({"tariff": names[row["tariff_id"]], "evses": evses, **{k: row[k] for k in ("audience", "start_date_time", "end_date_time") if row.get(k)}})
+    return links
 
 
 def collect(out, now, read=fetch, pause=time.sleep):
@@ -79,15 +93,15 @@ def collect(out, now, read=fetch, pause=time.sleep):
         uid = feed["uid"]
         if not uid.startswith("datex2_") or uid in EXCLUDED or feed.get("attribution_license") not in LICENCES or feed.get("static_status") != "ACTIVE":
             continue
-        places = [slim(p) for p in read_all("locations", uid, read, pause) if p.get("publish") is not False and p.get("coordinates")]
-        places = [p for p in places if p["evses"]]
-        tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None}
-                   for t in read_all("tariffs", uid, read, pause)}
-        links = [t for p in places for e in p["evses"] for c in e["connectors"] for t in c["tariffs"]]
-        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "links": len(links), "linksResolved": sum(t in tariffs for t in links),
-                        "operators": len({p["operator"].get("name") for p in places})}
+        found = [p for p in read_all("locations", uid, read, pause) if p.get("publish") is not False and p.get("coordinates")]
+        places = [p for p in map(slim, found) if p["evses"]]
+        published = read_all("tariffs", uid, read, pause)
+        links = assigned(read_all("tariff-associations", uid, read, pause), found, published)
+        tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None} for t in published}
+        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "evsesWithTariff": len({e for l in links for e in l["evses"]}),
+                        "audiences": sorted({l.get("audience", "") for l in links}), "operators": len({p["operator"].get("name") for p in places})}
         feeds[uid] = {"name": feed["name"], "offer": feed["public_url"], "licence": feed["attribution_license"], "attribution": feed.get("attribution_contributor"),
-                      "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs}
+                      "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs, "links": links}
     if sum(s["locations"] for s in summary.values()) < MINIMUM:
         raise ValueError(f"incomplete reading: {summary}")
     body = json.dumps({"schemaVersion": 1, "source": SITE, "attribution": "MobiData BW, Mobilithek and the operators named in each feed", "startedAt": started, "retrievedAt": now(),

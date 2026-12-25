@@ -12,12 +12,13 @@ def feed(uid, licence="cc-zero", status="ACTIVE"):
 
 def place(uid, n, status="AVAILABLE", **more):
     return {"id": f"{n:04}", "source": uid, "publish": True, "original_id": str(n), "coordinates": {"latitude": 48.1, "longitude": 9.1}, "operator": {"name": "Werk", "logo": None},
-            "opening_times": {"twentyfourseven": True}, "charging_pool": [{"evses": [{"evse_id": f"DE*ABC*E{n}", "status": status, "last_updated": "now",
-            "connectors": [{"standard": "IEC_62196_T2", "power_type": "AC_3_PHASE", "max_electric_power": 22000, "tariff_ids": ["t"]}]}]}], **more}
+            "opening_times": {"twentyfourseven": True}, "charging_pool": [{"evses": [{"uid": f"u{n}", "evse_id": f"DE*ABC*E{n}", "status": status, "last_updated": "now",
+            "connectors": [{"standard": "IEC_62196_T2", "power_type": "AC_3_PHASE", "max_electric_power": 22000}]}]}], **more}
 
 
-def server(locations, feeds, short=0, size=2):
+def server(locations, feeds, short=0, size=2, connectors=()):
     tariffs = [{"id": "1", "original_id": "t", "source": "datex2_a", "currency": "EUR", "tax_included": "NO", "elements": []}]
+    links = [{"id": "7", "source": "datex2_a", "tariff_id": "1", "audience": "AD_HOC_PAYMENT", "evses": [{"evse_uid": f"u{n}"} for n in range(6)], "connectors": connectors}]
     asked = []
 
     def read(url):
@@ -25,7 +26,7 @@ def server(locations, feeds, short=0, size=2):
         asked.append(query.get("source_uid"))
         if url.endswith("/sources"):
             return {"items": feeds}
-        rows, offset = tariffs if "/tariffs?" in url else locations, int(query["offset"])
+        rows, offset = tariffs if "/tariffs?" in url else links if "/tariff-associations?" in url else locations, int(query["offset"])
         return {"items": rows[offset:offset + size], "total_count": len(rows) + (short if rows is locations else 0)}
     return read, asked
 
@@ -38,18 +39,20 @@ class GermanNap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             out = pathlib.Path(folder)
             summary = nap.collect(out, lambda: "2026-12-25T10:00:00Z", read, lambda s: None)
-            self.assertEqual({k: summary["datex2_a"][k] for k in ("locations", "evses", "links", "linksResolved")}, {"locations": 5, "evses": 5, "links": 5, "linksResolved": 5})
+            self.assertEqual({k: summary["datex2_a"][k] for k in ("locations", "evses", "evsesWithTariff", "audiences")}, {"locations": 5, "evses": 5, "evsesWithTariff": 5, "audiences": ["AD_HOC_PAYMENT"]})
             self.assertEqual(set(asked), {None, "datex2_a"})
             row = json.loads((out / "manifest.json").read_text())["sources"][0]
             raw = (out / row["artifact"]).read_bytes()
             self.assertEqual(nap.sha(raw), row["sha256"])
-            first = json.loads(gzip.decompress(raw))["feeds"]["datex2_a"]["locations"][0]
+            read_back = json.loads(gzip.decompress(raw))["feeds"]["datex2_a"]
+            self.assertEqual((read_back["links"][0]["tariff"], len(read_back["links"][0]["evses"])), ("t", 5))
+            first = read_back["locations"][0]
             self.assertEqual((first["coordinates"], first["operator"], first["always"]), ([48.1, 9.1], {"name": "Werk"}, True))
             self.assertNotIn("status", first["evses"][0])
 
     def test_an_incomplete_or_foreign_reading_is_refused(self):
         rows = [place("datex2_a", n) for n in range(4)]
-        for read, _ in (server(rows, [feed("datex2_a")], short=3), server(rows[:2], [feed("datex2_a")]), server([place("datex2_b", 1)] * 4, [feed("datex2_a")])):
+        for read, _ in (server(rows, [feed("datex2_a")], short=3), server(rows, [feed("datex2_a")], connectors=("c",)), server(rows[:2], [feed("datex2_a")]), server([place("datex2_b", 1)] * 4, [feed("datex2_a")])):
             with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
                 nap.collect(pathlib.Path(folder), lambda: "2026-12-25T10:00:00Z", read, lambda s: None)
 
