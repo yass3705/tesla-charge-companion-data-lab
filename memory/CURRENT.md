@@ -17,7 +17,7 @@
 
 ## Référence en production
 
-**Moteur en ligne** : `a730120a…`, déployé le 24/12 à 21:47 UTC ([run 51672669195](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51672669195)). Une version avec plafond de session et plafond de frais (`4b38aa87…` pour le calcul, PR [#315](https://github.com/yass3705/tesla-charge-companion-production/pull/315)) est fusionnée et sa préparation a réussi ([run 51807950666](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51807950666)) ; déploiement à autoriser par Yassine. Référence de publication : `config/shell-only-native-release.json`.
+**Moteur précédent** : `a730120a…`, déployé le 24/12 à 21:47 UTC ([run 51672669195](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51672669195)). **Moteur avec plafond de session et plafond de frais en ligne le 25/12 à 16:39 UTC**, autorisé par Yassine (calcul `4b38aa87…`, moteur de données `d49136d1…`, préparation 51815518952, déploiement [51815792551](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51815792551), enregistrement [Production #318](https://github.com/yass3705/tesla-charge-companion-production/pull/318)). IZIVIA FAST s'arrête à 50 €, les frais IONITY France à 49,98 €. Reste un libellé « Plafond … par session » pour la carte, non déployé. Référence de publication : `config/shell-only-native-release.json`.
 
 **Déployer un nouveau moteur** : fusionner dans `main` ; lancer `electra-direct-exact-shell-review.yml` (prépare, ne publie rien) ; puis, avec l'accord de Yassine, `electra-direct-exact-shell-deploy.yml` avec le numéro de cette préparation (`main` et les données ne doivent pas avoir bougé entre les deux) ; enfin une PR met à jour `config/shell-only-native-release.json` et l'empreinte du moteur dans `scripts/check_plenitude_deployed_engine.sh`.
 
@@ -46,7 +46,7 @@ Le parcours navigateur des PR ignore les données publiques en direct et vérifi
 | --- | --- | --- |
 | Bump | 25/12 | **En ligne**, collecte quotidienne. |
 | Ze-Watt | 25/12 | **En ligne**, collecte quotidienne, une demande lente à la fois (le site répond 429 sinon) : 664 fiches sur 664, 624 avec prix sans compte. |
-| IZIVIA FAST | 25/12 | **En ligne**, 2 528 prises : 0,35 ou 0,30 €/kWh selon l'heure de branchement, puis 0,30 €/min après 60 min. Plafond de 50 € écrit dans les données (`maximumTotalEur`) ; il s'applique dès que le moteur préparé est déployé. |
+| IZIVIA FAST | 25/12 | **En ligne**, 2 528 prises : 0,35 ou 0,30 €/kWh selon l'heure de branchement, puis 0,30 €/min après 60 min. Plafond de 50 € écrit dans les données (`maximumTotalEur`) ; appliqué par le moteur depuis le 25/12 à 16:39 UTC. |
 | Powerdot | 25/12 | **En ligne**, 6 371 prises. |
 | IONITY France | 25/12 | **En ligne**, 1 789 prises (1 674 avant) : 0,35 à 0,62 €/kWh. Depuis décembre, 0,10 €/min après 60 min pour une recharge commencée entre 6 h et 22 h, 49,98 € au plus. |
 | Stations-e | 25/12 | **En ligne** : 0,59 €/kWh sans badge (0,54 affiché jusque-là), badge gratuit 0,39, Express-e et Access-e 0,29 à 0,35 ; tout kWh entamé est dû ; 0,10 €/min après 15 min de stationnement. |
