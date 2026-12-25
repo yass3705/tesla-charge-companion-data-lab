@@ -1,4 +1,4 @@
-import html, json, sys, tempfile, unittest
+import html, io, json, sys, tempfile, unittest, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -33,12 +33,40 @@ class Cards(unittest.TestCase):
         self.assertEqual([parse(k) for k in ("ewego_adhoc_de", "sachsenenergie_de", "pfalzwerke_de", "aldisued_de")], [{"pricePerKwh": .84}, {"pricePerKwh": .5}, {"ac": .58, "dcUpTo50": .79, "dcOver50": .79}, {"upTo22": .29, "upTo50": .44, "from150": .47}])
         self.assertEqual(parse("newenergie_de"), {k: {"pricePerKwh": p, "afterMinutes": m, "eurPerMinute": .15} for k, p, m in (("ac", .65, 240), ("dcUpTo50", .65, 90), ("dcOver50", .79, 60))})
 
+    def test_french_pages(self):
+        self.assertEqual(parse("shell_fr"), {"dcOver50": .61, "ac": .39, "bankDcOver50": .65, "bankAc": .39, "cardSessionFeeEur": .35})
+        f = parse("fastned_fr")
+        self.assertEqual((f["FR"], f["GB"]), ({"direct": .61, "app": .549, "gold": .43, "goldMonthly": 5.99}, {"direct": .79, "app": .711, "gold": .55, "goldMonthly": 4.99}))
+        self.assertEqual(parse("bppulse_fr"), {"upTo44": .43, "from45To149": .46, "from150To400": .59})
+        self.assertEqual(parse("pluginn_fr"), {"direct": .59, "basic": .46, "intense": .39, "afterMinutes": 60, "eurPerMinute": .3})
+        self.assertEqual((parse("iecharge_fr")["pricePerKwh"], parse("izivia_mamp_fr"), parse("ubitricity_fr")), (.25, {"ac22": .38, "dc24": .44}, {"ac": .49, "dc": .59, "acSessionFeeEur": 1}))
+        t = parse("totalenergies_fr")
+        self.assertEqual((t["upTo50"], t["over50"], t["afterMinutes"], t["eurPerMinute"], t["keptAt"], len(t["keptStations"])), (.55, .65, 45, .5, .59, 6))
+        r = parse("totalenergies_promo_fr")
+        self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
+        self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
+
+    def test_linked_documents_are_read_with_the_page(self):
+        url, _ = cards.CARDS["totalenergies_promo_fr"]
+        base = "https://chargeplus.totalenergies.com/wp-inside/uploads/2026/09/"
+        page = "<p>texte</p>" + "".join(f'<a href="{base}{n}.pdf">liste</a>' for n in ("b", "a", "b"))
+        found = cards.words_of("totalenergies_promo_fr", url, page.encode(), lambda u, language: u.encode())
+        self.assertEqual(found, "texte liste liste liste " + " ".join(f"[linked document {n}.pdf {cards.sha((base + n + '.pdf').encode())}]" for n in "ab"))
+        book = io.BytesIO()
+        with zipfile.ZipFile(book, "w") as z:
+            z.writestr("xl/sharedStrings.xml", "<sst><si><t>Carte</t></si><si><r><t xml:space=\"preserve\">ultra </t></r><r><t>(&gt;50 kW)</t></r></si></sst>")
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet><row><c r="A1" t="s"><v>1</v></c><c r="B1" s="2"/></row><row><c r="A2" t="s"><v>0</v></c><c r="B2" s="1"><v>0.61</v></c></row></worksheet>')
+        self.assertEqual(cards.sheet_words(book.getvalue()), "ultra (>50 kW) Carte 0.61")
+
     def test_changed_wording_or_contradiction_yields_nothing(self):
         for key, old, new in (("plenitude_it", "60 minuti", "alcuni minuti"), ("enel_it", "Sconto di 0,05€", "Sconto di 0,06€"),
                               ("duferco_it", "Domenica e festivi 0,56", "Domenica e festivi 0,60"), ("migrol_ch", "&lt; 64 kW", "&lt; 70 kW"),
                               ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh"),
                               ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aldisued_de", "bis 50 kW", "bis 100 kW"), ("sachsenenergie_de", "ohne Vertrag", "mit Vertrag"),
-                              ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an")):
+                              ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
+                              ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
+                              ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
+                              ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))

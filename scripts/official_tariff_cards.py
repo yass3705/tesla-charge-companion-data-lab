@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Daily reading of the tariff cards operators publish on their own public pages (IT, DE, CH).
+"""Daily reading of the tariff cards operators publish on their own public pages (IT, DE, CH, FR).
 
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, json, re, time, urllib.parse, urllib.request
+import argparse, datetime, hashlib, html, io, json, re, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -49,6 +49,19 @@ def rich_text(page):
 def script_text(script):
     """Sentences of a page drawn by its own script."""
     return " ".join(json.loads('"' + re.sub(r"\\x([0-9a-fA-F]{2})", r"\\u00\1", m) + '"') for m in re.findall(r'"((?:[^"\\\n]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2})*)"', script) if " " in m)
+
+
+def sheet_words(raw):
+    """Cells of the first sheet of a workbook, row by row."""
+    book = zipfile.ZipFile(io.BytesIO(raw))
+    part = lambda name: book.open(name).read(CAP).decode("utf-8")
+    words = lambda xml: html.unescape("".join(re.findall(r"<(?:\w+:)?t(?: [^>]*)?>([^<]*)</(?:\w+:)?t>", xml)))
+    shared = [words(x) for x in re.findall(r"(?s)<si>(.*?)</si>", part("xl/sharedStrings.xml"))] if "xl/sharedStrings.xml" in book.namelist() else []
+    out = []
+    for attributes, cell in re.findall(r"(?s)<c\b([^>]*[^/>])>(.*?)</c>", part("xl/worksheets/sheet1.xml")):
+        value = re.search(r"<v>([^<]*)</v>", cell)
+        out.append(shared[int(value[1])] if value and 't="s"' in attributes else words(cell) if 't="inlineStr"' in attributes else value[1] if value else "")
+    return re.sub(r"\s+", " ", " ".join(out)).strip()
 
 
 def price(value, low=0.1, high=2.0):
@@ -219,6 +232,91 @@ def aral_de(t):
     return {**found[0][1], **({"next": {"from": changes[0][1], **found[1][1]}} if changes else {})}
 
 
+def shell_fr(t):
+    """Bank card without any fee; the operator's own card adds its transaction fee."""
+    own, own_ac, bank, bank_ac = one(r"Bornes de recharge ultra-rapides \(>50 kW\) Bornes de recharge standards \(7-22 kW\) Carte de recharge Shell Recharge (0[.,]\d\d) (0[.,]\d\d) Carte bancaire (0[.,]\d\d) (0[.,]\d\d)", t)
+    late = one(r"carte de Shell Recharge, des frais de transaction de (0,\d\d) ?€ s.appliquent", t)[0]
+    return {"dcOver50": price(own), "ac": price(own_ac), "bankDcOver50": price(bank), "bankAc": price(bank_ac), "cardSessionFeeEur": fee(late)}
+
+
+def fastned_fr(t):
+    """One page for every country, in the money of each."""
+    names = {"BE": ("€", "en Belgique"), "CH": ("CHF", "en Suisse"), "DE": ("€", "en Allemagne"), "ES": ("€", "en Espagne"), "FR": ("€", "en France"), "GB": ("£", "au Royaume-Uni"),
+             "IT": ("€", "en Italie"), "NL": ("€", "aux Pays-Bas")}
+    [cut] = one(r"Bénéficiez de (\d+) ?% de réduction sur le prix standard sans frais supplémentaires via l.appli Fastned", t)
+    fees = {"€": one(r"Zone euro : (\d+,\d\d) ?€", t)[0], "CHF": one(r"Suisse : CHF ?(\d+,\d\d)", t)[0], "£": one(r"Royaume-Uni : £ ?(\d+,\d\d)", t)[0]}
+    rows = {}
+    for code, (unit, place) in names.items():
+        direct = price(one(r"Prix ?standard " + unit + r" (0,\d\d) " + place, t)[0])
+        rows[code] = {"direct": direct, "app": round(direct * (100 - int(cut)) / 100, 4), "gold": price(one(r"\(" + unit + r" (0,\d\d) par kWh " + place + r"\)", t)[0]),
+                      "goldMonthly": price(fees[unit], 1, 60)}
+    return rows
+
+
+def bppulse_fr(t):
+    tier = lambda name, power: price(one(name + r" • \(" + power + r"kW\) € ?/ ?kWh (0,\d\d)", t)[0])
+    one(r"(comprennent toutes taxes comprises \(TTC\) et ne comprennent pas la facturation à l.heure)", t)
+    return {"upTo44": tier("Standard", "0-44"), "from45To149": tier("Rapide", "45-149"), "from150To400": tier("Ultra-rapide", "150-400")}
+
+
+def iecharge_fr(t):
+    return {"pricePerKwh": price(one(r"FR Chargement haute puissance - jusqu.à 320 kW - (0[.,]\d\d) EUR/kWh", t)[0])}
+
+
+def pluginn_fr(t):
+    intense, basic, bank = one(r"(0,\d\d) ?€ / kWh.{0,40}?via charge pass - INTENSE.{0,60}?(0,\d\d) ?€ / kWh.{0,40}?via charge pass - BASIC.{0,60}?(0,\d\d) ?€ / kWh", t)
+    late = one(r"au-delà d.1 heure de stationnement : (0,\d\d) ?€/min", t)[0]
+    return {"direct": price(bank), "basic": price(basic), "intense": price(intense), "afterMinutes": 60, "eurPerMinute": fee(late)}
+
+
+def sigeif_fr(t):
+    """The grid itself is a picture: the page dates it, and a new date means new prices to read."""
+    return {"gridSince": one(r"Grille tarifaire en vigueur \(applicable depuis le (1er octobre 2024)\)", t)[0]}
+
+
+def izivia_mamp_fr(t):
+    ac, dc = one(r"proposée avec (0,\d\d) ?€/KWh pour la charge classique AC en 22 ?kW et (0,\d\d) ?€/kWh pour la charge rapide 24 ?kW DC", t)
+    return {"ac22": price(ac), "dc24": price(dc)}
+
+
+def ubitricity_fr(t):
+    ac, dc = one(r"Bornes 22 kW \(AC\) : (0,\d\d) € / kWh \(TTC\) Bornes 50 à 150 kW \(DC\) : (0,\d\d) € / kWh \(TTC\)", t)
+    start = one(r"Un frais de connexion de (\d,\d\d) € par session est appliqué uniquement sur les stations de recharge AC", t)[0]
+    return {"ac": price(ac), "dc": price(dc), "acSessionFeeEur": price(start, 0.1, 5)}
+
+
+def totalenergies_fr(t):
+    """Station-service grid: each cell gives the former price then the one now in force."""
+    old_low, low, old_high, high = one(r"de (0,\d\d) ?€ ?/ ?kWh à (0,\d\d) ?€ ?/ ?kWh \(jusqu.à 50 kW\) de (0,\d\d) ?€ ?/ ?kWh à (0,\d\d) ?€ ?/ ?kWh \(supérieur à 50 kW\)", t)
+    late = one(r"au-delà de 45 minutes consécutives de connexion à une borne, des frais d.occupation de (0,\d\d) ?€ TTC ?/ ?minute", t)[0]
+    held = one(r"Sur (6) stations à Dijon et Toulouse \(hors RRN\), les prix sont maintenus à (0,\d\d) ?€ ?/ ?kWh", t)[1]
+    names = re.findall(r"Relais ([^()]{3,40}?) \(hors RRN\)", t)
+    if len(names) != 6 or not price(old_low) <= price(low) < price(high) or not price(old_high) <= price(high):
+        raise ValueError(f"grid no longer reads as an evolution: {names}")
+    return {"upTo50": price(low), "over50": price(high), "afterMinutes": 45, "eurPerMinute": fee(late), "keptAt": price(held), "keptStations": sorted(names)}
+
+
+def totalenergies_promo_fr(t):
+    """Reduced prices of the stations named in three linked documents, recognised by their digest."""
+    happy = one(r"Tarif public de (0,\d\d) ?€ TTC/kWh applicable tous les jours de 14h à 18h sur l.ensemble des bornes des stations participantes, au lieu du prix barré de (0,\d\d) ?€", t)
+    night = one(r"Tarif public de (0,\d\d) ?€ TTC/kWh applicable tous les jours de 22h à 6h sur l.ensemble des bornes des stations participantes, au lieu du prix barré de (0,\d\d) ?€", t)
+    always = one(r"Tarif public de (0,\d\d) ?€ TTC/kWh applicable sur l.ensemble des bornes des stations participantes, au lieu du prix barré de (0,\d\d) ?€", t)
+    one(r"(Le tarif affiché au moment du lancement de la recharge est appliqué pendant toute la durée de la session)", t)
+    late = one(r"Au-delà de 45 minutes de connexion à une borne, des frais de rotation de (0,\d\d) ?€ TTC/minute s.appliquent", t)[0]
+    [usual] = {happy[1], night[1], always[1]}
+    lists = dict(re.findall(r"\[linked document (\S+) ([0-9a-f]{64})\]", t))
+    if len(lists) != 3:
+        raise ValueError(f"{len(lists)} station lists")
+    return {"usual": price(usual), "afternoon": {"start": "14:00", "end": "18:00", "pricePerKwh": price(happy[0])}, "night": {"start": "22:00", "end": "06:00", "pricePerKwh": price(night[0])},
+            "always": price(always[0]), "afterMinutes": 45, "eurPerMinute": fee(late), "stationLists": lists}
+
+
+def totalenergies_zen_fr(t):
+    monthly, cut, least = one(r"Option ZEN » à (\d,\d\d) ?€ TTC/mois, sans engagement et tacitement reconductible\. La remise de (\d\d) ?% sera applicable immédiatement sur le prix public de la recharge "
+                              r"effectuée sur les bornes haute puissance \(d.au moins (\d\d) ?kW\) à la marque TotalEnergies en France métropolitaine \(hors Corse\)", t)
+    return {"monthlyEur": price(monthly, 1, 20), "discountPercent": int(cut), "fromKw": int(least)}
+
+
 CARDS = {
     "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
     "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
@@ -240,11 +338,26 @@ CARDS = {
     "sachsenenergie_de": ("https://www.sachsenenergie.de/wps/portal/energie/cms/menu_main/privatkunden/elektromobilitaet/zuhause-unterwegs/elektroauto-oeffentlich-laden", sachsenenergie_de),
     "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
+    "shell_fr": ("https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.model.json", shell_fr),
+    "fastned_fr": ("https://www.fastnedcharging.com/fr/recharge/tarifs", fastned_fr),
+    "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
+    "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),
+    "pluginn_fr": ("https://www.renault.fr/solutions-de-recharge/plug-inn-fast-charge.html", pluginn_fr),
+    "sigeif_fr": ("https://www.sigeif.fr/comment-et-ou-recharger-votre-vehicule-electrique", sigeif_fr),
+    "izivia_mamp_fr": ("https://izivia.com/installation-bornes-de-recharge/metropole-aix-marseille-provence", izivia_mamp_fr),
+    "ubitricity_fr": ("https://ubitricity.com/fr/conducteur/tarifs/", ubitricity_fr),
+    "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
+    "totalenergies_promo_fr": ("https://chargeplus.totalenergies.com/fr/op-prix-en-baisse-recharge-electrique/", totalenergies_promo_fr),
+    "totalenergies_zen_fr": ("https://chargeplus.totalenergies.com/fr/optionzen/", totalenergies_zen_fr),
 }
 
 
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
 DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text)}
+
+# Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.
+LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\.com/wp-inside/uploads/[^"]+\.pdf)"', sha),
+          "shell_fr": (r'"(https://www\.shell\.fr/electric-charging/tarifs-de-shell-recharge/[^"]+/Tarifs-de-Shell-Recharge-France\.xlsx)"', sheet_words)}
 
 
 def words_of(key, url, raw, read):
@@ -254,7 +367,12 @@ def words_of(key, url, raw, read):
         if script:
             body = read(urllib.parse.urljoin(url, one(script, body)[0]), key[-2:]).decode("utf-8")
         return re.sub(r"\s+", " ", shape(body)).strip()
-    return text(strings(json.loads(body)) if url.endswith(".json") else body)
+    page = text(strings(json.loads(body)) if url.endswith(".json") else body)
+    if key in LINKED:
+        pattern, shape = LINKED[key]
+        found = sorted(set(re.findall(pattern, body)))[:6]
+        page = " ".join([page, *(f"[linked document {u.rsplit('/', 1)[-1]} {shape(read(u, key[-2:]))}]" for u in found)])
+    return page
 
 
 def fetch(url, language):
@@ -282,7 +400,7 @@ def collect(out, now, read=fetch):
             except ValueError as error:  # Show the public wording that no longer matches.
                 at = max(body.find("kWh"), 0)
                 failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
-        except (OSError, ValueError, TypeError) as error:
+        except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
