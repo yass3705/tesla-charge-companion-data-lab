@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parent,digest,initializeFixture,next,reserve,verify,recover,step,renew,closing,failures,manifestFor,slotGeneration,RECOVERY,COMPLEMENT,MIXED} from '../scripts/ev_fr_national_v2.mjs';
 import {inventoryDecision,inventoryFixture} from '../scripts/ev_fr_national_entry.mjs';
-import {admissionFor,officialStart,withPrior} from '../scripts/ev_fr_national_tcc_source.mjs';
+import {admissionFor,loadAdmission,inspectNational,qualificationInput,officialStart,withPrior} from '../scripts/ev_fr_national_tcc_source.mjs';
 import {decide} from '../scripts/ev_fr_national_cycle.mjs';
 const hex=x=>String(x).repeat(64),sha=x=>String(x).repeat(40),iso=t=>new Date(t).toISOString();
 const t=Date.parse('2026-12-28T00:30:00Z'),hour=3600000,bad='provider_site_graphql_error',halt='provider_transport_budget';
@@ -124,4 +125,36 @@ test('a real 568-tile inventory survives lost answers, keeps its outcome and sto
     await assert.rejects(inventoryFixture({...args,generation:refused}),/INVENTORY_NOT_READY/);assert.equal(calls,4);
     assert.equal(read(at(refused),'attempts.json')[0].halt,'provider_access');
   }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;rmSync(dir,{recursive:true,force:true})}
+});
+test('the consumer reads a renewed generation end to end from its journal, and refuses a foreign start',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'ev-national-renewed-')),put=(root,p,v)=>{const f=join(root,p);mkdirSync(join(f,'..'),{recursive:true});writeFileSync(f,typeof v==='string'?v:JSON.stringify(v)+'\n')};
+  const hash=x=>createHash('sha256').update(x).digest('hex'),SOURCE='b9a620d2510b77088d507e34518e44027da2397a';
+  const repo=root=>{const git=(...a)=>execFileSync('git',['-C',root,...a],{encoding:'utf8'}).trim();git('init','-q');git('add','-A');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','x');return git('rev-parse','HEAD')};
+  try{
+    const [issuer,journal,inventory]=['issuer','journal','inventory'].map(x=>{mkdirSync(join(dir,x));return join(dir,x)}),ids=args.selected.slice(0,3);
+    const raw=JSON.stringify({inventory:{scope:'provider_inventory_before_irve',tileCount:568,allIds:ids,tiles:Object.fromEntries(Array.from({length:568},(_,i)=>['9/0/'+i,{ids:i?[]:ids,pointFeatures:i?[]:ids.map(x=>[x,48,2])}]))},
+      proof:{status:'tiles_verified',halt:null,failed:[],expectedTiles:568,verifiedTiles:568}});
+    put(inventory,'lot-000000/raw.json',raw);const inventoryCommit=repo(inventory);
+    const pins={profileProof:hex(6),profileTransport:hex(7)},manifest={generation:'fr-live-national-20261222-01',approved:true,geometryPin:hex(2),inventoryPin:hex(1),selectionPin:hex(8),bootstrap:{kind:'pilot'},renewal,...pins};
+    const config={schema:'tcc/ev-fr-national-source-admission/v2',source:SOURCE,approved:true,generation:manifest.generation,manifestPin:digest(manifest),geometryPin:hex(2),inventoryPin:hex(1),selectionPin:hex(8),workflowHead:sha(5),reviewCommit:sha(4),workflowId:9,inventoryCommit:sha(1),epochs:[],...pins};
+    put(issuer,'config/ev-fr-national-v2-admission.json',manifest);put(issuer,'config/ev-fr-national-tcc-admission-v2.json',config);
+    const prior=lot(initializeFixture({...args,selected:ids}),t-hour).s;
+    let state=renew(prior,parent(prior),t,{generation:'fr-live-national-20261228-01',selected:ids,geometryPin:hex(2),inventoryPin:hash(raw)});
+    const authority={schema:'fr-national-collector-authority/v2',generation:state.generation,source:SOURCE,manifestPin:digest(manifestFor(manifest,state)),geometryPin:hex(2),inventoryPin:state.inventoryPin,selectionPin:digest(state.selected),workflowHead:sha(5),reviewCommit:sha(4),...pins};
+    const events=[{kind:'reviewed-init',run:'7',bootstrap:'renewal',inventory:{commit:inventoryCommit,path:'lot-000000/raw.json',sha256:state.inventoryPin},authority,initialState:state},{kind:'reservation',run:'8',plan:COMPLEMENT,startedAt:t+100}];
+    const done=lot(state,t+100),result=done.last.result;
+    events.push({kind:'verified',fixture:false,run:'8',authority,result,finishedAt:t+110,quotaUntil:0,retryAfterUntil:0});
+    state=step(step(state,events[1]),events[2]);
+    events.forEach((e,i)=>put(journal,'events/'+String(i).padStart(8,'0')+'.json',e));
+    put(journal,'state.json',state);put(journal,'head.json',{generation:state.generation,event:'verified',sequence:2,statePin:parent(state),eventFile:'events/00000002.json',eventPin:hash(JSON.stringify(events[2])+'\n')});
+    const commit=repo(journal),admission=loadAdmission({issuerRoot:issuer,journalRoot:journal});
+    const base=id=>({id:Number(id),repository:{id:1339783323},head_repository:{id:1339783323},workflow_id:9,path:'.github/workflows/ev-fr-national-v2-inactive.yml',head_branch:'qualify/ev-fr-national-v2',head_sha:sha(5),event:'workflow_dispatch',run_attempt:1,status:'completed',conclusion:'success',actor:{id:41898282,login:'github-actions[bot]'},triggering_actor:{id:41898282}});
+    const jobs=id=>({jobs:[{name:'prepare',run_id:Number(id),head_sha:sha(5),run_attempt:1,status:'completed',conclusion:'success'}]});
+    const input={root:journal,commit,inventoryRoot:inventory,inventoryCommit:admission.inventoryCommit,admission,fetchOfficialRun:base,fetchOfficialJobs:jobs,now:t+200};
+    const view=await inspectNational(input);
+    assert.deepEqual([view.generation,view.entries.length,view.entries[0].eligible,view.verified.length,view.inventoryCommit],['fr-live-national-20261228-01',1,true,3,inventoryCommit]);
+    assert.deepEqual([...qualificationInput(view,1).targetIds].sort(),ids);
+    await assert.rejects(inspectNational({...input,fetchOfficialRun:id=>({...base(id),...(id==='7'?{head_sha:sha(9)}:{})})}),/NATIONAL_RUN_ORIGIN/);
+    await assert.rejects(inspectNational({...input,admission:{...admission,renewal:undefined}}),/NATIONAL_RENEWAL_SCOPE/);
+  }finally{rmSync(dir,{recursive:true,force:true})}
 });
