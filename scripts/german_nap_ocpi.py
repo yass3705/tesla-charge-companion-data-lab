@@ -5,7 +5,7 @@ MobiData BW republishes the national access point (Mobilithek) feeds every day, 
 open licence are read, each with its attribution; Tesla and the federal register have their own collection.
 https://mobidata-bw.de  https://github.com/binary-butterfly/ocpdb
 """
-import argparse, datetime, gzip, json, time, urllib.error, urllib.request
+import argparse, datetime, gzip, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 from swiss_nap_ocpi import HEADERS, sha
 
@@ -16,22 +16,34 @@ EXCLUDED = {"datex2_tesla"}
 LIMIT, PAGES, MINIMUM = 1000, 200, 20000
 
 
-def fetch(url):
-    """One page. A refusal ends the reading; 429 waits for the announced delay once, an outage is tried again."""
-    for wait in (10, 60, None):
+def fetch(url, sleep=time.sleep):
+    """One page. The service limits bulk pages per minute and asks to come back later: its 429 is waited out, a few times
+    at most. An outage is tried again; any other refusal ends the reading."""
+    outages = refusals = 0
+    while True:
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=180) as reply:
                 raw = reply.read()
                 return json.loads(gzip.decompress(raw) if reply.headers.get("Content-Encoding") == "gzip" else raw)
         except urllib.error.HTTPError as error:
-            delay = error.headers.get("Retry-After") or ""
-            if wait is None or error.code < 500 and not (error.code == 429 and delay.isdigit() and int(delay) <= 300):
+            if error.code == 429:
+                refusals += 1
+                asked = error.headers.get("Retry-After") or ""
+                wait = max(90 * refusals, int(asked) if asked.isdigit() else 0)
+                print(f"429, Retry-After {asked or 'absent'}: waiting {wait} s", file=sys.stderr, flush=True)
+                if refusals > 4 or wait > 900:
+                    raise
+            elif error.code >= 500 and outages < 3:
+                outages += 1
+                wait = 20 * outages
+            else:
                 raise
-            wait = max(wait, int(delay)) if delay.isdigit() else wait
         except OSError:
-            if wait is None:
+            outages += 1
+            wait = 20 * outages
+            if outages > 3:
                 raise
-        time.sleep(wait)
+        sleep(wait)
 
 
 def read_all(module, uid, read=fetch, pause=time.sleep):
@@ -48,7 +60,7 @@ def read_all(module, uid, read=fetch, pause=time.sleep):
             break
         if not rows:
             raise ValueError(f"{module}: empty page at {offset} of {page['total_count']}")
-        pause(.5)
+        pause(6)
     else:
         raise ValueError(f"{module}: too many pages")
     # Points come and go while a large feed is read; a real gap is refused.
@@ -100,6 +112,7 @@ def collect(out, now, read=fetch, pause=time.sleep):
         tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None} for t in published}
         summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "evsesWithTariff": len({e for l in links for e in l["evses"]}),
                         "audiences": sorted({l.get("audience", "") for l in links}), "operators": len({p["operator"].get("name") for p in places})}
+        print(uid, summary[uid], now(), file=sys.stderr, flush=True)
         feeds[uid] = {"name": feed["name"], "offer": feed["public_url"], "licence": feed["attribution_license"], "attribution": feed.get("attribution_contributor"),
                       "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs, "links": links}
     if sum(s["locations"] for s in summary.values()) < MINIMUM:

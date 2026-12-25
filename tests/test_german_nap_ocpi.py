@@ -1,4 +1,4 @@
-import gzip, json, pathlib, sys, tempfile, unittest
+import gzip, json, pathlib, sys, tempfile, unittest, urllib.error
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
@@ -55,6 +55,19 @@ class GermanNap(unittest.TestCase):
         for read, _ in (server(rows, [feed("datex2_a")], short=3), server(rows, [feed("datex2_a")], connectors=("c",)), server(rows[:2], [feed("datex2_a")]), server([place("datex2_b", 1)] * 4, [feed("datex2_a")])):
             with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
                 nap.collect(pathlib.Path(folder), lambda: "2026-12-25T10:00:00Z", read, lambda s: None)
+
+    def test_a_limit_is_waited_out_and_a_refusal_is_final(self):
+        def replies(*codes):
+            left = list(codes)
+
+            def opening(request, timeout):
+                raise urllib.error.HTTPError(request.full_url, left.pop(0), "x", {"Retry-After": "120"} if left else {}, None)
+            return opening
+        for codes, waits, final in (((429, 429, 403), [120, 180], 403), ((503, 401), [20], 401), ((429,) * 5, [120, 180, 270, 360], 429)):
+            slept = []
+            with mock.patch.object(nap.urllib.request, "urlopen", replies(*codes)), self.assertRaises(urllib.error.HTTPError) as caught:
+                nap.fetch("https://example.org/x", slept.append)
+            self.assertEqual((slept, caught.exception.code), (waits, final))
 
 
 if __name__ == "__main__":
