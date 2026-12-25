@@ -23,6 +23,13 @@ export const RECOVERY=Object.freeze({limit:3,cooldownsMs:[900000,3600000,1440000
 // Recorded in each reservation, so every earlier event keeps replaying with the plan it was reserved under.
 // The pinned collector admits five paged sites and sixty calls: five calls per paged site, one per five grouped sites.
 export const MIXED='mixed-v1';
+// Same lots, then a complementary pass: once the queue is empty, sites the supplier answered with an error are asked
+// again together, 200 per lot, at most three attempts in all. A site over its page budget needs another collector.
+export const COMPLEMENT='complement-v1';
+const askedAgain=new Set(['provider_site_graphql_error','provider_page_unverified','connector_detail_unverified']);
+export const failures=s=>s.reports.filter(r=>!r.resolution&&r.attempts<3&&askedAgain.has(r.reason))
+  .sort((a,b)=>a.attempts-b.attempts||(a.id<b.id?-1:1)).map(r=>r.id);
+const ABANDONED_MS=6*3600000;
 const transportHalt='provider_transport_budget';
 const noRecovery=()=>({count:0,haltedAt:0,probe:null,clean:0});
 function check(s){
@@ -85,12 +92,13 @@ export async function initializeFromPilot({root,generation,selected,geometryPin,
 export function initializeFixture(args){return base(args)}
 export function next(s,now,plan){check(s);return nextOf(s,now,plan)}
 function nextOf(s,now,plan){
-  assert(plan===undefined||plan===MIXED,'UNKNOWN_PLAN');
+  assert([undefined,MIXED,COMPLEMENT].includes(plan),'UNKNOWN_PLAN');
   assert(Number.isSafeInteger(now)&&now>=0);
   if(s.stage!=='verified')return {kind:'hold',reason:'unresolved_reservation'};
   // A halt recorded before this contract has no recovery field: recover() enforces its cooldown from the event itself.
   if(s.stop===transportHalt){
     const v=s.recovery??{count:0,haltedAt:0};
+    if(plan===COMPLEMENT&&!s.queue.length&&!failures(s).length)return s.reports.some(r=>!r.resolution)?{kind:'review',count:s.reports.filter(r=>!r.resolution).length}:{kind:'terminal'};
     if(v.count>=RECOVERY.limit)return {kind:'hold',reason:'transport_recovery_exhausted'};
     const until=Math.max(s.due,v.haltedAt+RECOVERY.cooldownsMs[v.count]);
     return now<until?{kind:'wait',until}:{kind:'recover'};
@@ -98,12 +106,16 @@ function nextOf(s,now,plan){
   if(s.stop)return {kind:'hold',reason:s.stop};
   if(now<s.due)return {kind:'wait',until:s.due};
   if(s.recovery?.probe)return {kind:'collect',request:{paged:[],group:s.recovery.probe}};
-  if(plan===MIXED&&s.queue.length){
+  if(plan!==undefined&&s.queue.length){
     const paged=s.retry.slice(0,5),held=new Set(s.retry),limit=Math.min(200,5*(60-5*paged.length));
     return {kind:'collect',request:{paged,group:s.queue.filter(x=>!held.has(x)).slice(0,limit)}};
   }
   if(s.retry.length)return {kind:'collect',request:{paged:s.retry.slice(0,5),group:[]}};
   if(s.queue.length)return {kind:'collect',request:{paged:[],group:s.queue.slice(0,200)}};
+  if(plan===COMPLEMENT){
+    const group=failures(s).slice(0,200);
+    if(group.length)return {kind:'collect',request:{paged:[],group},complement:true};
+  }
   if(s.reports.some(r=>!r.resolution))return {kind:'review',count:s.reports.filter(r=>!r.resolution).length};
   return {kind:'terminal'};
 }
@@ -115,6 +127,12 @@ function reserveAt(s,expected,now,run,plan){
   const n=nextOf(s,now,plan);assert(n.kind==='collect','NOT_READY');
   const after=clone(s);
   after.stage='in-flight';after.claim={parent:expected,request:n.request,run,startedAt:now};
+  if(n.complement){
+    // The earlier report travels with the claim: a site that is not reached goes back to it unchanged.
+    const again=new Set(n.request.group);
+    after.claim.complement=after.reports.filter(r=>again.has(r.id));
+    after.reports=after.reports.filter(r=>!again.has(r.id));after.queue=sorted([...after.queue,...again]);
+  }
   check(after);return after;
 }
 // Append-only recovery of one halted transport, bound to the immediately preceding verified event. `last` must be
@@ -136,8 +154,10 @@ function recoverAt(s,expected,now,last){
   assert(Number.isSafeInteger(now)&&now>=Math.max(s.due,last.finishedAt+RECOVERY.cooldownsMs[prior.count]),'RECOVERY_COOLDOWN');
   const queued=new Set(s.queue);
   const failed=c.pending.filter(x=>x.reason==='provider_transport_unverified'&&queued.has(x.id)).map(x=>x.id);
-  const probe=(failed.length?failed:s.queue).slice(0,RECOVERY.probeSites);
-  assert(probe.length,'RECOVERY_NO_PROBE');
+  const some=(failed.length?failed:s.queue).slice(0,RECOVERY.probeSites);
+  // With nothing queued, the bounded recovery only reopens the complementary pass.
+  assert(some.length||failures(s).length,'RECOVERY_NO_PROBE');
+  const probe=some.length?some:null;
   const after=clone(s);
   after.stop=null;after.recovery={count:prior.count+1,haltedAt:prior.haltedAt,probe,clean:0};after.previous=expected;
   check(after);return after;
@@ -172,8 +192,12 @@ function verifyAt(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=
   else if(codes.includes(429)||c.halt==='provider_wait')after.due=Math.max(after.due,finishedAt+900000);
   else if(c.halt)after.stop=c.halt;
   const remove=new Set(ok);after.done=sorted([...after.done,...ok]);
+  const earlier=new Map((s.claim.complement??[]).map(r=>[r.id,r]));
   for(const row of c.pending){
-    if(row.reason==='not_attempted')continue;
+    if(row.reason==='not_attempted'){
+      if(earlier.has(row.id)){remove.add(row.id);after.reports.push({...earlier.get(row.id)})}
+      continue;
+    }
     const attempts=(after.attempts[row.id]??0)+1;after.attempts[row.id]=attempts;
     if(attempts>=3||!retryable.has(row.reason)){
       remove.add(row.id);after.reports.push({id:row.id,reason:row.reason,attempts,resolution:null,originReceipt:digest(result)});
@@ -225,11 +249,40 @@ export function resolveReport(s,expected,{id,action,proof,transient=false,termin
   }else throw Error('UNREVIEWED_REPORT');
   after.previous=expected;check(after);return after;
 }
+// Why a generation may be followed by the next one, or null while it still has work or an unanswered refusal.
+// Sites still in error are never lost: the next inventory asks all of them again.
+export function closing(s,now){
+  check(s);
+  if(s.stage==='in-flight')return now-s.claim.startedAt>=ABANDONED_MS?'abandoned_reservation':null;
+  const n=nextOf(s,now,COMPLEMENT);
+  if(n.kind==='terminal'||n.kind==='review')return n.kind;
+  return n.kind==='hold'&&n.reason==='transport_recovery_exhausted'?n.reason:null;
+}
 export function renew(s,expected,now,args){
-  assert(parent(s)===expected&&next(s,now).kind==='terminal','TERMINAL_REQUIRED');
+  assert(parent(s)===expected&&closing(s,now)&&now>=s.due,'TERMINAL_REQUIRED');
   assert(args.generation!==s.generation&&args.inventoryPin!==s.inventoryPin,'FRESH_INVENTORY_REQUIRED');
   const after=base({...args,sourceReceipt:expected,due:Math.max(now,args.due??0),done:[],reports:[]});
   after.recovery=noRecovery();after.previous=expected;check(after);return after;
+}
+// Recurring generations: one per admitted weekday, named after it. The reviewed rule replaces a manual admission per
+// cycle; supplier identity, access, code, geometry and limits stay those of the reviewed manifest.
+const cycle=/^fr-live-national-(20\d\d)(\d\d)(\d\d)-01$/;
+const admittedDay=(r,day)=>r?.approved===true&&/^20\d\d-\d\d-\d\d$/.test(r.from)&&Array.isArray(r.weekdays)&&r.weekdays.length>0&&r.weekdays.length<=2&&
+  r.weekdays.every(d=>Number.isInteger(d)&&d>=0&&d<=6)&&day>=r.from&&r.weekdays.includes(new Date(day+'T00:00:00Z').getUTCDay());
+export function slotGeneration(renewal,now){
+  for(let i=0;i<7;i++){
+    const day=new Date(now-i*86400000).toISOString().slice(0,10);
+    if(admittedDay(renewal,day))return 'fr-live-national-'+day.replaceAll('-','')+'-01';
+  }
+  return null;
+}
+export function manifestFor(manifest,{generation,inventoryPin,selected}){
+  if(generation===manifest?.generation)return manifest;
+  const day=cycle.exec(generation)?.slice(1).join('-'),r=manifest?.renewal;
+  assert(day&&admittedDay(r,day),'NO_REVIEWED_RENEWAL');
+  assert(Number.isSafeInteger(r.minSites)&&selected.length>=r.minSites&&selected.length<=r.maxSites,'RENEWAL_SCOPE');
+  const {bootstrap,previous,renewal,...shared}=manifest;
+  return {...shared,generation,inventoryPin,selectionPin:digest(selected),bootstrap:{kind:'renewal'}};
 }
 // Native git ref compare-and-swap. No network; tested against an isolated bare/local repo.
 // Active refs are prohibited; a production adapter must use its standard scoped Git CAS and access reviewer.

@@ -31,11 +31,11 @@ head(journal,rev);
 const gh=head(prod,prodTip);
 const prodData=gh('rev-parse','HEAD^').trim();
 // V2 is a separate native source, never projected as fictitious v1 receipts.
-import {inspectNationalOnce,qualificationInput} from './ev_fr_national_tcc_source.mjs';
+import {inspectNationalOnce,qualificationInput,loadAdmission} from './ev_fr_national_tcc_source.mjs';
 const issuer=process.env.NATIONAL_ADMISSION_ISSUER,issuerRoot=process.env.NATIONAL_ADMISSION_ROOT,inventoryRoot=process.env.NATIONAL_INVENTORY_ROOT,inventoryCommit=process.env.NATIONAL_INVENTORY_SHA;
 assert.match(issuer??'',/^[a-f0-9]{40}$/);assert(issuerRoot&&inventoryRoot);
-const issuerGit=head(issuerRoot,issuer);
-const reviewed=JSON.parse(issuerGit('show',issuer+':config/ev-fr-national-tcc-admission-v2.json'));
+head(issuerRoot,issuer);
+const reviewed=loadAdmission({issuerRoot,journalRoot:journal}); // both checkouts are clean and pinned
 assert(reviewed?.schema==='tcc/ev-fr-national-source-admission/v2'&&reviewed.approved===true&&reviewed.consumerWorkflowId===464106426);
 assert(reviewed.source===src&&reviewed.inventoryCommit===inventoryCommit&&/^fr-live-national-[a-z0-9-]{8,40}$/.test(reviewed.generation));
 const base='repos/yass3705/tesla-charge-companion-data-lab/';

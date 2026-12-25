@@ -7,6 +7,7 @@ on:
       - .github/workflows/ev-fr-national-v2-inactive.yml
       - config/ev-fr-national-*.json
       - scripts/ev_fr_*.mjs
+      - scripts/ev_fr_national_selection.py
       - scripts/ev_fr_profiles/**
       - tests/ev_fr_national_*.mjs
   push:
@@ -30,10 +31,26 @@ jobs:
           for f in historical_identity pricing_qualification; do
             test -e "scripts/ev_fr_$f.mjs" || cp "foundation/scripts/ev_fr_$f.mjs" scripts/
           done
-          NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_recovery.test.mjs tests/ev_fr_national_native.test.mjs tests/ev_fr_national_v2.test.mjs
+          NATIONAL_NATIVE_TEST=1 node --test tests/ev_fr_national_recovery.test.mjs tests/ev_fr_national_native.test.mjs tests/ev_fr_national_v2.test.mjs tests/ev_fr_national_cycle.test.mjs
       - name: Replay the real live journal and verify the exact re-admission
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin 9707a310fed028a49d2b88530af63b4d12b5172a c0fd03be906513ce01df12ea812aedf37c9d296f
-          git worktree add -q --detach journal c0fd03be906513ce01df12ea812aedf37c9d296f
+          git fetch -q --depth=1 origin b3e7908626b35a4e3834743067cdb9649a2b796f 34a310650edb7b0966c90eaf3b525e75b233acfa
+          git worktree add -q --detach journal 34a310650edb7b0966c90eaf3b525e75b233acfa
           node scripts/ev_fr_national_readmission.mjs journal "$(jq -er .reviewCommit config/ev-fr-national-v2-admission.json)" --verify
+      - name: The automated selection gives exactly the reviewed first national scope
+        run: |
+          set -euo pipefail
+          git init -q inventory; git -C inventory fetch -q --depth=1 --filter=blob:none "https://github.com/$GITHUB_REPOSITORY.git" ae60a5d9342c374d827f838575d59135eed1830b
+          git -C inventory -c remote.origin.url="https://github.com/$GITHUB_REPOSITORY.git" -c remote.origin.promisor=true cat-file blob FETCH_HEAD:lot-000000/raw.json > "$RUNNER_TEMP/raw.json"
+          curl --proto '=https' -fsSL --retry 5 --max-time 60 'https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2024/geojson/regions-100m.geojson' -o "$RUNNER_TEMP/regions.json"
+          python3 -m pip install -q --only-binary=:all: shapely==2.1.2
+          python3 scripts/ev_fr_national_selection.py "$RUNNER_TEMP/raw.json" "$RUNNER_TEMP/regions.json" > "$RUNNER_TEMP/selected.json"
+          node --input-type=module - "$RUNNER_TEMP/selected.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {digest} from './scripts/ev_fr_national_v2.mjs';
+          const {selected,geometryPin}=JSON.parse(readFileSync(process.argv[2])),m=JSON.parse(readFileSync('config/ev-fr-national-v2-admission.json'));
+          console.log(JSON.stringify({selected:selected.length,reviewed:m.bootstrap.selected.length,same:digest(selected)===m.selectionPin}));
+          assert(digest(selected)===m.selectionPin&&geometryPin===m.geometryPin);
+          JS
