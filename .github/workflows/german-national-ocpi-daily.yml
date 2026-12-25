@@ -1,0 +1,35 @@
+name: German national charging data daily (AFIR feeds, MobiData BW)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/german-national-ocpi-daily.yml"
+      - "scripts/german_nap_ocpi.py"
+      - "scripts/swiss_nap_ocpi.py"
+      - "tests/test_german_nap_ocpi.py"
+  schedule:
+    - cron: "8 4 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: german-national-ocpi-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_german_nap_ocpi.py -v
+      # Public API without authentication; an incomplete reading is refused.
+      - run: python3 scripts/german_nap_ocpi.py --out collection
+      - uses: actions/upload-artifact@v4
+        with:
+          name: german-national-ocpi-1
+          path: collection/
+          if-no-files-found: error
+          retention-days: 90
