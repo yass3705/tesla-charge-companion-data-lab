@@ -95,6 +95,18 @@ class Daily(unittest.TestCase):
         text = (root / ".github/workflows/v9-daily-direct.yml").read_text()
         self.assertTrue(all(name in text.split("options:")[1].split("]")[0] for name in d.SOURCES))
 
+    def test_stations_e_grid_is_read_whole(self):
+        cell = lambda v: f'<td data-th="x"><span class="x-small-txt">{v}<!-- -->€ / kWh</span></td>'
+        row = lambda name, *v: f'<tr><td><span>{name}</span></td>{"".join(map(cell, v))}</tr>'
+        page = ('<script>"Bornes 50DC 9,99€ / kWh"</script><h3>Formule Express-e</h3>2,90€ / mois<h2>Comparez tous nos tarifs</h2><table><th>Sans le badge Stations-e<div>—</div>Paiement par carte bancaire</th>'
+                '<th>Badge universel Stations-e<div>Gratuit</div><a>Choisir cette formule</a></th><th>Formule Express-e<span>2,90€ </span><span>/ mois</span></th><th>Formule Access-e<span>4,90€</span><span>/ mois</span></th>'
+                + row("Bornes 22AC ou 24DC", "0,59", "0,39", "0,32", "0,29") + row("Bornes 50DC", "0,59", "0,39", "0,35", "0,35") +
+                '</table><p>Gratuit les 15 premières minutes puis au-delà 0.10€ / minutes ; Pas de facturation entre 23h et 7h sur les bornes 22 AC.</p><p>Bornes 24DC ou 50DC : 24 kW</p><p>Tout kWh entamé est dû.</p>')
+        self.assertEqual(d.stations_e_grid(page), ([2.9, 4.9], [.59, .39, .32, .29], [.59, .39, .35, .35], [15.0, .1]))
+        for change in (("0,59", "5,9"), ("Tout kWh entamé", "Tout kWh"), ("23h et 7h", "22h et 7h"), ("Bornes 50DC</span>", "Bornes 60DC</span>")):
+            with self.assertRaises(ValueError):
+                d.stations_e_grid(page.replace(*change))
+
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
         with self.assertRaises(ValueError):
