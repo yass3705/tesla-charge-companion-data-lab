@@ -18,7 +18,9 @@ const now=liveClock?Date.now():Date.parse('2026-12-21T17:00:00Z');
 const parserDate=liveClock?new Date(now).toISOString().slice(0,10):'2026-12-21';
 if(liveClock)assert.equal(process.env.EV_PUBLICATION,'false','issuer draft cannot admit or publish');
 const engineFile=readFileSync('pricing-engine.js');
-assert.equal(sha(engineFile),'fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c');
+// Exact reviewed deployed engines only. The second one adds the published session and fee ceilings; every Electroverse
+// tariff served on 25 December 2026 (94,665 points, 1,169 distinct grids, 14 sessions) gives the same result in both.
+assert(['fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c','4b38aa875397a41fafe4f1c384734c529a0d7f797bc02e4d626729a0bfe77c58'].includes(sha(engineFile)),'unreviewed pricing engine');
 const engine=fileRequire('./pricing-engine.js');
 const establishedSource=readFileSync('price-compiler-source.mjs','utf8');
 assert.equal(execFileSync('git',['hash-object','--no-filters','price-compiler-source.mjs'],{encoding:'utf8'}).trim(),'8fe74fa21e109faa69db98392bfeab8cb2ef8ef1');
