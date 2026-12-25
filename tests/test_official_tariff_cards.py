@@ -38,7 +38,7 @@ class Cards(unittest.TestCase):
             parse("freetox_it", PAGES["freetox_it"] + " AC: €0,55/kWh DC: €0,65/kWh HPC: €0,79/kWh")
 
     def test_one_unreadable_page_never_blocks_the_others(self):
-        by_url = {url: PAGES[key].encode() for key, (url, _) in cards.CARDS.items()}
+        by_url = {url: (json.dumps({"a": [1, {"text": PAGES[key]}]}) if url.endswith(".json") else PAGES[key]).encode() for key, (url, _) in cards.CARDS.items()}
         def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")

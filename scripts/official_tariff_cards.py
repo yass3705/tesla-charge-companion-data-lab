@@ -21,6 +21,13 @@ def text(page):
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
 
 
+def strings(value):
+    """Every text of a page model, in order. Some sites draw the page from this public JSON."""
+    if isinstance(value, str):
+        return value
+    return " ".join(map(strings, value.values() if isinstance(value, dict) else value)) if isinstance(value, (dict, list)) else ""
+
+
 def price(value, low=0.1, high=2.0):
     number = round(float(value.replace(",", ".")), 4)
     if not low <= number <= high:
@@ -110,7 +117,7 @@ def migrol_ch(t):
 
 
 def evpass_ch(t):
-    start, slow, mid, fast = one(r"Scan, Pay & Charge \(QR\).{0,500}?≤ 22kW CHF (\d\.\d\d) \+ (0,\d\d) / kWh ≤ 80kW CHF (0\.\d\d) / kWh > 80kW CHF (0\.\d\d) / kWh", t)
+    start, slow, mid, fast = one(r"um den Ladevorgang zu starten\. ≤ 22kW CHF (\d\.\d\d) \+ (0,\d\d) / kWh ≤ 80kW CHF (0\.\d\d) / kWh > 80kW CHF (0\.\d\d) / kWh", t)
     return {"tiers": [{"maxKw": 22, "pricePerKwh": price(slow), "sessionFee": price(start, 0.1, 5)}, {"maxKw": 80, "pricePerKwh": price(mid)}, {"maxKw": 1000, "pricePerKwh": price(fast)}]}
 
 
@@ -147,7 +154,7 @@ CARDS = {
     "neogy_it": ("https://www.neogy.it/en/public-network-charging/direct-payment.html", neogy_it),
     "enbw_de": ("https://www.enbw.com/service/faq/e-mobilitaet", enbw_de),
     "migrol_ch": ("https://www.migrol.ch/fr/concernant-la-voiture/bornes-de-recharge/bornes-de-recharge-publiques/", migrol_ch),
-    "evpass_ch": ("https://www.evpass.ch/fr_ch/laden/preise.html", evpass_ch),
+    "evpass_ch": ("https://www.evpass.ch/fr_ch/laden/preise.model.json", evpass_ch),
     "fastned_ch": ("https://www.fastnedcharging.com/en/charging/tariffs", fastned_ch),
     "lidl_ch": ("https://www.lidl.ch/c/de-CH/e-ladesaeulen/s10023632", lidl_ch),
     "move_ch": ("https://move.ch/de/private/abos/move-light.php", move_ch),
@@ -176,7 +183,8 @@ def collect(out, now, read=fetch):
     for key, (url, parse) in CARDS.items():
         try:
             raw = read(url, key[-2:])
-            body = text(raw.decode("utf-8"))
+            body = raw.decode("utf-8")
+            body = text(strings(json.loads(body)) if url.endswith(".json") else body)
             try:
                 cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
             except ValueError as error:  # Show the public wording that no longer matches.
