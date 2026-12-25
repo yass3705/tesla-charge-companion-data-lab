@@ -1,4 +1,4 @@
-import html, json, sys, tempfile, unittest
+import html, io, json, sys, tempfile, unittest, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -52,6 +52,11 @@ class Cards(unittest.TestCase):
         page = "<p>texte</p>" + "".join(f'<a href="{base}{n}.pdf">liste</a>' for n in ("b", "a", "b"))
         found = cards.words_of("totalenergies_promo_fr", url, page.encode(), lambda u, language: u.encode())
         self.assertEqual(found, "texte liste liste liste " + " ".join(f"[linked document {n}.pdf {cards.sha((base + n + '.pdf').encode())}]" for n in "ab"))
+        book = io.BytesIO()
+        with zipfile.ZipFile(book, "w") as z:
+            z.writestr("xl/sharedStrings.xml", "<sst><si><t>Carte</t></si><si><r><t xml:space=\"preserve\">ultra </t></r><r><t>(&gt;50 kW)</t></r></si></sst>")
+            z.writestr("xl/worksheets/sheet1.xml", '<worksheet><row><c r="A1" t="s"><v>1</v></c><c r="B1" s="2"/></row><row><c r="A2" t="s"><v>0</v></c><c r="B2" s="1"><v>0.61</v></c></row></worksheet>')
+        self.assertEqual(cards.sheet_words(book.getvalue()), "ultra (>50 kW) Carte 0.61")
 
     def test_changed_wording_or_contradiction_yields_nothing(self):
         for key, old, new in (("plenitude_it", "60 minuti", "alcuni minuti"), ("enel_it", "Sconto di 0,05€", "Sconto di 0,06€"),

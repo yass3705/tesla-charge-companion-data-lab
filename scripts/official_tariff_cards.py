@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, json, re, time, urllib.parse, urllib.request
+import argparse, datetime, hashlib, html, io, json, re, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 SOURCE = "EU:official_tariff_cards"
@@ -49,6 +49,19 @@ def rich_text(page):
 def script_text(script):
     """Sentences of a page drawn by its own script."""
     return " ".join(json.loads('"' + re.sub(r"\\x([0-9a-fA-F]{2})", r"\\u00\1", m) + '"') for m in re.findall(r'"((?:[^"\\\n]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2})*)"', script) if " " in m)
+
+
+def sheet_words(raw):
+    """Cells of the first sheet of a workbook, row by row."""
+    book = zipfile.ZipFile(io.BytesIO(raw))
+    part = lambda name: book.open(name).read(CAP).decode("utf-8")
+    words = lambda xml: html.unescape("".join(re.findall(r"<(?:\w+:)?t(?: [^>]*)?>([^<]*)</(?:\w+:)?t>", xml)))
+    shared = [words(x) for x in re.findall(r"(?s)<si>(.*?)</si>", part("xl/sharedStrings.xml"))] if "xl/sharedStrings.xml" in book.namelist() else []
+    out = []
+    for attributes, cell in re.findall(r"(?s)<c\b([^>]*[^/>])>(.*?)</c>", part("xl/worksheets/sheet1.xml")):
+        value = re.search(r"<v>([^<]*)</v>", cell)
+        out.append(shared[int(value[1])] if value and 't="s"' in attributes else words(cell) if 't="inlineStr"' in attributes else value[1] if value else "")
+    return re.sub(r"\s+", " ", " ".join(out)).strip()
 
 
 def price(value, low=0.1, high=2.0):
@@ -325,7 +338,7 @@ CARDS = {
     "sachsenenergie_de": ("https://www.sachsenenergie.de/wps/portal/energie/cms/menu_main/privatkunden/elektromobilitaet/zuhause-unterwegs/elektroauto-oeffentlich-laden", sachsenenergie_de),
     "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
-    "shell_fr": ("https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.html", shell_fr),
+    "shell_fr": ("https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.model.json", shell_fr),
     "fastned_fr": ("https://www.fastnedcharging.com/fr/recharge/tarifs", fastned_fr),
     "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
     "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),
@@ -342,8 +355,9 @@ CARDS = {
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
 DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text)}
 
-# Documents a page links to, and only names: their digests are read with its text.
-LINKED = {"totalenergies_promo_fr": r'href="(https://chargeplus\.totalenergies\.com/wp-inside/uploads/[^"]+\.pdf)"'}
+# Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.
+LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\.com/wp-inside/uploads/[^"]+\.pdf)"', sha),
+          "shell_fr": (r'"(https://www\.shell\.fr/electric-charging/tarifs-de-shell-recharge/[^"]+/Tarifs-de-Shell-Recharge-France\.xlsx)"', sheet_words)}
 
 
 def words_of(key, url, raw, read):
@@ -353,10 +367,12 @@ def words_of(key, url, raw, read):
         if script:
             body = read(urllib.parse.urljoin(url, one(script, body)[0]), key[-2:]).decode("utf-8")
         return re.sub(r"\s+", " ", shape(body)).strip()
+    page = text(strings(json.loads(body)) if url.endswith(".json") else body)
     if key in LINKED:
-        found = sorted(set(re.findall(LINKED[key], body)))[:6]
-        return " ".join([text(body), *(f"[linked document {u.rsplit('/', 1)[-1]} {sha(read(u, key[-2:]))}]" for u in found)])
-    return text(strings(json.loads(body)) if url.endswith(".json") else body)
+        pattern, shape = LINKED[key]
+        found = sorted(set(re.findall(pattern, body)))[:6]
+        page = " ".join([page, *(f"[linked document {u.rsplit('/', 1)[-1]} {shape(read(u, key[-2:]))}]" for u in found)])
+    return page
 
 
 def fetch(url, language):
@@ -384,7 +400,7 @@ def collect(out, now, read=fetch):
             except ValueError as error:  # Show the public wording that no longer matches.
                 at = max(body.find("kWh"), 0)
                 failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
-        except (OSError, ValueError, TypeError) as error:
+        except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
