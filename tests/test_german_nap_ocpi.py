@@ -12,7 +12,7 @@ def feed(uid, licence="cc-zero", status="ACTIVE"):
 
 def place(uid, n, status="AVAILABLE", **more):
     return {"id": f"{n:04}", "source": uid, "publish": True, "original_id": str(n), "coordinates": {"latitude": 48.1, "longitude": 9.1}, "operator": {"name": "Werk", "logo": None},
-            "opening_times": {"twentyfourseven": True}, "charging_pool": [{"evses": [{"uid": f"u{n}", "evse_id": f"DE*ABC*E{n}", "status": status, "last_updated": "now",
+            "opening_times": {"twentyfourseven": True}, "charging_pool": [{"evses": [{"uid": f"u{n}", "evse_id": f"DE*ABC*E{n}", "status": status, "status_last_updated": "2026-12-20T08:00:00Z", "last_updated": "now",
             "connectors": [{"standard": "IEC_62196_T2", "power_type": "AC_3_PHASE", "max_electric_power": 22000}]}]}], **more}
 
 
@@ -48,7 +48,7 @@ class GermanNap(unittest.TestCase):
             self.assertEqual((read_back["links"][0]["tariff"], len(read_back["links"][0]["evses"])), ("t", 5))
             first = read_back["locations"][0]
             self.assertEqual((first["coordinates"], first["operator"], first["always"]), ([48.1, 9.1], {"name": "Werk"}, True))
-            self.assertNotIn("status", first["evses"][0])
+            self.assertEqual((first["evses"][0]["state"], first["evses"][0]["stateAt"], summary["datex2_a"]["states"]), ("AVAILABLE", "2026-12-20T08:00:00Z", {"AVAILABLE": 5}))
 
     def test_an_incomplete_or_foreign_reading_is_refused(self):
         rows = [place("datex2_a", n) for n in range(4)]

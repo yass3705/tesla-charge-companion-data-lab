@@ -141,6 +141,42 @@ def ewego_de(t):
     return {"pricePerKwh": price(one(r"EWE Go-Ladestation (0,\d\d) € / kWh Partner-Ladestation", t)[0])}
 
 
+def cents(value):
+    return price(str(int(value) / 100))
+
+
+def ewego_adhoc_de(t):
+    """Card or QR code at the charger, without contract: AC and DC alike."""
+    return {"pricePerKwh": price(one(r"Der Preis beträgt aktuell (0,\d\d) ?(?:Euro|€) ?/ ?kWh", t)[0])}
+
+
+def aldisued_de(t):
+    """The class of the whole station decides, its AC sockets included."""
+    slow, mid, fast = one(r"Normal-Ladestation:? (\d\d) ct/kWh Schnell-Ladestation bis 50 ?kW Nennleistung:? (\d\d) ct/kWh Ultraschnell-Ladestation ab 150 ?kW Nennleistung:? (\d\d) ct/kWh", t)
+    return {"upTo22": cents(slow), "upTo50": cents(mid), "from150": cents(fast)}
+
+
+def pfalzwerke_de(t):
+    ac, dc = one(r"Preise für das Ad-Hoc-Laden an Pfalzwerke Ladestationen AC: (\d\d) Cent/kWh\*? DC: (\d\d) Cent/kWh", t)
+    return {"ac": cents(ac), "dcUpTo50": cents(dc), "dcOver50": cents(dc)}
+
+
+def newenergie_de(t):
+    """Each tier is printed twice: with registration, then without."""
+    out = {}
+    for tier, title, minutes in (("ac", "Normalladen bis 22 kW", 240), ("dcUpTo50", "Schnellladen bis 50 kW", 90), ("dcOver50", r"Ultra-Schnellladen (?:über|ab) 50 kW", 60)):
+        cell = title + r" (\d\d) ct/kWh Blockiergebühr: (\d+) ct/min nach (\d+) Minuten"
+        kwh, late, after = one(cell + r" \(zwischen [^)]{5,40}\) " + cell, t)[3:]
+        if int(after) != minutes:
+            raise ValueError(f"{tier}: fee after {after} minutes")
+        out[tier] = {"pricePerKwh": cents(kwh), "afterMinutes": int(after), "eurPerMinute": fee(str(int(late) / 100))}
+    return out
+
+
+def sachsenenergie_de(t):
+    return {"pricePerKwh": cents(one(r"Ad-hoc-Laden ohne Vertrag per StromTanken-App oder Kreditkarte (\d\d) ct/kWh an SachsenEnergie Ladesäulen AC & DC Jetzt App downloaden keine Vertragsbindung Zugang per App, Debit- oder Kreditkarte keine Blockiergebühr", t)[0])}
+
+
 def deer_de(t):
     kwh, late, first, cap = one(r"Ad-hoc Ladetarif AC \+ DC Strompreis (0,\d\d)€ / kWh Blockiergebühr\* (0,\d\d)€ / Min\. \(\*ab Min\. (\d+) nach Beginn des Ladevorgangs, max\. (\d+)€\)", t)
     return {"pricePerKwh": price(kwh), "afterMinutes": int(first) - 1, "eurPerMinute": fee(late), "capEur": price(cap, 1, 100)}
@@ -174,6 +210,11 @@ CARDS = {
     "move_ch": ("https://move.ch/de/private/abos/move-light.php", move_ch),
     "move_comfort_ch": ("https://move.ch/de/private/abos/move-comfort.php", move_ch),
     "ewego_de": ("https://www.ewe-go.de/ladetarif", ewego_de),
+    "ewego_adhoc_de": ("https://www.ewe-go.de/faq", ewego_adhoc_de),
+    "aldisued_de": ("https://www.e-ladestation.aldi-sued.de/how-to", aldisued_de),
+    "pfalzwerke_de": ("https://www.pfalzwerke.de/privatkunden/emobilitaet/unterwegs-laden", pfalzwerke_de),
+    "newenergie_de": ("https://www.new-energie.de/elektromobilitaet/preise-ladekarte", newenergie_de),
+    "sachsenenergie_de": ("https://www.sachsenenergie.de/wps/portal/energie/cms/menu_main/privatkunden/elektromobilitaet/zuhause-unterwegs/elektroauto-oeffentlich-laden", sachsenenergie_de),
     "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
 }

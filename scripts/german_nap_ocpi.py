@@ -5,7 +5,7 @@ MobiData BW republishes the national access point (Mobilithek) feeds every day, 
 open licence are read, each with its attribution; Tesla and the federal register have their own collection.
 https://mobidata-bw.de  https://github.com/binary-butterfly/ocpdb
 """
-import argparse, datetime, gzip, json, sys, time, urllib.error, urllib.request
+import argparse, collections, datetime, gzip, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
 from swiss_nap_ocpi import HEADERS, sha
 
@@ -70,7 +70,7 @@ def read_all(module, uid, read=fetch, pause=time.sleep):
 
 
 def slim(place):
-    """What a price needs: identity, place and connectors. Live states are left out."""
+    """What a price needs: identity, place, connectors, and the last published state of each point with its date."""
     kept = {k: place.get(k) for k in ("original_id", "name", "address", "postal_code", "city", "coordinates") if place.get(k)}
     kept["coordinates"] = [place["coordinates"]["latitude"], place["coordinates"]["longitude"]]
     kept["operator"] = {k: v for k, v in (place.get("operator") or {}).items() if k in ("name", "emobility_uid") and v}
@@ -78,7 +78,7 @@ def slim(place):
         kept["owner"] = place["owner"]["name"]
     if (place.get("opening_times") or {}).get("twentyfourseven"):
         kept["always"] = True
-    kept["evses"] = [{"id": e["evse_id"], "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power")}
+    kept["evses"] = [{"id": e["evse_id"], **{name: e[key] for name, key in (("state", "status"), ("stateAt", "status_last_updated")) if e.get(key)}, "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power")}
                                                         for c in e.get("connectors") or []]}
                      for pool in place.get("charging_pool") or [] for e in pool.get("evses") or [] if e.get("evse_id") and e.get("status") not in ("REMOVED", "PLANNED")]
     return kept
@@ -110,7 +110,7 @@ def collect(out, now, read=fetch, pause=time.sleep):
         published = read_all("tariffs", uid, read, pause)
         links = assigned(read_all("tariff-associations", uid, read, pause), found, published)
         tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None} for t in published}
-        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "evsesWithTariff": len({e for l in links for e in l["evses"]}),
+        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "states": dict(collections.Counter(e.get("state", "ABSENT") for p in places for e in p["evses"])), "tariffs": len(tariffs), "evsesWithTariff": len({e for l in links for e in l["evses"]}),
                         "audiences": sorted({l.get("audience", "") for l in links}), "operators": len({p["operator"].get("name") for p in places})}
         print(uid, summary[uid], now(), file=sys.stderr, flush=True)
         feeds[uid] = {"name": feed["name"], "offer": feed["public_url"], "licence": feed["attribution_license"], "attribution": feed.get("attribution_contributor"),
