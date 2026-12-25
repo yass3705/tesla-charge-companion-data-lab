@@ -47,9 +47,15 @@ class Cards(unittest.TestCase):
 
     def test_one_unreadable_page_never_blocks_the_others(self):
         by_url = {url: (json.dumps({"a": [1, {"text": PAGES[key]}]}) if url.endswith(".json") else PAGES[key]).encode() for key, (url, _) in cards.CARDS.items()}
+        node = lambda key: {"props": [{"nodeType": "text", "value": html.unescape(PAGES[key]).split("Normalladen")[0]}, {"nodeType": "text", "value": "Normalladen" + html.unescape(PAGES[key]).split("Normalladen", 1)[1]}]}
+        drawn = {cards.CARDS["newenergie_de"][0]: '<p>NEW</p><script id="__NEXT_DATA__" type="application/json">' + json.dumps(node("newenergie_de")) + "</script>",
+                 cards.CARDS["aldisued_de"][0]: '<app-root></app-root><script src="main-CX32SJ2X.js" type="module"></script>',
+                 "https://www.e-ladestation.aldi-sued.de/main-CX32SJ2X.js": 'f(1,"li"),h(2,"ALDI S\\xDCD l\\xE4dst \\u2013 ' + '"),p(),h(3,"'.join(html.unescape(PAGES["aldisued_de"]).replace(" Schnell-", "|Schnell-").replace(" Ultra", "|Ultra").split("|")) + '")'}
         def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")
+            if url in drawn:
+                return drawn[url].encode()
             return by_url[url]
         with tempfile.TemporaryDirectory() as folder:
             found, failures = cards.collect(Path(folder), lambda: "2026-12-25T00:00:00Z", read)

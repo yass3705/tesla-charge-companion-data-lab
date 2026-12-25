@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, json, re, time, urllib.request
+import argparse, datetime, hashlib, html, json, re, time, urllib.parse, urllib.request
 from pathlib import Path
 
 SOURCE = "EU:official_tariff_cards"
@@ -26,6 +26,29 @@ def strings(value):
     if isinstance(value, str):
         return value
     return " ".join(map(strings, value.values() if isinstance(value, dict) else value)) if isinstance(value, (dict, list)) else ""
+
+
+def rich_text(page):
+    """Texts of the page model a site embeds in its own HTML, in order."""
+    model = json.loads(re.search(r'(?s)<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page)[1])
+    out = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            if value.get("nodeType") == "text":
+                out.append(value.get("value") or "")
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+    walk(model)
+    return " ".join(out)
+
+
+def script_text(script):
+    """Sentences of a page drawn by its own script."""
+    return " ".join(json.loads('"' + re.sub(r"\\x([0-9a-fA-F]{2})", r"\\u00\1", m) + '"') for m in re.findall(r'"((?:[^"\\\n]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2})*)"', script) if " " in m)
 
 
 def price(value, low=0.1, high=2.0):
@@ -220,6 +243,20 @@ CARDS = {
 }
 
 
+# The page itself holds no text: (script of the page that draws it, or None, how its words are read).
+DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text)}
+
+
+def words_of(key, url, raw, read):
+    body = raw.decode("utf-8")
+    if key in DRAWN:
+        script, shape = DRAWN[key]
+        if script:
+            body = read(urllib.parse.urljoin(url, one(script, body)[0]), key[-2:]).decode("utf-8")
+        return re.sub(r"\s+", " ", shape(body)).strip()
+    return text(strings(json.loads(body)) if url.endswith(".json") else body)
+
+
 def fetch(url, language):
     for wait in (3, 10, None):
         try:
@@ -239,14 +276,13 @@ def collect(out, now, read=fetch):
     for key, (url, parse) in CARDS.items():
         try:
             raw = read(url, key[-2:])
-            body = raw.decode("utf-8")
-            body = text(strings(json.loads(body)) if url.endswith(".json") else body)
+            body = words_of(key, url, raw, read)
             try:
                 cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
             except ValueError as error:  # Show the public wording that no longer matches.
                 at = max(body.find("kWh"), 0)
                 failures[key] = f"{error}"[:200] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, TypeError) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
