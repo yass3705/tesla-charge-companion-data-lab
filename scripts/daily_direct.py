@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot and three published price pages.
+
+One command per source. It reads the operator with its reviewed method, then writes the usual
+collection package (manifest.json + objects/) that Production already knows how to verify.
+A refusal (401/403) holds the source until someone relaunches it by hand; a rate limit is waited for.
+"""
+import argparse, csv, gzip, hashlib, io, json, math, os, re, subprocess, sys, tempfile, time, urllib.request, zipfile
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REGISTER = "https://proxy.transport.data.gouv.fr/resource/consolidation-transport-irve-statique"
+WORKFLOW = ".github/workflows/v9-daily-direct.yml"
+UNREADABLE = 0.05  # share of stations a source may leave without a readable answer
+
+
+class Stop(RuntimeError):
+    """The provider refused or asked to wait."""
+
+    def __init__(self, status, retry=None):
+        super().__init__(f"provider answered HTTP {status}")
+        self.status, self.retry = status, retry
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def iso():
+    return now().isoformat().replace("+00:00", "Z")
+
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def packed(document):
+    return gzip.compress(json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0)
+
+
+def bounded(label, missing, total):
+    if not total or missing > UNREADABLE * total:
+        raise ValueError(f"{label}: {missing} unreadable of {total}")
+
+
+def pack(out, source, files, primary):
+    """The same package as the other collections, checked again by stage_v9_collection.verified_files."""
+    rows = [{"path": p, "bytes": len(b), "sha256": sha(b)} for p, b in sorted(files.items())]
+    digest = sha(json.dumps(rows, sort_keys=True, separators=(",", ":")).encode())
+    prefix = f"objects/{source.replace(':', '_')}/{digest}/"
+    for path, raw in files.items():
+        target = out / (prefix + path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(raw)
+    row = {"source": source, "module": "daily_direct", "status": "ok", "artifact": prefix + primary, "sha256": sha(files[primary]),
+           "artifact_set_sha256": digest, "files": rows}
+    (out / "manifest.json").write_text(json.dumps({"schema_version": 1, "created_at": iso(), "status": "complete", "sources": [row]}, indent=2) + "\n")
+    return {"files": len(files), "bytes": sum(map(len, files.values()))}
+
+
+def legacy_module(legacy, name):
+    sys.path[:0] = [str(legacy), str(legacy / "scripts")]
+    return __import__(f"v9_rebuild.{name}", fromlist=[name])
+
+
+def tree(folder, paths):
+    return {str(p): (folder / p).read_bytes() for p in paths}
+
+
+def zewatt(legacy, work):
+    module = legacy_module(legacy, "zewatt")
+    out = work / "zewatt"
+    try:
+        module.run(out)
+    except (RuntimeError, ValueError):
+        note = out / "zewatt-diagnostic.json"
+        report = json.loads(note.read_text()) if note.exists() else {}
+        print(json.dumps(report, sort_keys=True))
+        if report.get("providerStop"):
+            raise Stop(report["providerStop"]["status"], report["providerStop"].get("retryAfterSeconds"))
+        raise
+    summary = json.loads((out / module.SUMMARY).read_text())
+    report = {k: summary.get(k) for k in ("staticSerials", "uniqueSerials", "companyOk", "directGuestStations", "accountOrRoamingOnlyStations")}
+    report["unavailable"] = dict(Counter(f"{r['http']}:{r['errorKind']}" for r in summary["unavailableSerials"]))
+    return tree(out, (module.DATA, module.SUMMARY, module.OFFERS, module.EXTRACT, module.COMPILE)), str(module.DATA), report
+
+
+def ionity(legacy, work):
+    module = legacy_module(legacy, "ionity")
+    out = work / "ionity"
+    states = {}
+    try:
+        module.run(out)
+    except RuntimeError:
+        receipt = json.loads((out / "ionity-partial/receipt.json").read_text())
+        for row in receipt["countries"]:
+            states[row["country"]] = {k: row[k] for k in ("status", "reason", "httpStatus", "shapeReason", "locationUuid", "retryAfterSeconds") if row.get(k) is not None}
+            if row.get("reason") in ("provider_refused", "provider_rate_limited", "provider_retry_after"):
+                raise Stop(row.get("httpStatus") or 429, row.get("retryAfterSeconds"))
+    # Countries are independent: a readable one is never lost because another one is not.
+    good = [c for c in module.COUNTRIES if states.get(c, {}).get("status", "verified_independent_country") == "verified_independent_country"]
+    files, report = {}, {"countries": states}
+    for country in good:
+        data = module.validate_country(out, country)
+        files[str(module.output_path(country))] = (out / module.output_path(country)).read_bytes()
+        report[country] = {"locations": len(data["locations"]), "connectors": sum(len(x["connectors"]) for x in data["locations"]),
+                           "withoutPrice": sum(not x["connectors"] for x in data["locations"])}
+    if "FR" not in good:
+        raise ValueError("IONITY France unreadable: " + json.dumps(states))
+    return files, str(module.output_path("FR")), report
+
+
+def bump(legacy, work):
+    module = legacy_module(legacy, "bump_tariffs")
+    checkpoint = work / "bump-checkpoint.json"
+    for attempt in range(3):
+        out = work / f"bump{attempt}"
+        digest = sha(checkpoint.read_bytes()) if checkpoint.exists() else None
+        try:
+            module.run(out, checkpoint=checkpoint, checkpoint_sha256=digest)
+            break
+        except (RuntimeError, ValueError) as error:
+            detail = getattr(error, "bounded_bump_diagnostic", {})
+            print(json.dumps(detail, sort_keys=True, default=str)[:4000])
+            statuses = [s for s in detail.get("httpStatuses") or [] if isinstance(s, int)]
+            wait = (json.loads(checkpoint.read_text()).get("notBefore") or 0) - time.time() if checkpoint.exists() else 0
+            refused = [s for s in statuses if s in (401, 403)]
+            if refused or 429 in statuses or wait > 300:
+                raise Stop(refused[0] if refused else 429, max(0, int(wait)))
+            if attempt == 2 or not checkpoint.exists():
+                raise
+            time.sleep(max(20, wait))
+    counts = json.loads((out / module.REPORT).read_text())["counts"]
+    return tree(out, module.FILES), str(module.TCC), {k: counts.get(k) for k in ("franceStations", "francePoints", "rankablePoints", "pointsWithTariff") if k in counts}
+
+
+def register(work):
+    """National register as published today: one row per charging point."""
+    raw = work / "register.csv"
+    if not raw.exists():
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "--retry-delay", "5", "--max-time", "600", REGISTER, "-o", str(raw)], check=True)
+    with raw.open(encoding="utf-8-sig", newline="") as stream:
+        head = stream.readline()
+        stream.seek(0)
+        yield from csv.DictReader(stream, delimiter=max(",;\t", key=head.count))
+
+
+def key(code):
+    return re.sub(r"[^A-Z0-9]", "", str(code or "").upper())
+
+
+def spot(row):
+    lon, lat = row.get("consolidated_longitude") or row.get("longitude"), row.get("consolidated_latitude") or row.get("latitude")
+    if not (lon and lat):
+        lon, lat = json.loads(row["coordonneesXY"])
+    lon, lat = float(lon), float(lat)
+    if not (math.isfinite(lon) and math.isfinite(lat)):
+        raise ValueError("coordinates")
+    return lat, lon
+
+
+def izivia(legacy, work):
+    module = legacy_module(legacy, "izivia_fast")
+    stations, odd = {}, 0
+    for row in register(work):
+        sid = key(row.get("id_station_itinerance"))
+        if not re.fullmatch(r"FRIZFPFAST\d+", sid):
+            continue
+        try:
+            lat, lon = spot(row)
+        except (ValueError, KeyError, TypeError):
+            odd += 1
+            continue
+        here = stations.setdefault(sid, {"stationId": sid, "network": "IZIVIA FAST", "name": row["nom_station"], "address": row["adresse_station"], "lat": lat, "lon": lon, "pdcIds": []})
+        here["pdcIds"].append(key(row.get("id_pdc_itinerance")))
+    if not 500 <= len(stations) <= 5000:
+        raise ValueError(f"IZIVIA FAST register scope: {len(stations)} stations")
+    folder = work / "izivia"
+    for name in (module.CAPTURE_SCRIPT, module.PROBE):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes((legacy / name).read_bytes())
+    (folder / module.NATIONAL).parent.mkdir(parents=True, exist_ok=True)
+    (folder / module.NATIONAL).write_bytes(packed({"stations": sorted(stations.values(), key=lambda s: s["stationId"])}))
+    ran = subprocess.run([sys.executable, str(folder / module.CAPTURE_SCRIPT)], cwd=folder, capture_output=True, text=True, timeout=5400)
+    if ran.returncode:
+        status = re.search(r"HTTP (401|403|429)", ran.stderr)
+        if status:
+            raise Stop(int(status[1]))
+        raise RuntimeError("IZIVIA capture failed: " + ran.stderr.strip()[-600:])
+    capture = json.loads(gzip.decompress((folder / module.TEMP_CAPTURE).read_bytes()))
+    summary = capture["summary"]
+    if {s["stationId"] for s in capture["stations"]} != set(stations):
+        raise ValueError("IZIVIA capture lost stations")
+    unreadable = summary["statuses"].get("pricing_request_failed", 0) + summary["detailFailureCount"]
+    bounded("IZIVIA FAST", unreadable, len(stations))
+    if summary["statuses"].get("direct_price_published", 0) < 0.8 * len(stations):
+        raise ValueError(f"IZIVIA FAST prices missing: {summary['statuses']}")
+    report = {"registerStations": len(stations), "registerRowsWithoutPosition": odd, "statuses": summary["statuses"], "texts": summary["directTexts"]}
+    return {"izivia-fast-france.json.gz": packed({"schemaVersion": 1, "dataset": "izivia-fast-direct-france", "country": "FR", "generatedAt": summary["capturedAt"],
+                                                  "source": summary["source"], "summary": summary, "stations": capture["stations"]})}, "izivia-fast-france.json.gz", report
+
+
+def powerdot(legacy, work):
+    from powerdot_direct_daily import collect
+    document, report = collect(register(work), Stop)
+    return {"powerdot-france.json.gz": packed(document)}, "powerdot-france.json.gz", report
+
+
+def pages(legacy, work):
+    """Published price pages of Interparking, Indigo and AlterBase: each operator stands alone, a new price is news."""
+    module = legacy_module(legacy, "france_fixed_secondary")
+    folder = work / "pages"
+    for path in (module.SCRIPT, *module.DATA):
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_bytes((legacy / path).read_bytes())
+    subprocess.run([sys.executable, str(folder / module.SCRIPT)], cwd=folder, capture_output=True, text=True, timeout=300)
+    rows = json.loads((folder / module.REPORT).read_text())["results"]
+    good, report = [], {}
+    for operator, paths in module.OPERATORS.items():
+        mine = [r for r in rows if r["operator"] == operator]
+        report[operator] = [{k: r.get(k) for k in ("status", "reasonKind", "httpStatus", "values") if r.get(k) is not None} for r in mine]
+        if len(mine) == len(paths) and all(r["status"] in ("unchanged", "changed") for r in mine):
+            good += paths
+    if not good:
+        raise ValueError("no page readable: " + json.dumps(report))
+    for operator, found in report.items():
+        if any("reasonKind" in r for r in found):
+            print(f"::warning::{operator} not read: {json.dumps(found)}")
+    return tree(folder, [module.REPORT, *good]), str(module.REPORT), report
+
+
+SOURCES = {"pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
+           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot)}
+
+
+def github(path, binary=False):
+    raw = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"], check=True, capture_output=True, timeout=90).stdout
+    return raw if binary else json.loads(raw)
+
+
+def previous(name):
+    """Last recorded state of this source in this workflow on main."""
+    for item in github(f"actions/artifacts?name=tcc-daily-direct-state-{name}&per_page=20")["artifacts"]:
+        if item["expired"] or item["workflow_run"]["head_branch"] != "main":
+            continue
+        if github(f"actions/runs/{item['workflow_run']['id']}")["path"] != WORKFLOW:
+            continue
+        with zipfile.ZipFile(io.BytesIO(github(f"actions/artifacts/{item['id']}/zip", True))) as archive:
+            return json.loads(archive.read("state.json"))
+    return {}
+
+
+def held(state, at, by_hand):
+    if state.get("notBefore", 0) > at:
+        return f"the operator asked to wait until {datetime.fromtimestamp(state['notBefore'], timezone.utc):%d/%m %H:%M} UTC"
+    if state.get("status") == "refused" and not by_hand:
+        return f"access refused by the operator (HTTP {state['httpStatus']}); relaunch by hand once it is settled"
+    return None
+
+
+def execute(name, legacy, out, state, by_hand):
+    source, method = SOURCES[name]
+    prior = previous(name) if os.environ.get("GH_TOKEN") else {}
+    if not by_hand and prior.get("status") == "ok" and (now() - datetime.fromisoformat(prior["at"].replace("Z", "+00:00"))).total_seconds() < 18 * 3600:
+        print(f"{source} already read today at {prior['at']}")
+        state.write_text(json.dumps(prior))
+        return 0
+    reason = held(prior, time.time(), by_hand)
+    if reason:
+        print(f"::warning::{source} not read: {reason}")
+        state.write_text(json.dumps(prior))
+        return 0 if prior.get("notBefore") else 1
+    for secret in ("GH_TOKEN", "GITHUB_TOKEN"):
+        os.environ.pop(secret, None)
+    record, code = {"source": source, "at": iso()}, 0
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            files, primary, report = method(legacy.resolve(), Path(folder).resolve())
+        out.mkdir(parents=True)
+        record.update(status="ok", report=report, package=pack(out, source, files, primary))
+    except Stop as stop:
+        wait = max(stop.retry or 0, 900) if stop.status not in (401, 403) else stop.retry or 0
+        record.update(status="refused" if stop.status in (401, 403) else "asked_to_wait", httpStatus=stop.status, notBefore=int(time.time() + wait) if wait else 0)
+        print(f"::error::{source}: {stop}")
+        code = 1
+    except (RuntimeError, ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as error:
+        record.update(status="failed", reason=f"{type(error).__name__}: {error}"[:800])
+        print(f"::error::{source}: {record['reason']}")
+        code = 1
+    state.write_text(json.dumps(record, ensure_ascii=False))
+    print(json.dumps(record, ensure_ascii=False, indent=1))
+    return code
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", choices=sorted(SOURCES), required=True)
+    parser.add_argument("--legacy", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--state", type=Path, required=True)
+    parser.add_argument("--by-hand", action="store_true")
+    a = parser.parse_args()
+    sys.path.insert(0, str(HERE))
+    raise SystemExit(execute(a.source, a.legacy, a.out, a.state, a.by_hand))

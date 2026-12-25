@@ -1,0 +1,24 @@
+diff --git a/scripts/refresh_fixed_tariffs_france_secondary.py b/scripts/refresh_fixed_tariffs_france_secondary.py
+index 1e77f1a..bb99764 100644
+--- a/scripts/refresh_fixed_tariffs_france_secondary.py
++++ b/scripts/refresh_fixed_tariffs_france_secondary.py
+@@ -122,14 +122,17 @@ if ala is not None:
+ try:
+     url="https://www.interparking.fr/fr/recharge-vehicule-electrique-parking/"
+     t=fetch(url)
+-    rate=sanity(find_one(t,[r"Co[uû]t\s+de\s+recharge\s*([0-9]+[,.][0-9]+)\s*€/kWh",r"([0-9]+[,.][0-9]+)\s*€/kWh"],"interparking rate"))
++    rate=sanity(find_one(t,[r"Par\s+carte\s+bancaire\s+([0-9]+[,.][0-9]+)\s*€\s*TTC\s*/\s*kWh"],"interparking rate"),0.1,1.5)
++    pcard=sanity(find_one(t,[r"Avec\s+la\s+Pcard\s+([0-9]+[,.][0-9]+)\s*€\s*TTC\s*/\s*kWh"],"interparking pcard rate"),0.1,1.5)
++    if not re.search(r"Gratuite,\s+sans\s+frais\s+de\s+connexion\s+ni\s+d.activation",t,re.I): raise ValueError("Pcard conditions changed")
+     p=ROOT/"data/operator_direct/interparking_tariff_rules_france.json"; d=json.loads(p.read_text()); before=json.loads(json.dumps(d))
+     d["directTariff"]["eurPerKwh"]=rate
++    d["pcardTariff"]={"eurPerKwh":pcard,"monthlyFeeEur":0,"activationFeeEur":0,"connectionFeeEur":0}
+     d["directTariff"]["activationFeeEur"]=0
+     d["directTariff"]["connectionFeeEur"]=0
+     d["retrievedAt"]=now
+     d["refresh"]={"mode":"automatic_official_page_parser","source":url,"refreshedAt":now,"lastResult":"validated"}
+-    changed=archive_if_changed(p,before,d,now,["directTariff.eurPerKwh","directTariff.activationFeeEur","directTariff.connectionFeeEur"])
++    changed=archive_if_changed(p,before,d,now,["pcardTariff.eurPerKwh","directTariff.eurPerKwh","directTariff.activationFeeEur","directTariff.connectionFeeEur"])
+     p.write_text(json.dumps(d,ensure_ascii=False,indent=2)+"\n")
+     results.append({"operator":"Interparking France","path":str(p),"status":"changed" if changed else "unchanged","values":{"eurPerKwh":rate,"activationFeeEur":0,"connectionFeeEur":0}})
+ except Exception as e:

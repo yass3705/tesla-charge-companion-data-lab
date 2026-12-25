@@ -15,7 +15,6 @@ on:
     - cron: '47 3 * * 4'
     - cron: '37 2 * * *'
     - cron: '17 4 * * *'
-    - cron: '41 3 * * 3'
     - cron: '17 3 * * *'
     - cron: '17 7 * * *'
     - cron: '27 7 * * *'
@@ -67,7 +66,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   collect:
-    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true) || github.event.schedule == '37 3 * * *')
+    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -404,13 +403,13 @@ jobs:
 
   reviewed-renewal:
     name: reviewed-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","47 4 * * 1","47 3 * * 4","37 2 * * *","17 4 * * *","41 3 * * 3","17 3 * * *","17 7 * * *","27 7 * * *","19 9 * * *","43 8 * * *","41 7 * * *","47 8 * * *","43 5 * * 3","17 5 * * 3","23 4 * * 4"]'), github.event.schedule)))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","17 7 * * *","27 7 * * *","19 9 * * *","43 8 * * *","41 7 * * *","47 8 * * *","43 5 * * 3","17 5 * * 3","23 4 * * 4"]'), github.event.schedule)))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.source == 'FR:electra_platform' && 90 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || ((github.event.schedule == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"FR:fixed_tariff_secondary","slug":"FR_fixed_tariff_secondary","ref":"707982ba3516b0243432a5292420650555dbe7c3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '41 3 * * 3' && '[{"source":"FR:zewatt","slug":"FR_zewatt","ref":"6f46d2e12ea1daacfef76881473c4a52427547a9","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"},{"source":"FR:delmonicos_watch","slug":"FR_delmonicos_watch","ref":"81a6c47541f3b36d324c9050638107e75184bc74","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 7 * * *' && '[{"source":"FR:totalenergies_official","slug":"FR_totalenergies_official","ref":"176949d94088d3b4e5e092d03497340beb1725a6","python":"python","python311":"yes"}]') || (github.event.schedule == '27 7 * * *' && '[{"source":"FR:vianeo_official","slug":"FR_vianeo_official","ref":"c295e02ecd2985c760be5466da40547c72c3a49f","python":"python","python311":"yes"}]') || (github.event.schedule == '19 9 * * *' && '[{"source":"FR:qwello_saone_et_loire","slug":"FR_qwello_saone_et_loire","ref":"58cda381d7d3a80a6c447097cde8adb5eb4c2571","python":"python","python311":"yes","poppler":"yes"}]') || (github.event.schedule == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '47 8 * * *' && '[{"source":"FR:electric55_official","slug":"FR_electric55_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '43 5 * * 3' && '[{"source":"FR:avia_picoty_extract","slug":"FR_avia_picoty_extract","ref":"14917992c2103493729eedece8636cde77bcfec1","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 5 * * 3' && '[{"source":"FR:allego_stations","slug":"FR_allego_stations","ref":"686d523cd9988dbe20dfd3124167306f75998fb6","python":"python","python311":"yes","wave5":"yes","selenium":"yes"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || ((github.event.schedule == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"},{"source":"FR:delmonicos_watch","slug":"FR_delmonicos_watch","ref":"81a6c47541f3b36d324c9050638107e75184bc74","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 7 * * *' && '[{"source":"FR:totalenergies_official","slug":"FR_totalenergies_official","ref":"176949d94088d3b4e5e092d03497340beb1725a6","python":"python","python311":"yes"}]') || (github.event.schedule == '27 7 * * *' && '[{"source":"FR:vianeo_official","slug":"FR_vianeo_official","ref":"c295e02ecd2985c760be5466da40547c72c3a49f","python":"python","python311":"yes"}]') || (github.event.schedule == '19 9 * * *' && '[{"source":"FR:qwello_saone_et_loire","slug":"FR_qwello_saone_et_loire","ref":"58cda381d7d3a80a6c447097cde8adb5eb4c2571","python":"python","python311":"yes","poppler":"yes"}]') || (github.event.schedule == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '47 8 * * *' && '[{"source":"FR:electric55_official","slug":"FR_electric55_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '43 5 * * 3' && '[{"source":"FR:avia_picoty_extract","slug":"FR_avia_picoty_extract","ref":"14917992c2103493729eedece8636cde77bcfec1","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 5 * * 3' && '[{"source":"FR:allego_stations","slug":"FR_allego_stations","ref":"686d523cd9988dbe20dfd3124167306f75998fb6","python":"python","python311":"yes","wave5":"yes","selenium":"yes"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -441,11 +440,6 @@ jobs:
           SOURCE_ID: ${{ matrix.source }}
           PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
         run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
-      - name: Check prior Ze-Watt refusal and cooldown without calling supplier
-        if: matrix.source == 'FR:zewatt'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/zewatt_preflight.py
       - name: Collect and verify the historical method
         if: matrix.wave5 != 'yes'
         env:
@@ -472,14 +466,6 @@ jobs:
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
             ${{ runner.temp }}/v9/failures/*/attempt-*/diagnostic.json
           if-no-files-found: warn
-          retention-days: 30
-      - name: Retain verified Ze-Watt partial observations for separate review
-        if: failure() && matrix.source == 'FR:zewatt'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-zewatt-partial-review
-          path: ${{ runner.temp }}/v9/failures/FR_zewatt/attempt-*/zewatt-partial-review.json.gz
-          if-no-files-found: ignore
           retention-days: 30
       - name: Retain Electra partial observations for separate review (not importable)
         if: failure() && matrix.source == 'FR:electra_platform'
@@ -730,13 +716,13 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   restored-national-direct:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","37 2 * * *","53 5 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","53 5 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:ubitricity_pcpr","slug":"GB_ubitricity_pcpr","ref":"1453010441d90bc0ad99d88cab9dd7c11003082f","timeout":50,"node":"22","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"FR:sigeif","slug":"FR_sigeif","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"FR:sigeif","slug":"FR_sigeif","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -766,7 +752,6 @@ jobs:
           LOADSTATIONS_PASS: ${{ (matrix.source == 'FR:loadmotion') && secrets.LOADSTATIONS_PASS || '' }}
           REVEO_PASS: ${{ (matrix.source == 'FR:loadmotion') && secrets.REVEO_PASS || '' }}
           MOBISDEC_PASS: ${{ (matrix.source == 'FR:loadmotion') && secrets.MOBISDEC_PASS || '' }}
-          UBITRICITY_PCPR_TOKEN: ${{ (matrix.source == 'GB:ubitricity_pcpr') && (secrets.UBITRICITY_UK_TOKEN || secrets.UBITRICITY_PCPR_TOKEN || secrets.UBITRICITY_UK_PCPR_API_KEY || secrets.UBITRICITY_API_KEY) || '' }}
         run: |
           set +e
           python scripts/v9_reviewed_direct_renewal.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9"
@@ -800,296 +785,6 @@ jobs:
       - name: Require complete validated source
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safety.outcome }}' = 'success'
-      - name: Show the recorded failure cause
-        if: ${{ !cancelled() }}
-        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
-
-  swiss-shared-projection:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 3853f05005f9e9e427771d04413c723895556ecb
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - name: Acquire national inventory once and project independently
-        id: collect
-        run: |
-          set +e
-          python scripts/v9_swiss_shared_projection.py --out "$RUNNER_TEMP/swiss" --routes CH:ewd_official CH:migrol_official CH:autosense_amag CH:partino_restricted CH:tae_matterhorn CH:fastned_official CH:chevp_evpass CH:shell_evpass CH:saascharge_official CH:ionity_national CH:lidl_official CH:plenitude_official
-          code=$?
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          test -f "$RUNNER_TEMP/swiss/projections/generation.json"
-      - name: Verify safe output
-        id: safe
-        if: always() && steps.collect.outcome == 'success'
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/swiss"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"swiss/projections/generation.json").read_text())
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              for sid,row in r["rows"].items(): print(sid.replace(":","_")+"="+row["status"],file=f)
-          PY
-      - name: Preserve shared national generation
-        if: always() && steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-swiss-national-generation
-          path: |
-            ${{ runner.temp }}/swiss/national/national.json
-            ${{ runner.temp }}/swiss/national/manifest.json
-            ${{ runner.temp }}/swiss/projections/generation.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain projection CH:ewd_official
-        if: always() && steps.safe.outputs.CH_ewd_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ewd_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_ewd_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_ewd_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:ewd_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_ewd_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_ewd_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_ewd_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_ewd_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:migrol_official
-        if: always() && steps.safe.outputs.CH_migrol_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_migrol_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_migrol_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_migrol_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:migrol_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_migrol_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_migrol_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_migrol_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_migrol_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:autosense_amag
-        if: always() && steps.safe.outputs.CH_autosense_amag == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_autosense_amag
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:autosense_amag
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_autosense_amag != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_autosense_amag
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_autosense_amag/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:partino_restricted
-        if: always() && steps.safe.outputs.CH_partino_restricted == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_partino_restricted
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:partino_restricted
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_partino_restricted != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_partino_restricted
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_partino_restricted/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:tae_matterhorn
-        if: always() && steps.safe.outputs.CH_tae_matterhorn == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_tae_matterhorn
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:tae_matterhorn
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_tae_matterhorn != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_tae_matterhorn
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_tae_matterhorn/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:fastned_official
-        if: always() && steps.safe.outputs.CH_fastned_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_fastned_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_fastned_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_fastned_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:fastned_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_fastned_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_fastned_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_fastned_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_fastned_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:chevp_evpass
-        if: always() && steps.safe.outputs.CH_chevp_evpass == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_chevp_evpass
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:chevp_evpass
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_chevp_evpass != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_chevp_evpass
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_chevp_evpass/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:shell_evpass
-        if: always() && steps.safe.outputs.CH_shell_evpass == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_shell_evpass
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:shell_evpass
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_shell_evpass != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_shell_evpass
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_shell_evpass/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:saascharge_official
-        if: always() && steps.safe.outputs.CH_saascharge_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_saascharge_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:saascharge_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_saascharge_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_saascharge_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_saascharge_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:ionity_national
-        if: always() && steps.safe.outputs.CH_ionity_national == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ionity_national
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_ionity_national/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_ionity_national/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:ionity_national
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_ionity_national != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_ionity_national
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_ionity_national/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_ionity_national/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:lidl_official
-        if: always() && steps.safe.outputs.CH_lidl_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_lidl_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_lidl_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_lidl_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:lidl_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_lidl_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_lidl_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_lidl_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_lidl_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain projection CH:plenitude_official
-        if: always() && steps.safe.outputs.CH_plenitude_official == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_plenitude_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:plenitude_official
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_plenitude_official != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_plenitude_official
-          path: |
-            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/manifest.json
-            ${{ runner.temp }}/swiss/projections/CH_plenitude_official/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Require complete validated generation
-        if: always()
-        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
       - name: Show the recorded failure cause
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
@@ -1341,100 +1036,6 @@ jobs:
           path: ${{ runner.temp }}/narrow-evidence
           if-no-files-found: error
           retention-days: 30
-      - name: Show the recorded failure cause
-        if: ${{ !cancelled() }}
-        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
-
-  powerup-same-run-chain:
-    needs: swiss-shared-projection
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 03b4b1cc31b68c442d38bb887c0761a106b4850f
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - name: Restore exact current-run parent and execute chain
-        id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          python scripts/v9_same_run_chains.py --mode powerup --out "$RUNNER_TEMP/chain"
-          code=$?
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          test -f "$RUNNER_TEMP/chain/chain-result.json"
-      - name: Validate retained evidence
-        id: safe
-        if: always() && steps.collect.outcome == 'success'
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/chain/collections"
-          python scripts/public_safety_check.py "$RUNNER_TEMP/chain/chain-result.json"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"chain/chain-result.json").read_text())
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              for sid,row in r["rows"].items(): print(sid.replace(":","_")+"="+row["status"],file=f)
-          PY
-      - name: Retain chain provenance
-        if: always() && steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-powerup-chain-proof
-          path: ${{ runner.temp }}/chain/chain-result.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain validated CH:powerup_monta
-        if: always() && steps.safe.outputs.CH_powerup_monta == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_powerup_monta
-          path: |
-            ${{ runner.temp }}/chain/collections/CH_powerup_monta/manifest.json
-            ${{ runner.temp }}/chain/collections/CH_powerup_monta/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:powerup_monta
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_powerup_monta != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_powerup_monta
-          path: |
-            ${{ runner.temp }}/chain/collections/CH_powerup_monta/manifest.json
-            ${{ runner.temp }}/chain/collections/CH_powerup_monta/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain validated CH:powerup_closeout
-        if: always() && steps.safe.outputs.CH_powerup_closeout == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_powerup_closeout
-          path: |
-            ${{ runner.temp }}/chain/collections/CH_powerup_closeout/manifest.json
-            ${{ runner.temp }}/chain/collections/CH_powerup_closeout/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure CH:powerup_closeout
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.CH_powerup_closeout != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-CH_powerup_closeout
-          path: |
-            ${{ runner.temp }}/chain/collections/CH_powerup_closeout/manifest.json
-            ${{ runner.temp }}/chain/collections/CH_powerup_closeout/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Require complete validated chain
-        if: always()
-        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
       - name: Show the recorded failure cause
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
@@ -1760,161 +1361,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  bump-tariff-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '41 7 * * *'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 130
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: b52df08cc334c067c3673f5a243ecc50d9d47b87
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Advance bounded tariff generation
-        id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_bump_scheduled.py --out "$RUNNER_TEMP/bump"
-      - name: Verify state and complete collection
-        id: safe
-        if: steps.collect.outputs.status != 'skipped' && steps.collect.outputs.status != 'held'
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/bump/result/state"
-          if test "${{ steps.collect.outputs.status }}" = complete; then python scripts/public_safety_check.py "$RUNNER_TEMP/bump/result/collection"; fi
-      - name: Retain verified renewal state
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-bump-renewal-state
-          path: ${{ runner.temp }}/bump/result/state
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain complete tariff generation
-        if: steps.safe.outcome == 'success' && steps.collect.outputs.status == 'complete'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_bump_tariffs
-          path: |
-            ${{ runner.temp }}/bump/result/collection/manifest.json
-            ${{ runner.temp }}/bump/result/collection/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Require complete or intentionally skipped renewal (held and incomplete remain visible)
-        if: always()
-        run: test '${{ steps.collect.outputs.status }}' = 'complete' || test '${{ steps.collect.outputs.status }}' = 'skipped'
-
-  ecarup-shared-renewal:
-    needs: [swiss-shared-projection]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *' && needs.swiss-shared-projection.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 100
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 4bad5a9596c40b66cf5ebb0e5cdafd32730037e2
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Renew one eCarUp generation from the shared national pin
-        id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_ecarup_scheduled.py --out "$RUNNER_TEMP/ecarup"
-      - name: Verify all sealed outputs before retaining any
-        id: safe
-        if: steps.collect.outputs.status == 'complete'
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/ecarup/result/collections"
-          python scripts/public_safety_check.py "$RUNNER_TEMP/ecarup/proof.json"
-      - name: Retain shared provenance
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-ecarup-generation-proof
-          path: ${{ runner.temp }}/ecarup/proof.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain CH:ecarup_owner
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ecarup_owner
-          path: |
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_owner/manifest.json
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_owner/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain CH:ecarup_coordinate
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ecarup_coordinate
-          path: |
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_coordinate/manifest.json
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_coordinate/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain CH:ecarup_finalization
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ecarup_finalization
-          path: |
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_finalization/manifest.json
-            ${{ runner.temp }}/ecarup/result/collections/CH_ecarup_finalization/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain CH:ewo_ecarup
-        if: steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ewo_ecarup
-          path: |
-            ${{ runner.temp }}/ecarup/result/collections/CH_ewo_ecarup/manifest.json
-            ${{ runner.temp }}/ecarup/result/collections/CH_ewo_ecarup/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Derive EBS from the verified eCarUp generation
-        id: ebs
-        if: steps.safe.outcome == 'success'
-        continue-on-error: true
-        run: |
-          python scripts/v9_ebs_scheduled_extension.py --parent "$RUNNER_TEMP/ecarup" --out "$RUNNER_TEMP/ebs"
-          python scripts/public_safety_check.py "$RUNNER_TEMP/ebs"
-      - name: Retain verified EBS collection
-        if: steps.ebs.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-CH_ebs_ecarup
-          path: |
-            ${{ runner.temp }}/ebs/collection/manifest.json
-            ${{ runner.temp }}/ebs/collection/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain EBS provenance
-        if: steps.ebs.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-ebs-generation-proof
-          path: ${{ runner.temp }}/ebs/proof.json
-          if-no-files-found: error
-          retention-days: 30
-
   atlante-unified-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 6 * * 3'
     runs-on: ubuntu-24.04
@@ -2019,88 +1465,8 @@ jobs:
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
 
-  izivia-fast-candidate-renewal:
-    needs: restored-national-direct
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 130
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: eecc9d055b070a5accb16e5755214aae7eb78c1f
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Renew raw capture on weekly same-run IRVE
-        id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_izivia_recurring_candidate.py --out "$RUNNER_TEMP/izivia"
-      - name: Verify safe output
-        id: safe
-        if: always() && steps.collect.outputs.status != 'skipped'
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/izivia"
-      - name: Retain diagnostic proof
-        if: always() && steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-izivia-fast-renewal-proof
-          path: ${{ runner.temp }}/izivia/proof.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain raw validated candidate only
-        if: steps.safe.outcome == 'success' && steps.collect.outputs.status == 'official_irve_bound_candidate_pass'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-candidate-FR_izivia_fast
-          path: ${{ runner.temp }}/izivia/candidate
-          if-no-files-found: error
-          retention-days: 30
-
-  swiss-residual-evidence-renewal:
-    needs: swiss-shared-projection
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '17 2 * * *'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: fff50eef939a9b4345845a25dc5b1bc51fb2703c
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Renew raw public evidence on shared national generation
-        id: collect
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_swiss_remaining_renewals.py --out "$RUNNER_TEMP/swiss-residual"
-      - name: Verify safe output
-        id: safe
-        if: always() && steps.collect.outputs.status != 'skipped'
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/swiss-residual"
-      - name: Retain evidence or sanitized failure
-        if: always() && steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-swiss-residual-evidence
-          path: ${{ runner.temp }}/swiss-residual
-          if-no-files-found: error
-          retention-days: 30
-
   prepare-import-inputs:
-    needs: [collect, import, direct-evidence, reve, fx, reviewed-renewal, electric55-renewal, global-qualified-renewal, kilowatt-chain, restored-national-direct, swiss-shared-projection, fixed-core-renewal, independent-residual-renewal, waat-same-run-chain, powerup-same-run-chain, fixed-watch-renewal, belib-last-good-renewal, electroverse-cycle, electroverse-admission, electra-residual-audit, bump-tariff-renewal, ecarup-shared-renewal, atlante-unified-renewal, uk-native-renewal, izivia-fast-candidate-renewal, swiss-residual-evidence-renewal]
+    needs: [collect, import, direct-evidence, reve, fx, reviewed-renewal, electric55-renewal, global-qualified-renewal, kilowatt-chain, restored-national-direct, fixed-core-renewal, independent-residual-renewal, waat-same-run-chain, fixed-watch-renewal, belib-last-good-renewal, electroverse-cycle, electroverse-admission, electra-residual-audit, atlante-unified-renewal, uk-native-renewal]
     if: always() && !cancelled() && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 90

@@ -1,0 +1,97 @@
+import json, struct, sys, tempfile, unittest
+from pathlib import Path
+from unittest import mock
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import daily_direct as d
+import powerdot_direct_daily as p
+
+
+def box(number, payload):
+    return bytes([number << 3 | 2, len(payload)]) + payload
+
+
+def number(value):
+    return b"\x09" + struct.pack("<d", value)
+
+
+def text(value):
+    return box(1, value.encode())
+
+
+def reply():
+    part = box(1, b"\x08\x01" + box(2, number(.62)))
+    timed = box(1, b"\x08\x04" + box(2, number(.05))) + box(2, box(5, b"\x08\x3c"))
+    tariff = box(1, text("T1")) + box(2, text("EUR")) + box(4, part) + box(4, timed) + box(5, b"\x08\x01")
+    connector = box(1, b"\x08\x02") + b"\x30\x02" + box(9, number(150)) + box(10, b"\x08\x02") + b"\x5a" + bytes([len(tariff) & 0x7F | 0x80, len(tariff) >> 7]) * (len(tariff) > 127) + bytes([len(tariff)]) * (len(tariff) <= 127) + tariff
+    size = len(connector)
+    charger = b"\x2a" + (bytes([size]) if size < 128 else bytes([size & 0x7F | 0x80, size >> 7])) + connector
+    size = len(charger)
+    body = b"\x0a" + (bytes([size]) if size < 128 else bytes([size & 0x7F | 0x80, size >> 7])) + charger + box(2, box(1, text("Site")) + box(9, number(48.5)))
+    return b"\x00" + struct.pack(">I", len(body)) + body
+
+
+class Daily(unittest.TestCase):
+    def test_powerdot_message(self):
+        self.assertEqual(p.charger_name("FRPD1EACCSOLUFC100014"), "ACC_SOL_UFC10001")
+        self.assertIsNone(p.charger_name("FRPD1EAC1"))
+        stream = mock.MagicMock()
+        stream.__enter__.return_value.read.return_value = reply()
+        with mock.patch.object(p.urllib.request, "urlopen", return_value=stream):
+            [plug] = p.read("ACC_SOL_UFC10001", d.Stop, [])["connectors"]
+        self.assertEqual((plug["connectorNumber"], plug["evseNumber"], plug["type"], plug["maxPowerKw"]), (2, 2, 2, 150))
+        self.assertEqual(plug["tariff"], {"id": "T1", "currencyCode": "EUR", "isVatIncluded": True, "subscriptionActive": None, "elements": [
+            {"priceComponents": [{"type": "ENERGY", "pricePerUnit": .62}], "restrictions": None},
+            {"priceComponents": [{"type": "TIME", "pricePerUnit": .05}], "restrictions": {"minDurationSec": 60}}]})
+
+    def test_powerdot_stops_at_the_first_refusal(self):
+        error = p.urllib.error.HTTPError("u", 403, "no", {}, None)
+        halt = []
+        with mock.patch.object(p.urllib.request, "urlopen", side_effect=error) as call:
+            for name in ("A", "B"):
+                with self.assertRaises(d.Stop):
+                    p.read(name, d.Stop, halt)
+        self.assertEqual(call.call_count, 1)
+
+    def test_state_rules(self):
+        self.assertIsNone(d.held({}, 0, False))
+        self.assertIsNone(d.held({"status": "failed"}, 0, False))
+        self.assertIn("refused", d.held({"status": "refused", "httpStatus": 403}, 5, False))
+        self.assertIsNone(d.held({"status": "refused", "httpStatus": 403}, 5, True))
+        self.assertIn("wait", d.held({"status": "asked_to_wait", "notBefore": 9}, 5, True))
+        self.assertIsNone(d.held({"status": "asked_to_wait", "notBefore": 4}, 5, False))
+
+    def run_with(self, method):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(d.SOURCES, {"bump": ("FR:bump_tariffs", method)}), mock.patch.dict(d.os.environ, clear=False), mock.patch("builtins.print"):
+            d.os.environ.pop("GH_TOKEN", None)
+            out, state = Path(folder) / "out", Path(folder) / "state.json"
+            code = d.execute("bump", Path(folder), out, state, True)
+            manifest = json.loads((out / "manifest.json").read_text()) if out.exists() else None
+            if manifest:
+                [row] = manifest["sources"]
+                self.assertEqual((out / row["artifact"]).read_bytes(), b"prices")
+            return code, json.loads(state.read_text()), manifest
+
+    def test_package_and_failures(self):
+        code, state, manifest = self.run_with(lambda *_: ({"a/b.json": b"prices", "c": b"x"}, "a/b.json", {"n": 1}))
+        self.assertEqual((code, state["status"], manifest["status"], manifest["sources"][0]["source"]), (0, "ok", "complete", "FR:bump_tariffs"))
+
+        def fails(error):
+            def method(*_):
+                raise error
+            return method
+        code, state, manifest = self.run_with(fails(d.Stop(401)))
+        self.assertEqual((code, state["status"], state["httpStatus"], manifest), (1, "refused", 401, None))
+        code, state, _ = self.run_with(fails(d.Stop(429, 3600)))
+        self.assertEqual((code, state["status"]), (1, "asked_to_wait"))
+        self.assertGreater(state["notBefore"], d.time.time() + 3500)
+        code, state, _ = self.run_with(fails(ValueError("shape")))
+        self.assertEqual((code, state["status"], state["reason"]), (1, "failed", "ValueError: shape"))
+
+    def test_coverage_bound(self):
+        d.bounded("x", 5, 100)
+        with self.assertRaises(ValueError):
+            d.bounded("x", 6, 100)
+
+
+if __name__ == "__main__":
+    unittest.main()

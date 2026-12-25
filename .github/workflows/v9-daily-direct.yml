@@ -1,0 +1,92 @@
+name: Daily French operator prices
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/v9-daily-direct.yml"
+      - "scripts/daily_direct.py"
+      - "scripts/powerdot_direct_daily.py"
+      - "scripts/daily_direct_patches/**"
+      - "tests/test_daily_direct.py"
+  schedule:
+    # Second pass: only the sources the first one could not read (or if GitHub skipped it).
+    - cron: "13 1 * * *"
+    - cron: "43 12 * * *"
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Operator to read now
+        type: choice
+        options: [all, bump, zewatt, izivia, ionity, powerdot, pages]
+        default: all
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_daily_direct.py -v
+  read:
+    name: ${{ matrix.source }}
+    needs: tests
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: daily-direct-${{ matrix.source }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.source == 'all') && '["bump","zewatt","izivia","ionity","powerdot","pages"]' || format('["{0}"]', inputs.source)) }}
+        include:
+          # Reviewed methods, kept on their own commits; a patch adds only what is described in it.
+          - { source: bump, slug: FR_bump_tariffs, ref: b52df08cc334c067c3673f5a243ecc50d9d47b87 }
+          - { source: zewatt, slug: FR_zewatt, ref: 6f46d2e12ea1daacfef76881473c4a52427547a9 }
+          - { source: izivia, slug: FR_izivia_fast_direct, ref: eecc9d055b070a5accb16e5755214aae7eb78c1f }
+          - { source: ionity, slug: FR_ionity_direct_family, ref: f3df628c2f96380e8cbd1a516b0ee885fe0bfa03 }
+          - { source: pages, slug: FR_fixed_tariff_secondary, ref: 707982ba3516b0243432a5292420650555dbe7c3 }
+          - { source: powerdot, slug: FR_powerdot_direct, ref: b52df08cc334c067c3673f5a243ecc50d9d47b87 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ matrix.ref }}
+          path: legacy
+          persist-credentials: false
+      - env:
+          SOURCE: ${{ matrix.source }}
+          GH_TOKEN: ${{ github.token }}
+          BY_HAND: ${{ github.event_name != 'schedule' && '--by-hand' || '' }}
+        run: |
+          set -euo pipefail
+          patch="scripts/daily_direct_patches/$SOURCE.patch"
+          if [[ -f "$patch" ]]; then git -C legacy apply --check "$PWD/$patch"; git -C legacy apply "$PWD/$patch"; fi
+          python3 scripts/daily_direct.py --source "$SOURCE" --legacy legacy --out "$RUNNER_TEMP/collection" --state "$RUNNER_TEMP/state.json" $BY_HAND
+      - name: Public content only
+        id: safe
+        if: always()
+        run: |
+          [[ ! -d "$RUNNER_TEMP/collection" ]] || python3 scripts/public_safety_check.py "$RUNNER_TEMP/collection"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tcc-daily-direct-state-${{ matrix.source }}
+          path: ${{ runner.temp }}/state.json
+          if-no-files-found: ignore
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success() && steps.safe.outcome == 'success'
+        with:
+          name: tcc-v9-collection-${{ matrix.slug }}
+          path: ${{ runner.temp }}/collection
+          if-no-files-found: ignore
+          retention-days: 30
