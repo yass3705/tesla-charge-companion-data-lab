@@ -39,7 +39,7 @@ class Cards(unittest.TestCase):
 
     def test_one_unreadable_page_never_blocks_the_others(self):
         by_url = {url: PAGES[key].encode() for key, (url, _) in cards.CARDS.items()}
-        def read(url):
+        def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")
             return by_url[url]
@@ -51,7 +51,7 @@ class Cards(unittest.TestCase):
             raw = (Path(folder) / row["artifact"]).read_bytes()
             self.assertEqual((cards.sha(raw), len(raw)), (row["sha256"], row["files"][0]["bytes"]))
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(SystemExit):
-            cards.collect(Path(folder), lambda: "x", lambda url: (_ for _ in ()).throw(OSError("down")))
+            cards.collect(Path(folder), lambda: "x", lambda *a: (_ for _ in ()).throw(OSError("down")))
 
 
 if __name__ == "__main__":

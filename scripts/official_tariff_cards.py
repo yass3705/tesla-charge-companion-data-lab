@@ -8,7 +8,8 @@ import argparse, datetime, hashlib, html, json, re, time, urllib.request
 from pathlib import Path
 
 SOURCE = "EU:official_tariff_cards"
-UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "it,de;q=0.9,en;q=0.8"}
+UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -156,10 +157,10 @@ CARDS = {
 }
 
 
-def fetch(url):
+def fetch(url, language):
     for wait in (3, 10, None):
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=45) as stream:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45) as stream:
                 raw = stream.read(CAP + 1)
             if len(raw) > CAP:
                 raise ValueError("page too large")
@@ -174,7 +175,7 @@ def collect(out, now, read=fetch):
     cards, failures = {}, {}
     for key, (url, parse) in CARDS.items():
         try:
-            raw = read(url)
+            raw = read(url, key[-2:])
             cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(text(raw.decode("utf-8")))}
         except (OSError, ValueError) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
