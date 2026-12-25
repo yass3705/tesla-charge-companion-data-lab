@@ -2,11 +2,13 @@
 """German charging points and ad hoc prices the operators publish under AFIR, from the open MobiData BW database (OCPI 3.0).
 
 MobiData BW republishes the national access point (Mobilithek) feeds every day, without authentication. Only feeds with an
-open licence are read, each with its attribution; Tesla and the federal register have their own collection.
+open licence are read, each with its attribution; Tesla and the federal register have their own collection. The open feeds
+it leaves out are read from the access point itself (german_mobilithek_feeds).
 https://mobidata-bw.de  https://github.com/binary-butterfly/ocpdb
 """
-import argparse, datetime, gzip, json, sys, time, urllib.error, urllib.request
+import argparse, collections, datetime, gzip, json, sys, time, urllib.error, urllib.request
 from pathlib import Path
+from german_mobilithek_feeds import read_feeds
 from swiss_nap_ocpi import HEADERS, sha
 
 SOURCE = "DE:national_ocpi"
@@ -70,7 +72,7 @@ def read_all(module, uid, read=fetch, pause=time.sleep):
 
 
 def slim(place):
-    """What a price needs: identity, place and connectors. Live states are left out."""
+    """What a price needs: identity, place, connectors, and the last published state of each point with its date."""
     kept = {k: place.get(k) for k in ("original_id", "name", "address", "postal_code", "city", "coordinates") if place.get(k)}
     kept["coordinates"] = [place["coordinates"]["latitude"], place["coordinates"]["longitude"]]
     kept["operator"] = {k: v for k, v in (place.get("operator") or {}).items() if k in ("name", "emobility_uid") and v}
@@ -78,7 +80,7 @@ def slim(place):
         kept["owner"] = place["owner"]["name"]
     if (place.get("opening_times") or {}).get("twentyfourseven"):
         kept["always"] = True
-    kept["evses"] = [{"id": e["evse_id"], "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power")}
+    kept["evses"] = [{"id": e["evse_id"], **{name: e[key] for name, key in (("state", "status"), ("stateAt", "status_last_updated")) if e.get(key)}, "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power")}
                                                         for c in e.get("connectors") or []]}
                      for pool in place.get("charging_pool") or [] for e in pool.get("evses") or [] if e.get("evse_id") and e.get("status") not in ("REMOVED", "PLANNED")]
     return kept
@@ -98,9 +100,17 @@ def assigned(rows, places, tariffs):
     return links
 
 
-def collect(out, now, read=fetch, pause=time.sleep):
+def describe(feed, audiences):
+    places, evses = feed["locations"], [e for p in feed["locations"] for e in p["evses"]]
+    return {"locations": len(places), "evses": len(evses), "states": dict(collections.Counter(e.get("state", "ABSENT") for e in evses)), "tariffs": len(feed["tariffs"]),
+            "evsesWithTariff": len({e for l in feed["links"] for e in l["evses"]}), "audiences": audiences, "operators": len({p["operator"].get("name") for p in places})}
+
+
+def collect(out, now, read=fetch, pause=time.sleep, direct=read_feeds):
     started = now()
     feeds, summary = {}, {}
+    # The short part first: a refusal is known at once.
+    opened = direct(datetime.datetime.fromisoformat(started.replace("Z", "+00:00")))
     for feed in read(SITE + "v1/sources")["items"]:
         uid = feed["uid"]
         if not uid.startswith("datex2_") or uid in EXCLUDED or feed.get("attribution_license") not in LICENCES or feed.get("static_status") != "ACTIVE":
@@ -110,13 +120,17 @@ def collect(out, now, read=fetch, pause=time.sleep):
         published = read_all("tariffs", uid, read, pause)
         links = assigned(read_all("tariff-associations", uid, read, pause), found, published)
         tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None} for t in published}
-        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "evsesWithTariff": len({e for l in links for e in l["evses"]}),
-                        "audiences": sorted({l.get("audience", "") for l in links}), "operators": len({p["operator"].get("name") for p in places})}
-        print(uid, summary[uid], now(), file=sys.stderr, flush=True)
         feeds[uid] = {"name": feed["name"], "offer": feed["public_url"], "licence": feed["attribution_license"], "attribution": feed.get("attribution_contributor"),
                       "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs, "links": links}
+        summary[uid] = describe(feeds[uid], sorted({l.get("audience", "") for l in links}))
+        print(uid, summary[uid], now(), file=sys.stderr, flush=True)
     if sum(s["locations"] for s in summary.values()) < MINIMUM:
         raise ValueError(f"incomplete reading: {summary}")
+    for uid, feed in opened.items():
+        feeds[uid], summary[uid] = feed, describe(feed, ["AD_HOC_PAYMENT"])
+        paid = {e for l in feed["links"] for e in l["evses"]}
+        largest = collections.Counter((p["operator"]["name"], e["id"] in paid) for p in feed["locations"] for e in p["evses"])
+        print(uid, summary[uid], feed["unread"], "largest operators, with a price or not:", largest.most_common(60), now(), file=sys.stderr, flush=True)
     body = json.dumps({"schemaVersion": 1, "source": SITE, "attribution": "MobiData BW, Mobilithek and the operators named in each feed", "startedAt": started, "retrievedAt": now(),
                        "summary": summary, "feeds": feeds}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     packed = gzip.compress(body, 9, mtime=0)

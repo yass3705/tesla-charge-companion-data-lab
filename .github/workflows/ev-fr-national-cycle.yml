@@ -3,6 +3,13 @@ name: Electroverse France national, Monday and Thursday
 on:
   schedule:
     - cron: "23 * * * *"
+  # GitHub often skips or delays the hourly schedule: these runs finish several times a day, and an interrupted lot is
+  # picked up as soon as it stops. A lot that failed waits for the next pass, so that it cannot be asked in a loop.
+  workflow_run:
+    workflows:
+      - Electroverse France national v2 (inactive until reviewed admission)
+      - V9 scheduled collections
+    types: [completed]
   workflow_dispatch:
 permissions: {}
 concurrency:
@@ -10,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   cycle:
-    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'timed_out')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

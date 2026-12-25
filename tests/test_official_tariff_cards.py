@@ -29,11 +29,16 @@ class Cards(unittest.TestCase):
         self.assertEqual(parse("aral_de"), {"dcOver50": .79, "dcUpTo50": .69, "ac": .59, "next": {"from": "2027-01-01", "dcOver50": .76, "dcUpTo50": .66, "ac": .56}})
         self.assertNotIn("next", parse("aral_de", PAGES["aral_de"].split(" Neue Ladepreise")[0] + PAGES["aral_de"][PAGES["aral_de"].index(" Bei Aral pulse Lade"):]))
 
+    def test_german_ad_hoc_pages(self):
+        self.assertEqual([parse(k) for k in ("ewego_adhoc_de", "sachsenenergie_de", "pfalzwerke_de", "aldisued_de")], [{"pricePerKwh": .84}, {"pricePerKwh": .5}, {"ac": .58, "dcUpTo50": .79, "dcOver50": .79}, {"upTo22": .29, "upTo50": .44, "from150": .47}])
+        self.assertEqual(parse("newenergie_de"), {k: {"pricePerKwh": p, "afterMinutes": m, "eurPerMinute": .15} for k, p, m in (("ac", .65, 240), ("dcUpTo50", .65, 90), ("dcOver50", .79, 60))})
+
     def test_changed_wording_or_contradiction_yields_nothing(self):
         for key, old, new in (("plenitude_it", "60 minuti", "alcuni minuti"), ("enel_it", "Sconto di 0,05€", "Sconto di 0,06€"),
                               ("duferco_it", "Domenica e festivi 0,56", "Domenica e festivi 0,60"), ("migrol_ch", "&lt; 64 kW", "&lt; 70 kW"),
                               ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh"),
-                              ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an")):
+                              ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aldisued_de", "bis 50 kW", "bis 100 kW"), ("sachsenenergie_de", "ohne Vertrag", "mit Vertrag"),
+                              ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))
@@ -42,9 +47,15 @@ class Cards(unittest.TestCase):
 
     def test_one_unreadable_page_never_blocks_the_others(self):
         by_url = {url: (json.dumps({"a": [1, {"text": PAGES[key]}]}) if url.endswith(".json") else PAGES[key]).encode() for key, (url, _) in cards.CARDS.items()}
+        node = lambda key: {"props": [{"nodeType": "text", "value": html.unescape(PAGES[key]).split("Normalladen")[0]}, {"nodeType": "text", "value": "Normalladen" + html.unescape(PAGES[key]).split("Normalladen", 1)[1]}]}
+        drawn = {cards.CARDS["newenergie_de"][0]: '<p>NEW</p><script id="__NEXT_DATA__" type="application/json">' + json.dumps(node("newenergie_de")) + "</script>",
+                 cards.CARDS["aldisued_de"][0]: '<app-root></app-root><script src="main-CX32SJ2X.js" type="module"></script>',
+                 "https://www.e-ladestation.aldi-sued.de/main-CX32SJ2X.js": 'f(1,"li"),h(2,"ALDI S\\xDCD l\\xE4dst \\u2013 ' + '"),p(),h(3,"'.join(html.unescape(PAGES["aldisued_de"]).replace(" Schnell-", "|Schnell-").replace(" Ultra", "|Ultra").split("|")) + '")'}
         def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")
+            if url in drawn:
+                return drawn[url].encode()
             return by_url[url]
         with tempfile.TemporaryDirectory() as folder:
             found, failures = cards.collect(Path(folder), lambda: "2026-12-25T00:00:00Z", read)
