@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""German charging points and ad hoc prices the operators publish under AFIR, from the open MobiData BW database (OCPI 3.0).
+
+MobiData BW republishes the national access point (Mobilithek) feeds every day, without authentication. Only feeds with an
+open licence are read, each with its attribution; Tesla and the federal register have their own collection.
+https://mobidata-bw.de  https://github.com/binary-butterfly/ocpdb
+"""
+import argparse, datetime, gzip, json, time, urllib.error, urllib.request
+from pathlib import Path
+from swiss_nap_ocpi import HEADERS, sha
+
+SOURCE = "DE:national_ocpi"
+SITE = "https://api.mobidata-bw.de/ocpdb/api/public/"
+LICENCES = {"cc-zero", "cc-by/4.0"}
+EXCLUDED = {"datex2_tesla"}
+LIMIT, PAGES, MINIMUM = 1000, 200, 20000
+
+
+def fetch(url):
+    """One page. A refusal ends the reading; 429 waits for the announced delay once, an outage is tried again."""
+    for wait in (10, 60, None):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=180) as reply:
+                raw = reply.read()
+                return json.loads(gzip.decompress(raw) if reply.headers.get("Content-Encoding") == "gzip" else raw)
+        except urllib.error.HTTPError as error:
+            delay = error.headers.get("Retry-After") or ""
+            if wait is None or error.code < 500 and not (error.code == 429 and delay.isdigit() and int(delay) <= 300):
+                raise
+            wait = max(wait, int(delay)) if delay.isdigit() else wait
+        except OSError:
+            if wait is None:
+                raise
+        time.sleep(wait)
+
+
+def read_all(module, uid, read=fetch, pause=time.sleep):
+    items, offset = {}, 0
+    for _ in range(PAGES):
+        page = read(f"{SITE}ocpi/3.0/{module}?source_uid={uid}&sorted_by=id&limit={LIMIT}&offset={offset}")
+        rows = page["items"]
+        for row in rows:
+            if row.get("source") != uid or not isinstance(row.get("id"), str):
+                raise ValueError(f"{module}: row outside {uid}")
+            items[row["id"]] = row
+        offset += len(rows)
+        if offset >= page["total_count"]:
+            break
+        if not rows:
+            raise ValueError(f"{module}: empty page at {offset} of {page['total_count']}")
+        pause(.5)
+    else:
+        raise ValueError(f"{module}: too many pages")
+    # Points come and go while a large feed is read; a real gap is refused.
+    if len(items) < .995 * offset:
+        raise ValueError(f"{module}: {len(items)} objects for {offset} rows")
+    return [items[key] for key in sorted(items)]
+
+
+def slim(place):
+    """What a price needs: identity, place, connectors and tariff links. Live states are left out."""
+    kept = {k: place.get(k) for k in ("original_id", "name", "address", "postal_code", "city", "coordinates") if place.get(k)}
+    kept["coordinates"] = [place["coordinates"]["latitude"], place["coordinates"]["longitude"]]
+    kept["operator"] = {k: v for k, v in (place.get("operator") or {}).items() if k in ("name", "emobility_uid") and v}
+    if (place.get("owner") or {}).get("name"):
+        kept["owner"] = place["owner"]["name"]
+    if (place.get("opening_times") or {}).get("twentyfourseven"):
+        kept["always"] = True
+    kept["evses"] = [{"id": e["evse_id"], "connectors": [{"standard": c.get("standard"), "type": c.get("power_type"), "power": c.get("max_electric_power"), "tariffs": c.get("tariff_ids") or []}
+                                                        for c in e.get("connectors") or []]}
+                     for pool in place.get("charging_pool") or [] for e in pool.get("evses") or [] if e.get("evse_id") and e.get("status") not in ("REMOVED", "PLANNED")]
+    return kept
+
+
+def collect(out, now, read=fetch, pause=time.sleep):
+    started = now()
+    feeds, summary = {}, {}
+    for feed in read(SITE + "v1/sources")["items"]:
+        uid = feed["uid"]
+        if not uid.startswith("datex2_") or uid in EXCLUDED or feed.get("attribution_license") not in LICENCES or feed.get("static_status") != "ACTIVE":
+            continue
+        places = [slim(p) for p in read_all("locations", uid, read, pause) if p.get("publish") is not False and p.get("coordinates")]
+        places = [p for p in places if p["evses"]]
+        tariffs = {t["original_id"]: {k: t.get(k) for k in ("currency", "type", "tax_included", "elements", "last_updated", "min_price", "max_price", "start_date_time", "end_date_time") if t.get(k) is not None}
+                   for t in read_all("tariffs", uid, read, pause)}
+        links = [t for p in places for e in p["evses"] for c in e["connectors"] for t in c["tariffs"]]
+        summary[uid] = {"locations": len(places), "evses": sum(len(p["evses"]) for p in places), "tariffs": len(tariffs), "links": len(links), "linksResolved": sum(t in tariffs for t in links),
+                        "operators": len({p["operator"].get("name") for p in places})}
+        feeds[uid] = {"name": feed["name"], "offer": feed["public_url"], "licence": feed["attribution_license"], "attribution": feed.get("attribution_contributor"),
+                      "updatedAt": feed["static_data_updated_at"], "locations": places, "tariffs": tariffs}
+    if sum(s["locations"] for s in summary.values()) < MINIMUM:
+        raise ValueError(f"incomplete reading: {summary}")
+    body = json.dumps({"schemaVersion": 1, "source": SITE, "attribution": "MobiData BW, Mobilithek and the operators named in each feed", "startedAt": started, "retrievedAt": now(),
+                       "summary": summary, "feeds": feeds}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    packed = gzip.compress(body, 9, mtime=0)
+    digest, folder = sha(packed), "objects/" + SOURCE.replace(":", "_") + "/"
+    target = out / (folder + digest)
+    target.mkdir(parents=True)
+    (target / "national.json.gz").write_bytes(packed)
+    row = {"source": SOURCE, "status": "ok", "artifact_set_sha256": digest, "artifact": f"{folder}{digest}/national.json.gz", "sha256": digest,
+           "summary": summary, "files": [{"path": "national.json.gz", "bytes": len(packed), "sha256": digest}]}
+    (out / "manifest.json").write_text(json.dumps({"schema_version": 1, "status": "complete", "created_at": now(), "sources": [row]}, indent=1) + "\n")
+    return {**summary, "bytes": len(packed)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, required=True)
+    now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    print(json.dumps(collect(parser.parse_args().out, now), indent=1))
+
+
+if __name__ == "__main__":
+    main()
