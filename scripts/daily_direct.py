@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daily collection of five French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY and Powerdot.
+"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot and three published price pages.
 
 One command per source. It reads the operator with its reviewed method, then writes the usual
 collection package (manifest.json + objects/) that Production already knows how to verify.
@@ -208,7 +208,30 @@ def powerdot(legacy, work):
     return {"powerdot-france.json.gz": packed(document)}, "powerdot-france.json.gz", report
 
 
-SOURCES = {"zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
+def pages(legacy, work):
+    """Published price pages of Interparking, Indigo and AlterBase: each operator stands alone, a new price is news."""
+    module = legacy_module(legacy, "france_fixed_secondary")
+    folder = work / "pages"
+    for path in (module.SCRIPT, *module.DATA):
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_bytes((legacy / path).read_bytes())
+    subprocess.run([sys.executable, str(folder / module.SCRIPT)], cwd=folder, capture_output=True, text=True, timeout=300)
+    rows = json.loads((folder / module.REPORT).read_text())["results"]
+    good, report = [], {}
+    for operator, paths in module.OPERATORS.items():
+        mine = [r for r in rows if r["operator"] == operator]
+        report[operator] = [{k: r.get(k) for k in ("status", "reasonKind", "httpStatus", "values") if r.get(k) is not None} for r in mine]
+        if len(mine) == len(paths) and all(r["status"] in ("unchanged", "changed") for r in mine):
+            good += paths
+    if not good:
+        raise ValueError("no page readable: " + json.dumps(report))
+    for operator, found in report.items():
+        if any("reasonKind" in r for r in found):
+            print(f"::warning::{operator} not read: {json.dumps(found)}")
+    return tree(folder, [module.REPORT, *good]), str(module.REPORT), report
+
+
+SOURCES = {"pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
            "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot)}
 
 

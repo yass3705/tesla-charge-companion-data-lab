@@ -1,8 +1,49 @@
 diff --git a/scripts/zewatt/extract_zewatt_france.mjs b/scripts/zewatt/extract_zewatt_france.mjs
-index f18818b..98dc74d 100644
+index f18818b..1296045 100644
 --- a/scripts/zewatt/extract_zewatt_france.mjs
 +++ b/scripts/zewatt/extract_zewatt_france.mjs
-@@ -180,6 +180,9 @@ const stations=companyResults.map(c=>{
+@@ -6,14 +6,14 @@ import zlib from 'node:zlib';
+ const args = Object.fromEntries(process.argv.slice(2).map((v,i,a)=>v.startsWith('--')?[v.slice(2),a[i+1]&&!a[i+1].startsWith('--')?a[i+1]:true]:null).filter(Boolean));
+ const outPath = String(args.out || 'data/zewatt/france/current/zewatt.json.gz');
+ const summaryPath = String(args.summary || 'data/zewatt/france/current/summary.json');
+-const concurrency = Math.max(1, Math.min(8, Number(args.concurrency || 4)));
++const concurrency = 1; // one request at a time: the operator limits the rate
+ const staticResource = '1189bf16-bad6-410b-93c5-8dad856ae49c';
+ const dynamicResource = '5a9a3832-7461-4eab-b945-b856df055517';
+ const tabularBase = 'https://tabular-api.data.gouv.fr/api/resources';
+ const zeWattBase = 'https://my.ze-watt.com/api/stripe-payment/v1';
+ 
+ const sleep = ms => new Promise(r=>setTimeout(r,ms));
+-let stop = null;
++let stop = null, waits = 0, pause = 1100;
+ function providerStop(status, retryAfter){
+   if(![401,403,429].includes(status) && !(retryAfter && status>=400)) return false;
+   if(!stop){
+@@ -28,6 +28,14 @@ async function fetchJson(url, retry=0){
+   if(stop) return {ok:false,status:stop.status,notAttempted:true,body:null};
+   try{
+     const response = await fetch(url,{headers:{Accept:'application/json','User-Agent':'Tesla-Charge-Companion-ZeWatt-Extractor/1.0'}});
++    // A short wait asked by the operator is honoured (and the pace slowed), then the same point is read again.
++    const asked=Number(response.headers.get('Retry-After')||NaN);
++    if(response.status===429 && asked>=0 && asked<=60 && waits<40){
++      waits++; pause=Math.min(5000,pause+250);
++      await response.body?.cancel();
++      await sleep(asked*1000+1000);
++      return fetchJson(url,retry);
++    }
+     if(providerStop(response.status,response.headers.get('Retry-After'))) return {ok:false,status:response.status,providerStop:true,body:null};
+     const text = await response.text();
+     let body; try{body=JSON.parse(text);}catch{body=text;}
+@@ -137,7 +145,7 @@ async function worker(){
+     }
+     done++;
+     if(done%50===0 || done===serials.length) console.log(`company ${done}/${serials.length}`);
+-    await sleep(125);
++    await sleep(pause);
+   }
+ }
+ await Promise.all(Array.from({length:concurrency},()=>worker()));
+@@ -180,6 +188,9 @@ const stations=companyResults.map(c=>{
    },dynamic:dynamicByStation.get(c.serial)||[]};
  });
  
@@ -12,7 +53,7 @@ index f18818b..98dc74d 100644
  const ok=stations.filter(x=>x.ok);
  const directGuest=ok.filter(x=>x.visitorStripe && x.hasPositivePrice);
  const visitorStripeNoPositive=ok.filter(x=>x.visitorStripe && !x.hasPositivePrice);
-@@ -201,11 +204,13 @@ const summary={
+@@ -201,12 +212,15 @@ const summary={
    },
    staticRows:staticRows.length,
    dynamicRows:dynamicRows.length,
@@ -26,5 +67,7 @@ index f18818b..98dc74d 100644
 -  companyNotAttempted:serials.length-stations.length,
 +  companyNotAttempted:serials.length-stations.length-(errors.length?0:unavailable.length),
    providerStop:stop,
++  waitsAsked:waits,
    companyErrorStatuses:Object.fromEntries([...new Set(errors.map(s=>s.http))].sort().map(k=>[k,errors.filter(s=>s.http===k).length])),
    directGuestStations:directGuest.length,
+   visitorStripeNoPositivePrice:visitorStripeNoPositive.length,

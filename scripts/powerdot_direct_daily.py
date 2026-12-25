@@ -126,6 +126,7 @@ def read(name, stop, halt):
         try:
             with urllib.request.urlopen(request, timeout=20) as reply:
                 body, trailer = answer(reply.read(3_000_000))
+                trailer += f"grpc-status: {reply.headers.get('grpc-status') or ''}"
             if body is None:
                 code = re.search(r"grpc-status:\s*(\d+)", trailer)
                 code = int(code[1]) if code else None

@@ -16,7 +16,7 @@ on:
       source:
         description: Operator to read now
         type: choice
-        options: [all, bump, zewatt, izivia, ionity, powerdot]
+        options: [all, bump, zewatt, izivia, ionity, powerdot, pages]
         default: all
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
   read:
     name: ${{ matrix.source }}
     needs: tests
-    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     permissions:
@@ -44,13 +44,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.source == 'all') && '["bump","zewatt","izivia","ionity","powerdot"]' || format('["{0}"]', inputs.source)) }}
+        source: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.source == 'all') && '["bump","zewatt","izivia","ionity","powerdot","pages"]' || format('["{0}"]', inputs.source)) }}
         include:
           # Reviewed methods, kept on their own commits; a patch adds only what is described in it.
           - { source: bump, slug: FR_bump_tariffs, ref: b52df08cc334c067c3673f5a243ecc50d9d47b87 }
           - { source: zewatt, slug: FR_zewatt, ref: 6f46d2e12ea1daacfef76881473c4a52427547a9 }
           - { source: izivia, slug: FR_izivia_fast_direct, ref: eecc9d055b070a5accb16e5755214aae7eb78c1f }
           - { source: ionity, slug: FR_ionity_direct_family, ref: f3df628c2f96380e8cbd1a516b0ee885fe0bfa03 }
+          - { source: pages, slug: FR_fixed_tariff_secondary, ref: 707982ba3516b0243432a5292420650555dbe7c3 }
           - { source: powerdot, slug: FR_powerdot_direct, ref: b52df08cc334c067c3673f5a243ecc50d9d47b87 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
