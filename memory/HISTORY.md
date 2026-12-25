@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-25 — Tarifs anciens Italie, Suisse, Allemagne
+
+- Demande de Yassine : mettre à jour les tarifs anciens de ces trois pays.
+- Data Lab [#492](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/492) : `official-tariff-cards-daily.yml` lit chaque jour 14 grilles officielles ; une page illisible n'arrête pas les autres. Première collecte réelle [51692420164](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51692420164).
+- Production [#308](https://github.com/yass3705/tesla-charge-companion-production/pull/308) (`c7fb9040`), publiée par [51692841063](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51692841063), révision `25707118`, contrôlée sur les fichiers en ligne : Plenitude 18 360 prises, Enel 22 783 et ses deux abonnements, Duferco heures creuses, Free To X 186 prises DC (promotion expirée) et 593 prises de 300 kW et plus.
+- Correction : le supplément MOVE de 0,25 CHF/min après une heure était appliqué en AC alors qu'il ne vaut qu'en DC (1 816 prises).
+- Allemagne : aucun prix publié ; protection `productionRankable:false` laissée en place, décision demandée.
+
 ## 2026-12-24 (soir) — Dernière donnée extraite et rapprochements IRVE
 
 - Demande de Yassine : TCC doit toujours montrer le dernier tarif extrait, et relier plus de prises Electroverse à l'IRVE. Accord explicite pour trois règles, inscrites dans la SOP.
