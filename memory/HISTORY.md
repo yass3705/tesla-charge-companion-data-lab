@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-25 — Electroverse lundi et jeudi, Electra complet, Allemagne et Suisse
+
+- Demande de Yassine : deux extractions Electroverse par semaine, passe complémentaire pour les échecs, tous les prix allemands, contrôle d'Electra et de la source suisse.
+- **Electroverse** : Data Lab [#498](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/498) (`3d90d356`), Production #311. Preuves : 832 événements réels rejoués à l'identique ; sélection automatique égale aux 41 280 sites validés ; cycle renouvelé lu de bout en bout sur données de test. Passe complémentaire lancée à 10 h 49 UTC : 175 stations récupérées sur 200 au premier lot (run [51773060093](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51773060093)).
+- **Electra** : 121 430 offres visibles au lieu de 74 398, relues le 25/12 ; 30 060 étaient masquées et 104 002 dataient du 19 octobre.
+- **Allemagne** : Data Lab [#496](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/496) et [#497](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/497). Publication 51773764976, contrôlée sur les fichiers en ligne : 115 033 prises tarifées, toutes rattachées à une borne, aucune en double.
+- **Suisse** : cause des exports vides trouvée (fichier retiré par l'éditeur), nouvelle source officielle raccordée.
+- Incident : relais Electroverse coupé à 10 h 14 UTC par une erreur 503 au téléchargement ; huit reprises ajoutées dans #310.
+
 ## 2026-12-25 — Fin du cycle national Electroverse France
 
 - Collecte terminée à 06 h 59 UTC sans arrêt (run [51743409361](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/51743409361), événement 831) : 37 149 sites vérifiés, 4 131 reports, file vide. De 24 994 sites vérifiés à la reprise du 24/12 à la fin du périmètre en 11 heures.
