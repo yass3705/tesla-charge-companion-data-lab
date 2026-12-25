@@ -10,7 +10,8 @@ import {createHash} from 'node:crypto';
 import {SOURCE} from './ev_fr_after.mjs';
 import {business} from './ev_fr_diagnostics.mjs';
 import {openProfile,supplierGate} from './ev_fr_access.mjs';
-import {parent,digest,next,reserve,recover,step,verify,renew,initializeFromPilot,MIXED} from './ev_fr_national_v2.mjs';
+import {parent,digest,next as plan,reserve,recover,step,verify,renew,closing,manifestFor,slotGeneration,initializeFromPilot,COMPLEMENT} from './ev_fr_national_v2.mjs';
+const next=(state,now)=>plan(state,now,COMPLEMENT);
 const repo='yass3705/tesla-charge-companion-data-lab',remote='https://github.com/'+repo+'.git';
 const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
 // Dispatch and start-up add about 143 s: this restores the 266 s median observed between lots 1 and 333.
@@ -22,6 +23,7 @@ const gitBytes=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{stdio:['ign
 const hashBytes=x=>createHash('sha256').update(x).digest('hex');
 const storePath=g=>'refs/heads/ev-fr-national-v2/'+g;
 const fixturePattern=/^fr-national-fixture-[a-z0-9-]{8,40}$/;
+const inventoryRef=g=>'refs/heads/ev-fr-national-v2-inventory/'+g;
 const refFor=(g,fixture)=>fixture?'refs/heads/review/ev-fr-national-fixture-'+g.slice('fr-national-fixture-'.length):storePath(g);
 const read=(cwd,p)=>JSON.parse(readFileSync(join(cwd,p)));
 function checkRemote(url,gen,fixture){
@@ -29,11 +31,11 @@ function checkRemote(url,gen,fixture){
 }
 export function admitProvider({manifest,profile,state,codeHashes,branchHead,workflowHead,now}){
   assert(manifest?.schema==='fr-national-admission/v2'&&manifest.approved===true&&manifest.repository===repo,'NO_REVIEWED_NATIONAL_ADMISSION');
-  assert(generationPattern.test(state.generation)&&manifest.generation===state.generation&&profile.kind==='provider'&&profile.approved===true&&profile.coversAutomatedCollection===true&&profile.redactionReviewed===true&&profile.generation===state.generation,'NATIONAL_PROFILE_SCOPE');
+  assert(generationPattern.test(state.generation)&&manifest.generation===state.generation&&profile.kind==='provider'&&profile.approved===true&&profile.coversAutomatedCollection===true&&profile.redactionReviewed===true&&(profile.generation===state.generation||profile.renewals===true&&manifest.bootstrap?.kind==='renewal'),'NATIONAL_PROFILE_SCOPE');
   assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&hex(profile.proof)&&hex(profile.transport)&&profile.proof===manifest.profileProof&&profile.transport===manifest.profileTransport,'NATIONAL_ACCESS_PROOF');
   assert(manifest.geometryPin===state.geometryPin&&manifest.inventoryPin===state.inventoryPin&&manifest.selectionPin===digest(state.selected),'NATIONAL_GEOMETRY_SCOPE');
   assert(sha(branchHead)&&branchHead===workflowHead&&manifest.source===SOURCE&&hex(manifest.workflowHash)&&sha(manifest.reviewCommit));
-  const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow'];
+  const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow','selection'];
   assert(required.every(k=>hex(manifest.codeHashes?.[k])&&manifest.codeHashes[k]===codeHashes[k])&&manifest.workflowHash===codeHashes.workflow,'NATIONAL_CODE_VERSION');
   assert(Date.parse(profile.validFrom)<=now&&now<Date.parse(profile.expires),'EXPIRED_PROFILE');
 }
@@ -140,8 +142,8 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
       base=recovered;action=next(base,clock());
     }
     if(action.kind!=='collect')return {action,tip:baseCommit};
-    const claimed=reserve(base,parent(base),clock(),run,MIXED);
-    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,plan:MIXED,startedAt:claimed.claim.startedAt,providerCalls:0});
+    const claimed=reserve(base,parent(base),clock(),run,COMPLEMENT);
+    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,plan:COMPLEMENT,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
     const admitted=await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until,transport}=await historical(source,claimed.claim.request,opener,fixture,clock);
@@ -154,6 +156,71 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
     });
   });
 }
+// One inventory per generation, on its own branch: every attempt is reserved before the first call and its outcome kept.
+// A refusal ends the attempts, a supplier pause is waited out, and a generation never spends more than three.
+export const INVENTORY_TRIES=3;
+export function inventoryDecision(attempts,now){
+  if(attempts.some(a=>a.halt==='provider_access'))return {kind:'hold',reason:'access'};
+  const last=attempts.at(-1);
+  if(attempts.length>=INVENTORY_TRIES)return {kind:'hold',reason:'inventory_attempts'};
+  const until=last?Math.max(last.due??0,last.startedAt+(last.status==='in-flight'?6:1)*3600000):0;
+  return now<until?{kind:'wait',until}:{kind:'collect'};
+}
+async function issueInventory({generation,url=remote,fixture=false,source,authorize,open,wait,pause=ms=>new Promise(r=>setTimeout(r,ms)),select,clock=Date.now}){
+  checkRemote(url,generation,fixture);
+  return temporary(async cwd=>{
+    const ref=fixture?'refs/heads/review/ev-fr-national-fixture-inventory-'+generation:inventoryRef(generation),before=tip(cwd,url,ref);
+    git(cwd,'init','-q');
+    if(before){git(cwd,'fetch','-q','--depth=1',url,ref);assert(git(cwd,'rev-parse','FETCH_HEAD')===before);git(cwd,'checkout','--detach','-q',before)}
+    const raw=join(cwd,'lot-000000/raw.json'),file=join(cwd,'attempts.json');
+    let attempts=existsSync(file)?read(cwd,'attempts.json'):[],at=before;
+    const save=message=>{
+      writeFileSync(file,JSON.stringify(attempts)+'\n');git(cwd,'add','-A');
+      git(cwd,'-c','user.name=Data Lab','-c','user.email=41898282+github-actions[bot]@users.noreply.github.com','commit','-qm',message);
+      const commit=git(cwd,'rev-parse','HEAD');git(cwd,'push','-q','--force-with-lease='+ref+':'+at,url,'HEAD:'+ref);
+      assert(tip(cwd,url,ref)===commit,'NATIONAL_READBACK_FAILED');at=commit;
+    };
+    if(!existsSync(raw)){
+      assert(inventoryDecision(attempts,clock()).kind==='collect','INVENTORY_NOT_READY');
+      assert(git(source,'rev-parse','HEAD')===SOURCE&&!git(source,'status','--porcelain'),'HISTORICAL_SOURCE_CHANGED');
+      const {tiles,collect}=await import(pathToFileURL(join(source,'scripts/ev_provider_inventory.mjs')).href);
+      attempts.push({startedAt:clock(),status:'in-flight'});save('FR national inventory reserved');
+      authorize();
+      const {tileReply}=await open(),out=mkdtempSync(join(tmpdir(),'ev-inventory-'));
+      try{
+        let until=0,refused=false,spare=100;
+        const ask=async t=>{
+          assert(!refused&&clock()>=until,'PROVIDER_HOLD');
+          const reply=await tileReply(t),now=clock(),h=reply.retryAfter??reply.responseHeaders?.retryAfter;
+          if(h!=null){const u=/^\d+$/.test(String(h))?now+Number(h)*1000:Date.parse(h);assert(Number.isSafeInteger(u));until=Math.max(until,u)}
+          if(reply.quotaUntil!=null)until=Math.max(until,reply.quotaUntil);
+          if(reply.status===429)until=Math.max(until,now+900000);
+          if([401,403].includes(reply.status))refused=true;
+          return {...reply,tile:business(reply.tile)};
+        };
+        // One lost answer must not cost the 567 others: two bounded, spaced repeats, never after a refusal or a pause.
+        const proof=await collect(out,tiles,async t=>{
+          let reply=await ask(t);
+          for(let i=0;i<2&&spare>0&&!refused&&clock()>=until&&(reply.status===0||reply.status>=500);i++){spare--;await pause(5000);reply=await ask(t)}
+          return reply;
+        },wait);
+        const complete=proof.status==='tiles_verified'&&!proof.halt;
+        Object.assign(attempts.at(-1),{status:complete?'verified':'stopped',halt:refused?'provider_access':proof.halt,due:Math.max(until,proof.resumeNotBeforeUtc?Date.parse(proof.resumeNotBeforeUtc):0),
+          calls:proof.attempts,verifiedTiles:proof.verifiedTiles,failed:proof.failed,endedAt:proof.endedAt});
+        if(complete){mkdirSync(join(cwd,'lot-000000'),{recursive:true});writeFileSync(raw,JSON.stringify({inventory:JSON.parse(readFileSync(join(out,'inventory-v2.json'))),proof,selection:'metropolitan-interior-v1'})+'\n')}
+        save('FR national inventory '+attempts.at(-1).status);
+        assert(complete,'INVENTORY_STOPPED');
+      }finally{rmSync(out,{recursive:true,force:true})}
+    }
+    const bytes=readFileSync(raw),{inventory:v,proof:p}=JSON.parse(bytes);
+    assert(v.scope==='provider_inventory_before_irve'&&v.version===2&&v.tileCount===568&&p.status==='tiles_verified'&&!p.halt&&p.failed.length===0&&p.verifiedTiles===568&&p.expectedTiles===568);
+    assert(v.generatedAt===p.endedAt&&Date.parse(p.startedAt)>=Date.parse(generation.replace(/^.*-(\d{4})(\d\d)(\d\d)-\d\d$/,'$1-$2-$3'))&&new Set(v.allIds).size===v.allIds.length&&v.allIds.length===p.rawCandidateIds,'FRESH_INVENTORY_REQUIRED');
+    const selected=select(raw);
+    const offered=new Set(v.allIds);assert(selected.every(id=>offered.has(id)));
+    return {commit:at,sha256:hashBytes(bytes),selected};
+  });
+}
+export const inventoryFixture=args=>issueInventory({...args,fixture:true,authorize:()=>{},wait:async()=>{},pause:async()=>{}});
 export async function executeFixture({url,generation,expected,run,source,clock=Date.now,opener=()=>openProfile('fixture','fixture')}){
   return execute({url,generation,expected,run,fixture:true,source,opener,authorize:()=>{},clock});
 }
@@ -188,7 +255,7 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
     return {main,manifest:JSON.parse(git(cwd,'show',main+':config/ev-fr-national-v2-admission.json'))};
   };
   const authorize=state=>{
-    const {main,manifest}=readAdmission();
+    const {main,manifest:reviewed}=readAdmission(),manifest=manifestFor(reviewed,state);
     const profile=supplierGate('provider',profileId);
     for(const commit of [manifest.reviewCommit,profile.reviewCommit]){
       assert(sha(commit));const ancestor=execFileSync('gh',['api','repos/'+repo+'/compare/'+commit+'...'+main+'?per_page=1','--jq','.merge_base_commit.sha'],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
@@ -203,8 +270,9 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       after:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_after.mjs'))),
       diagnostics:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_diagnostics.mjs'))),
       registry:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_profiles/registry.json'))),
+      selection:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_national_selection.py'))),
       historical:hashBytes(SOURCE),workflow:hashBytes(workflow)};
-    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs'],['registry','scripts/ev_fr_profiles/registry.json']])
+    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs'],['registry','scripts/ev_fr_profiles/registry.json'],['selection','scripts/ev_fr_national_selection.py']])
       assert(hashBytes(gitBytes(cwd,'show',main+':'+path))===hashes[name],'UNREVIEWED_CODE');
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
@@ -227,31 +295,39 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
         assert(git(dir,'rev-parse','FETCH_HEAD')===expected);git(dir,'checkout','--detach','-q',expected);
         return initializeFromPilot({root:dir,generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin,journalPin:b.journalPin});
       });
-    }else if(b.kind==='renewal'){
-      assert(generationPattern.test(b.priorGeneration)&&sha(b.inventoryCommit)&&typeof b.inventoryPath==='string'&&/^lot-000000\/raw\.json$/.test(b.inventoryPath),'FRESH_INVENTORY_REQUIRED');
-      // The new inventory issuer must be separately reviewed and bind its raw bytes, generation, selection and geometry.
-      fresh=await temporary(async dir=>{
-        const prior=checkout(dir,remote,refFor(b.priorGeneration,false),expected);
-        assert(sha(b.inventoryCommit));git(dir,'fetch','-q','--depth=1',remote,b.inventoryCommit);
-        assert(git(dir,'rev-parse','FETCH_HEAD')===b.inventoryCommit);
-        const bytes=gitBytes(dir,'show',b.inventoryCommit+':'+b.inventoryPath);
-        assert(hashBytes(bytes)===manifest.inventoryPin,'INVENTORY_PIN');
-        const raw=JSON.parse(bytes),v=raw.inventory,p=raw.proof;
-        assert(v.scope==='provider_inventory_before_irve'&&v.version===2&&v.tileCount===568&&p.status==='tiles_verified'&&!p.halt&&p.failed.length===0&&p.verifiedTiles===568&&p.expectedTiles===568);
-        assert(v.generatedAt===p.endedAt&&Date.parse(p.startedAt)>=b.notBefore&&Number.isSafeInteger(b.notBefore)&&new Set(v.allIds).size===v.allIds.length&&v.allIds.length===p.rawCandidateIds);
-        const ids=new Set(v.allIds);assert(b.selected.every(id=>ids.has(id)));
-        assert(b.notBefore>=prior.state.due&&tip(dir,remote,refFor(b.priorGeneration,false))===expected,'STALE_HANDOFF');
-        return renew(prior.state,parent(prior.state),Date.parse(p.endedAt),{generation,selected:b.selected,geometryPin:manifest.geometryPin,inventoryPin:manifest.inventoryPin});
-      });
     }else throw Error('UNKNOWN_BOOTSTRAP');
     authorize(fresh);
     return temporary(async dir=>{
       const ref=refFor(generation,false),existing=tip(dir,remote,ref);
       if(existing){const e=checkout(dir,remote,ref,existing);assert(parent(e.state)===parent(fresh),'INITIALIZATION_CONFLICT');return {action:{kind:'already-prepared'},tip:existing}}
       checkout(dir,remote,ref,'');const authority=authorize(fresh);
-      const inventory={commit:b.kind==='pilot'?expected:b.inventoryCommit,path:b.kind==='pilot'?'lot-000000/raw.json':b.inventoryPath,sha256:manifest.inventoryPin};
+      const inventory={commit:expected,path:'lot-000000/raw.json',sha256:manifest.inventoryPin};
       const commit=persist(dir,remote,ref,'',fresh,{kind:'reviewed-init',run,sourceParent:expected,inventory,authority,bootstrap:b.kind,published:false,providerCalls:0});
       return {action:{kind:'prepared'},tip:commit};
+    });
+  }
+  if(mode==='start'){
+    // Next generation of the reviewed calendar: a new inventory, the same selection rule, then the usual first event.
+    const priorGeneration=process.env.NATIONAL_PRIOR;
+    checkRemote(remote,generation,false);checkRemote(remote,priorGeneration,false);assert(sha(expected));
+    const {manifest:reviewed}=readAdmission();
+    assert(generation===slotGeneration(reviewed.renewal,Date.now())&&generation>priorGeneration,'NATIONAL_SLOT');
+    return temporary(async dir=>{
+      const prior=checkout(dir,remote,refFor(priorGeneration,false),expected).state,closed=closing(prior,Date.now());
+      assert(closed&&Date.now()>=prior.due,'PRIOR_GENERATION_ACTIVE');
+      authorize(prior);
+      const existing=tip(dir,remote,refFor(generation,false));
+      if(existing)return {action:{kind:'already-prepared'},tip:existing};
+      const inventory=await issueInventory({generation,source,authorize:()=>authorize(prior),open:()=>openProfile('provider',profileId),
+        select:raw=>JSON.parse(execFileSync('python3',['scripts/ev_fr_national_selection.py',raw,process.env.NATIONAL_GEOMETRY],{encoding:'utf8',maxBuffer:30000000})).selected});
+      const at=Date.now(),fresh=renew(prior,parent(prior),at,{generation,selected:inventory.selected,geometryPin:reviewed.geometryPin,inventoryPin:inventory.sha256});
+      authorize(fresh);assert(tip(dir,remote,refFor(priorGeneration,false))===expected,'STALE_HANDOFF');
+      return temporary(async target=>{
+        const ref=refFor(generation,false);checkout(target,remote,ref,'');const authority=authorize(fresh);
+        const commit=persist(target,remote,ref,'',fresh,{kind:'reviewed-init',run,sourceParent:expected,inventory:{commit:inventory.commit,path:'lot-000000/raw.json',sha256:inventory.sha256},
+          authority,bootstrap:'renewal',priorGeneration,closed,carriedReports:prior.reports.filter(r=>!r.resolution).length,published:false,providerCalls:0});
+        return {action:{kind:'prepared'},tip:commit};
+      });
     });
   }
   if(mode==='check'){

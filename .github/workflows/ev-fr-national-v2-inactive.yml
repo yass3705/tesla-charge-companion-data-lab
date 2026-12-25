@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [collect, prepare]
+        options: [collect, prepare, start]
         default: collect
         required: true
       generation:
@@ -15,6 +15,10 @@ on:
         type: string
       profile:
         required: true
+        type: string
+      prior:
+        description: 'start only: generation that the parent commit belongs to'
+        required: false
         type: string
 permissions: {}
 jobs:
@@ -87,10 +91,10 @@ jobs:
           NATIONAL_PARENT: ${{ needs.collect.outputs.next }}
           NATIONAL_ACCESS_PROFILE: ${{ inputs.profile }}
   prepare:
-    if: inputs.mode == 'prepare' && github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/ev-fr-national-v2' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') && github.triggering_actor == github.actor && github.run_attempt == 1
+    if: (inputs.mode == 'prepare' || inputs.mode == 'start') && github.repository_id == '1339783323' && github.ref == 'refs/heads/qualify/ev-fr-national-v2' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]') && github.triggering_actor == github.actor && github.run_attempt == 1
     environment: electroverse-private-restore
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     concurrency:
       group: v9-verified-electroverse
       cancel-in-progress: false
@@ -101,13 +105,31 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - if: inputs.mode == 'start'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout: scripts
+      - if: inputs.mode == 'start'
+        run: |
+          curl --proto '=https' -fsSL --retry 5 --max-time 60 'https://etalab-datasets.geo.data.gouv.fr/contours-administratifs/2024/geojson/regions-100m.geojson' -o "$RUNNER_TEMP/regions.json"
+          echo '4a9c47a3c13173113d2dd690fb3df22f22057d6363fb9aad9147e0973ee90fe6  '"$RUNNER_TEMP/regions.json" | sha256sum -c -
+          python3 -m pip install -q --only-binary=:all: shapely==2.1.2
       - id: init
-        run: node scripts/ev_fr_national_entry.mjs prepare
+        run: |
+          umask 077
+          node scripts/ev_fr_national_entry.mjs "$MODE"
         env:
+          MODE: ${{ inputs.mode }}
           GH_TOKEN: ${{ github.token }}
           NATIONAL_GENERATION: ${{ inputs.generation }}
           NATIONAL_PARENT: ${{ inputs.parent }}
+          NATIONAL_PRIOR: ${{ inputs.prior }}
           NATIONAL_ACCESS_PROFILE: ${{ inputs.profile }}
+          NATIONAL_GEOMETRY: ${{ runner.temp }}/regions.json
+          ELECTROVERSE_API_KEY: ${{ inputs.mode == 'start' && secrets.ELECTROVERSE_API_KEY || '' }}
           GIT_CONFIG_COUNT: '1'
           GIT_CONFIG_KEY_0: credential.helper
           GIT_CONFIG_VALUE_0: '!gh auth git-credential'

@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {SOURCE,read as readV1} from './ev_fr_after.mjs';
-import {parent,digest,step} from './ev_fr_national_v2.mjs';
+import {parent,digest,step,manifestFor} from './ev_fr_national_v2.mjs';
 const schema='fr-national-tcc-input/v2';
 export const TCC_CONSUMER={repositoryId:1389080856,workflowId:464106426,path:'.github/workflows/ev-fr-native-auto.yml'};
 const repository=1339783323, branch='qualify/ev-fr-national-v2',path='.github/workflows/ev-fr-national-v2-inactive.yml';
@@ -51,6 +51,36 @@ export function epochAt(admission,seq){
   for(const k of ['manifestPin','profileProof','profileTransport'])assert(hex(e[k],64),'NATIONAL_EPOCH');
   for(const k of ['workflowHead','reviewCommit'])assert(hex(e[k],40),'NATIONAL_EPOCH');
   return {...admission,manifestPin:e.manifestPin,profileProof:e.profileProof,profileTransport:e.profileTransport,workflowHead:e.workflowHead,reviewCommit:e.reviewCommit};
+}
+// A recurring generation has no admission file of its own. Its pins are derived from the reviewed collector manifest by
+// the collector's own rule and from its first event, whose run must be an official run of the reviewed workflow revision.
+export function admissionFor(config,manifest,first){
+  assert(config?.approved===true&&digest(manifest)===config.manifestPin,'NATIONAL_MANIFEST');
+  const s=first?.initialState;
+  if(s?.generation===config.generation)return config;
+  assert(first?.kind==='reviewed-init'&&first.bootstrap==='renewal'&&hex(first.inventory?.commit,40)&&first.inventory.sha256===s.inventoryPin&&s.geometryPin===config.geometryPin,'NATIONAL_RENEWAL');
+  const {epochs,...shared}=config;
+  return {...shared,generation:s.generation,manifestPin:digest(manifestFor(manifest,s)),inventoryPin:s.inventoryPin,selectionPin:digest(s.selected),inventoryCommit:first.inventory.commit,renewal:true};
+}
+// The admission of whichever generation a pinned journal holds, from the reviewed files of the issuer checkout.
+export function loadAdmission({issuerRoot,journalRoot}){
+  const config=JSON.parse(file(issuerRoot,'config/ev-fr-national-tcc-admission-v2.json')),manifest=JSON.parse(file(issuerRoot,'config/ev-fr-national-v2-admission.json'));
+  assert(config.schema==='tcc/ev-fr-national-source-admission/v2'&&config.source===SOURCE);
+  return admissionFor(config,manifest,JSON.parse(file(journalRoot,'events/00000000.json')));
+}
+export function officialStart(run,jobs,{id,workflowId,workflowHead}){
+  const job=jobs?.jobs?.find(j=>j.name==='prepare');
+  assert(String(run.id)===String(id)&&run.repository.id===repository&&run.head_repository.id===repository&&run.workflow_id===workflowId&&run.path===path&&run.head_branch===branch&&run.head_sha===workflowHead&&
+    run.event==='workflow_dispatch'&&run.run_attempt===1&&(run.actor.id===302232195||run.actor.id===41898282)&&run.triggering_actor.id===run.actor.id,'NATIONAL_RUN_ORIGIN');
+  assert(job?.run_id===run.id&&job.head_sha===workflowHead&&job.run_attempt===1&&job.status==='completed'&&job.conclusion==='success','NATIONAL_START_PROOF');
+}
+// The previous generation keeps completing the picture until each site has been read again: its records are evidence of
+// identity and the latest known price, never a lot of the current generation.
+export function withPrior(view,prior){
+  assert(view.generation>prior.generation&&view.fixture===prior.fixture&&view.publication===false&&prior.publication===false,'NATIONAL_PRIOR');
+  // A site the supplier no longer lists is not carried over.
+  const known=new Set(view.verified.map(x=>x.id)),listed=new Set(view.state.selected);
+  return {...view,verified:[...view.verified,...prior.verified.filter(x=>!known.has(x.id)&&listed.has(x.id)).map(x=>({...x,origin:x.origin==='native-v2'?'prior-v2':x.origin}))]};
 }
 // Same-job reuse of one completed inspection. The key covers the exact journal, inventory and admission; the clean
 // pinned checkout is proved again on every use. A separate job always starts without a cache and re-derives it.
@@ -102,7 +132,10 @@ export async function inspectNational({root,commit,inventoryRoot,inventoryCommit
             for(const row of JSON.parse(raw).result.checkpoint.verified)
               verified.push({...row,nativeReceipt:sha(rb),nativeRawSha256:receipt.rawSha256,origin:'inherited-v1'});
           }
-        }else assert(event.bootstrap==='renewal'&&initial.done.length===0&&initial.reports.length===0,'NATIONAL_RENEWAL_SCOPE');
+        }else{
+          assert(event.bootstrap==='renewal'&&initial.done.length===0&&initial.reports.length===0&&admission.renewal===true,'NATIONAL_RENEWAL_SCOPE');
+          officialStart(await fetchOfficialRun(event.run),await fetchOfficialJobs(event.run),{id:event.run,workflowId:admission.workflowId,workflowHead:epochAt(admission,0).workflowHead});
+        }
       }
       state=initial;prior={bytes,event};continue;
     }
