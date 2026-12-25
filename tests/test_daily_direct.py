@@ -87,6 +87,14 @@ class Daily(unittest.TestCase):
         code, state, _ = self.run_with(fails(ValueError("shape")))
         self.assertEqual((code, state["status"], state["reason"]), (1, "failed", "ValueError: shape"))
 
+    def test_every_source_has_one_pinned_method(self):
+        root = Path(__file__).resolve().parents[1]
+        rows = json.loads((root / "config/daily_direct_sources.json").read_text())
+        self.assertEqual({r["source"]: r["slug"] for r in rows}, {n: s.replace(":", "_") for n, (s, _) in d.SOURCES.items()})
+        self.assertTrue(all(len(r["ref"]) == 40 for r in rows) and len(rows) == len(d.SOURCES))
+        text = (root / ".github/workflows/v9-daily-direct.yml").read_text()
+        self.assertTrue(all(name in text.split("options:")[1].split("]")[0] for name in d.SOURCES))
+
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
         with self.assertRaises(ValueError):
