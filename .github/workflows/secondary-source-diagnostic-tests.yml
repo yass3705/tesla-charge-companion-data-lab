@@ -61,11 +61,12 @@ jobs:
         working-directory: transport
         run: |
           python - <<'PY'
+          import json
           from pathlib import Path
           from scripts.v9_global_import_transport import routes
           new, _ = routes(Path("../proposal/.github/workflows/v9-scheduled.yml").read_text())
           assert new and not {source for source, _ in new} & {"FR:fixed_tariff_secondary", "GB:ubitricity_pcpr", "FR:zewatt", "FR:bump_tariffs"}
-          daily = Path("../proposal/.github/workflows/v9-daily-direct.yml").read_text()
-          assert "source: pages, slug: FR_fixed_tariff_secondary, ref: 707982ba3516b0243432a5292420650555dbe7c3" in daily
+          daily = json.loads(Path("../proposal/config/daily_direct_sources.json").read_text())
+          assert {"source": "pages", "slug": "FR_fixed_tariff_secondary", "ref": "707982ba3516b0243432a5292420650555dbe7c3"} in daily
           assert (Path("../proposal/scripts/daily_direct_patches/pages.patch")).is_file()
           PY

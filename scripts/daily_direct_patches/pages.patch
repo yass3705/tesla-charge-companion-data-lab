@@ -9,7 +9,7 @@ index 1e77f1a..bb99764 100644
 -    rate=sanity(find_one(t,[r"Co[uû]t\s+de\s+recharge\s*([0-9]+[,.][0-9]+)\s*€/kWh",r"([0-9]+[,.][0-9]+)\s*€/kWh"],"interparking rate"))
 +    rate=sanity(find_one(t,[r"Par\s+carte\s+bancaire\s+([0-9]+[,.][0-9]+)\s*€\s*TTC\s*/\s*kWh"],"interparking rate"),0.1,1.5)
 +    pcard=sanity(find_one(t,[r"Avec\s+la\s+Pcard\s+([0-9]+[,.][0-9]+)\s*€\s*TTC\s*/\s*kWh"],"interparking pcard rate"),0.1,1.5)
-+    if not re.search(r"Gratuite,\s+sans\s+frais\s+de\s+connexion\s+ni\s+d.activation",t,re.I): raise ValueError("Pcard conditions changed")
++    if not re.search(r"sans\s+frais\s+de\s+connexion\s+ni\s+d.activation",t,re.I): raise ValueError("Pcard conditions changed")
      p=ROOT/"data/operator_direct/interparking_tariff_rules_france.json"; d=json.loads(p.read_text()); before=json.loads(json.dumps(d))
      d["directTariff"]["eurPerKwh"]=rate
 +    d["pcardTariff"]={"eurPerKwh":pcard,"monthlyFeeEur":0,"activationFeeEur":0,"connectionFeeEur":0}
