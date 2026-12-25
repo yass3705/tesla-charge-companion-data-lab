@@ -5,6 +5,17 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-25 — Collectes quotidiennes France, IONITY, Allemagne élargie, Electra par rapprochement
+
+- Demande de Yassine : collecte quotidienne lancée tout de suite pour Bump, Ze-Watt, IZIVIA FAST, IONITY et Powerdot ; corriger les collectes en échec répété ou les arrêter ; faire le plafond de 50 € sans passer par Codex.
+- **Collectes** : Data Lab [#501](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/501) à [#504](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/504), Production [#314](https://github.com/yass3705/tesla-charge-companion-production/pull/314) à [#316](https://github.com/yass3705/tesla-charge-companion-production/pull/316). Publié le jour même et contrôlé sur les fichiers en ligne : Powerdot 6 371 prises, IZIVIA FAST 2 528, IONITY France 1 789, Interparking 956, Bump et Ze-Watt.
+- **Causes trouvées** : Ze-Watt refuse les demandes rapprochées (429) ; IONITY publie depuis décembre des frais d'occupation que le lecteur ne connaissait pas ; la tâche BFC cherchait deux anciens noms ; un lancement manuel d'un opérateur relançait les six. Le tableau `include` d'une matrice GitHub ajoute des lignes au lieu de filtrer : calculer la liste avant.
+- **Electra** : 131 199 offres (+9 769) avec les rapprochements au-delà du code exact.
+- **Allemagne** : lecture élargie (statut de chaque prise, trois flux ouverts de plus) relancée après l'incident ci-dessous ; publication à suivre.
+- **Stations-e** : la tâche hebdomadaire échouait depuis le 09/12 et TCC affichait 0,54 €/kWh au lieu de 0,59 ; grille complète lue chaque jour ([Data Lab #506](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/506), [Production #317](https://github.com/yass3705/tesla-charge-companion-production/pull/317)).
+- **Incident** : la lecture allemande s'est arrêtée après 40 minutes, le service public comptant ensemble deux lectures simultanées (celle d'une PR et celle de `main`). Seul `main` lit désormais les flux, et une lecture interrompue reprend où elle s'est arrêtée ([Data Lab #505](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/505)).
+- Moteur avec plafonds préparé ([Production #315](https://github.com/yass3705/tesla-charge-companion-production/pull/315)).
+
 ## 2026-12-25 — Electroverse lundi et jeudi, Electra complet, Allemagne et Suisse
 
 - Demande de Yassine : deux extractions Electroverse par semaine, passe complémentaire pour les échecs, tous les prix allemands, contrôle d'Electra et de la source suisse.
