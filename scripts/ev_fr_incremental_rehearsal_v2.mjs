@@ -20,7 +20,10 @@ if(liveClock)assert.equal(process.env.EV_PUBLICATION,'false','issuer draft canno
 const engineFile=readFileSync('pricing-engine.js');
 // Exact reviewed deployed engines only. The second one adds the published session and fee ceilings; every Electroverse
 // tariff served on 25 December 2026 (94,665 points, 1,169 distinct grids, 14 sessions) gives the same result in both.
-assert(['fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c','4b38aa875397a41fafe4f1c384734c529a0d7f797bc02e4d626729a0bfe77c58'].includes(sha(engineFile)),'unreviewed pricing engine');
+// The third one adds the ordered price list (exact_grid), a new form: the 124,019 points served then (1,267 distinct
+// grids, 14 sessions) give the same result as with the second one.
+assert(['fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c','4b38aa875397a41fafe4f1c384734c529a0d7f797bc02e4d626729a0bfe77c58',
+  '747d99d17b2e223cdf82f9f1cdf03b3b0184915192fee922931c8d11a314cd16'].includes(sha(engineFile)),'unreviewed pricing engine');
 const engine=fileRequire('./pricing-engine.js');
 const establishedSource=readFileSync('price-compiler-source.mjs','utf8');
 assert.equal(execFileSync('git',['hash-object','--no-filters','price-compiler-source.mjs'],{encoding:'utf8'}).trim(),'8fe74fa21e109faa69db98392bfeab8cb2ef8ef1');
