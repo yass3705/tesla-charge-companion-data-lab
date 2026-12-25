@@ -1,0 +1,30 @@
+diff --git a/scripts/zewatt/extract_zewatt_france.mjs b/scripts/zewatt/extract_zewatt_france.mjs
+index f18818b..98dc74d 100644
+--- a/scripts/zewatt/extract_zewatt_france.mjs
++++ b/scripts/zewatt/extract_zewatt_france.mjs
+@@ -180,6 +180,9 @@ const stations=companyResults.map(c=>{
+   },dynamic:dynamicByStation.get(c.serial)||[]};
+ });
+ 
++// One unreadable charge point never hides the others: listed apart, and the whole reading fails beyond 5 %.
++const unavailable=stop?[]:stations.filter(x=>!x.ok).map(x=>({serial:x.serial,http:x.http,errorKind:x.errorKind}));
++if(unavailable.length&&unavailable.length<=0.05*serials.length)stations.splice(0,stations.length,...stations.filter(x=>x.ok));
+ const ok=stations.filter(x=>x.ok);
+ const directGuest=ok.filter(x=>x.visitorStripe && x.hasPositivePrice);
+ const visitorStripeNoPositive=ok.filter(x=>x.visitorStripe && !x.hasPositivePrice);
+@@ -201,11 +204,13 @@ const summary={
+   },
+   staticRows:staticRows.length,
+   dynamicRows:dynamicRows.length,
+-  uniqueSerials:serials.length,
++  staticSerials:serials.length,
++  uniqueSerials:stations.length,
++  unavailableSerials:unavailable,
+   unresolvedStaticRows:unresolvedStatic.length,
+   companyOk:ok.length,
+   companyErrors:errors.length,
+-  companyNotAttempted:serials.length-stations.length,
++  companyNotAttempted:serials.length-stations.length-(errors.length?0:unavailable.length),
+   providerStop:stop,
+   companyErrorStatuses:Object.fromEntries([...new Set(errors.map(s=>s.http))].sort().map(k=>[k,errors.filter(s=>s.http===k).length])),
+   directGuestStations:directGuest.length,
