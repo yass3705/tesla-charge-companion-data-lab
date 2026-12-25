@@ -1,0 +1,35 @@
+name: Official operator tariff cards daily (IT, DE, CH)
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/official-tariff-cards-daily.yml"
+      - "scripts/official_tariff_cards.py"
+      - "tests/test_official_tariff_cards.py"
+      - "tests/fixtures/official_tariff_cards.json"
+  schedule:
+    - cron: "19 4 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: official-tariff-cards-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_official_tariff_cards.py -v
+      # One plain request per public page. An unreadable card is reported and never blocks the others.
+      - run: python3 scripts/official_tariff_cards.py --out collection
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-tariff-cards-1
+          path: collection/
+          if-no-files-found: error
+          retention-days: 90

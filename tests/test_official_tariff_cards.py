@@ -1,0 +1,58 @@
+import html, json, sys, tempfile, unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+import official_tariff_cards as cards
+
+PAGES = {k: html.escape(v) for k, v in json.loads((ROOT / "tests/fixtures/official_tariff_cards.json").read_text()).items()}
+parse = lambda key, page=None: cards.CARDS[key][1](cards.text(page or PAGES[key]))
+
+
+class Cards(unittest.TestCase):
+    def test_every_card_has_a_real_excerpt(self):
+        self.assertEqual(set(PAGES), set(cards.CARDS))
+        for key in cards.CARDS:
+            parse(key)
+
+    def test_exact_values(self):
+        p = parse("plenitude_it")
+        self.assertEqual([(p[k]["pricePerKwh"], p[k]["eurPerMinute"]) for k in ("quick", "fast", "fast_plus_ultrafast")], [(0.65, 0.12), (0.85, 0.2), (0.9, 0.3)])
+        self.assertEqual(p["quick"]["exemptLocalWindows"], [{"start": "23:00", "end": "07:00"}])
+        e = parse("enel_it")
+        self.assertEqual(e["basic"]["AC"], {"day": 0.73, "night": 0.57})
+        self.assertEqual((e["super"]["DC"]["night"], e["explorer"]["HPC"]["day"], e["super"]["monthlyFeeEur"], e["explorer"]["monthlyFeeEur"]), (0.58, 0.72, 4, 12))
+        self.assertEqual(parse("duferco_it")["quick_fast_le_100kw"], {"peak": 0.74, "offPeak": 0.56})
+        self.assertEqual(parse("freetox_it"), {"AC": 0.5, "DC": 0.65, "HPC": 0.79})
+        self.assertEqual(parse("enbw_de")["DC"], {"pricePerKwh": 0.77, "afterMinutes": 30, "eurPerMinute": 0.24})
+        self.assertEqual(parse("evpass_ch")["tiers"][0], {"maxKw": 22, "pricePerKwh": 0.65, "sessionFee": 1.5})
+        self.assertNotIn("perMinute", parse("move_ch")["AC"])
+
+    def test_changed_wording_or_contradiction_yields_nothing(self):
+        for key, old, new in (("plenitude_it", "60 minuti", "alcuni minuti"), ("enel_it", "Sconto di 0,05€", "Sconto di 0,06€"),
+                              ("duferco_it", "Domenica e festivi 0,56", "Domenica e festivi 0,60"), ("migrol_ch", "&lt; 64 kW", "&lt; 70 kW"),
+                              ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh")):
+            self.assertIn(old, PAGES[key], key)
+            with self.assertRaises(ValueError, msg=key):
+                parse(key, PAGES[key].replace(old, new))
+        with self.assertRaises(ValueError):
+            parse("freetox_it", PAGES["freetox_it"] + " AC: €0,55/kWh DC: €0,65/kWh HPC: €0,79/kWh")
+
+    def test_one_unreadable_page_never_blocks_the_others(self):
+        by_url = {url: PAGES[key].encode() for key, (url, _) in cards.CARDS.items()}
+        def read(url):
+            if "enel.it" in url:
+                raise OSError("refused")
+            return by_url[url]
+        with tempfile.TemporaryDirectory() as folder:
+            found, failures = cards.collect(Path(folder), lambda: "2026-12-25T00:00:00Z", read)
+            self.assertEqual(set(failures), {"enel_it"})
+            self.assertEqual(len(found), len(cards.CARDS) - 1)
+            row = json.loads((Path(folder) / "manifest.json").read_text())["sources"][0]
+            raw = (Path(folder) / row["artifact"]).read_bytes()
+            self.assertEqual((cards.sha(raw), len(raw)), (row["sha256"], row["files"][0]["bytes"]))
+        with tempfile.TemporaryDirectory() as folder, self.assertRaises(SystemExit):
+            cards.collect(Path(folder), lambda: "x", lambda url: (_ for _ in ()).throw(OSError("down")))
+
+
+if __name__ == "__main__":
+    unittest.main()
