@@ -28,7 +28,26 @@ assert(['fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c','4b38
 const engine=fileRequire('./pricing-engine.js');
 const establishedSource=readFileSync('price-compiler-source.mjs','utf8');
 assert.equal(execFileSync('git',['hash-object','--no-filters','price-compiler-source.mjs'],{encoding:'utf8'}).trim(),'8fe74fa21e109faa69db98392bfeab8cb2ef8ef1');
-const compiler=await publishedCompiler(establishedSource,sha(establishedSource),parserDate);
+const established=await publishedCompiler(establishedSource,sha(establishedSource),parserDate);
+// The established compiler mixes the elements of some price lists. Each list is also read as a whole by the Production
+// reader (EV_LIST_READER, one reader for every path); where the totals differ, the linked path serves the full reading.
+const listReader=process.env.EV_LIST_READER;assert(listReader,'price list reader required');
+const readings=new Map(),compiler=c=>{
+  const own=established(c);if(!own.ok)return own;
+  const list=JSON.stringify({components:c.priceComponents,restrictions:c.complexPricingDetail?.restrictions??[]}),key=list+JSON.stringify(own.pricing);
+  if(!readings.has(key)){
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(now));
+    const [full]=JSON.parse(execFileSync('python3',[listReader],{input:`{"today":"${today}","lists":[${list}]}`,encoding:'utf8',maxBuffer:2**26}));
+    readings.set(key,typeof full==='string'||sameTotals(own.pricing,full));
+  }
+  return readings.get(key)?own:{ok:false,reason:'mixed_price_elements'};
+};
+const stays=['2027-01-12T09:00:00Z','2027-01-12T12:00:00Z','2027-01-12T18:30:00Z','2027-01-12T21:30:00Z','2027-01-13T02:00:00Z','2027-01-16T10:00:00Z']
+  .flatMap(startAt=>[[30,0],[60,0],[150,0],[240,60],[600,0]].map(([chargingMinutes,postChargeMinutes])=>({startAt,energyKwh:20,chargingMinutes,durationMinutes:chargingMinutes+postChargeMinutes,postChargeMinutes,stationTimeZone:'Europe/Paris'})));
+function sameTotals(a,b){
+  const total=(pricing,s)=>engine.evaluateOffer({id:'x',currency:'EUR',pricing},s);
+  return stays.every(s=>{const x=total(a,s),y=total(b,s);return x.complete===true&&y.complete===true&&Math.abs(x.totalEur-y.totalEur)<.005;});
+}
 const scenario=(startAt,energyKwh,chargingMinutes,parkingMinutes=0)=>({startAt,energyKwh,
   durationMinutes:chargingMinutes+parkingMinutes,chargingMinutes,
   parkingMinutes,postChargeMinutes:parkingMinutes,postChargeStartAt:new Date(Date.parse(startAt)+chargingMinutes*60000).toISOString(),
