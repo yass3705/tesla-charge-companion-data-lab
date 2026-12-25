@@ -107,6 +107,14 @@ def ionity(legacy, work):
         files[str(module.output_path(country))] = (out / module.output_path(country)).read_bytes()
         report[country] = {"locations": len(data["locations"]), "connectors": sum(len(x["connectors"]) for x in data["locations"]),
                            "withoutPrice": sum(not x["connectors"] for x in data["locations"])}
+        # What the operator publishes beside the energy price, value by value.
+        seen = Counter()
+        for x in data["locations"]:
+            for c in x["connectors"]:
+                context = c.get("directTariffObservation") or {}
+                fields = {k: v for k, v in (context.get("observedFields") or {}).items() if k not in ("adhocPrice", "status")}
+                seen[json.dumps({"fields": fields, "held": context.get("heldFields")}, sort_keys=True)[:600]] += 1
+        report[country]["published"] = [{"count": n, **json.loads(k)} if k.endswith("}") else {"count": n, "cut": k} for k, n in seen.most_common(12)]
     if "FR" not in good:
         raise ValueError("IONITY France unreadable: " + json.dumps(states))
     return files, str(module.output_path("FR")), report
