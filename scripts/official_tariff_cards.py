@@ -52,6 +52,13 @@ def script_text(script):
     return " ".join(json.loads('"' + re.sub(r"\\x([0-9a-fA-F]{2})", r"\\u00\1", m) + '"') for m in re.findall(r'"((?:[^"\\\n]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2})*)"', script) if " " in m)
 
 
+def eze_words(script):
+    """The price of eze.network's page and its English labels, as the visitor reads them."""
+    kwh, = one(r'children:"(\d,\d\d€)"', script)
+    label = lambda name, start: one(rf'"pricing\.{name}":"({start}[^"]*)"', script)[0]
+    return " ".join([kwh, one(r'"pricing\.price\.kwh":"(/kWh)"', script)[0] + " +", label("day.title", "Charging"), label("day.time", "Start between"), label("night.title", "Charging"), label("night.time", "Start between"), label("disclaimer", "All listed")])
+
+
 def sheet_words(raw):
     """Cells of the first sheet of a workbook, row by row."""
     book = zipfile.ZipFile(io.BytesIO(raw))
@@ -561,7 +568,7 @@ CARDS = {
 
 
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
-DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text), **{f"allego_{c}": (None, blocks) for c in ("fr", "be", "nl", "de", "it", "es")},
+DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text), "eze_de": (r'src="(/?assets/index-[\w-]+\.js)"', eze_words), **{f"allego_{c}": (None, blocks) for c in ("fr", "be", "nl", "de", "it", "es")},
          **{key: (r'src="(/?assets/index-[0-9a-f]+\.js)"', lambda script: text(networks.quoted(script))) for key in ("mobisdec_fr", "aube_fr")}}
 
 # Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.

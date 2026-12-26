@@ -185,6 +185,9 @@ class Cards(unittest.TestCase):
         drawn = {cards.CARDS["newenergie_de"][0]: '<p>NEW</p><script id="__NEXT_DATA__" type="application/json">' + json.dumps(node("newenergie_de")) + "</script>",
                  cards.CARDS["aldisued_de"][0]: '<app-root></app-root><script src="main-CX32SJ2X.js" type="module"></script>',
                  "https://www.e-ladestation.aldi-sued.de/main-CX32SJ2X.js": 'f(1,"li"),h(2,"ALDI S\\xDCD l\\xE4dst \\u2013 ' + '"),p(),h(3,"'.join(html.unescape(PAGES["aldisued_de"]).replace(" Schnell-", "|Schnell-").replace(" Ultra", "|Ultra").split("|")) + '")'}
+        eze = re.search(r"(0,\d\d€) /kWh \+ (Charging during.*?hour) (Start.*?) (Charging at.*?hour) (Start.*?) (All .*?VAT)", html.unescape(PAGES["eze_de"]))
+        drawn[cards.CARDS["eze_de"][0]] = '<script type="module" crossorigin src="/assets/index-BZmsI676.js"></script>'
+        drawn[cards.CARDS["eze_de"][0] + "assets/index-BZmsI676.js"] = '{"pricing.day.title":"Laden bei Tag: 1,20€ pro Stunde"' + "".join(f',"pricing.{k}":"{v}"' for k, v in zip(("price.kwh", "day.title", "day.time", "night.title", "night.time", "disclaimer"), ("/kWh", *eze.groups()[1:]))) + f'}};p.jsx("p",{{children:"{eze[1]}"}})'
         words = html.unescape(PAGES["reveo_fr"])
         drawn[cards.CARDS["reveo_fr"][0]] = json.dumps({"data": {"regions": [{"id": a, "tarif_id": b, "active": True} for a, b in re.findall(r"\[region (\w+) ([a-z-]+)\]", words)],
                                                                  "tarifs": [{"id": a, "content": html.escape(b)} for a, b in re.findall(r"\[tariff ([a-z-]+)\](.*?)(?=\[tariff |$)", words)]}})
