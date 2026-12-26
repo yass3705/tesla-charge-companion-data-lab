@@ -5,6 +5,18 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Opérateurs sans prix, bilan de l'Allemagne
+
+- Demande de Yassine : bilan de l'Allemagne et recherche des opérateurs sans prix, au-delà de sa propre liste (fichier du 26/12).
+- **Recensement** des prises sans aucun prix dans neuf pays, puis recherche des grilles officielles, par ordre de taille.
+- **Mis en ligne** : France, seconde vague ([Production #347](https://github.com/yass3705/tesla-charge-companion-production/pull/347), [#348](https://github.com/yass3705/tesla-charge-companion-production/pull/348)) ; Belgique, Pays-Bas, Italie, Espagne et Royaume-Uni (mêmes PR) ; cinq grilles allemandes. Data Lab [#538](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/538). Avant → après, prises sans aucun prix : France 12 345 → 9 939 (sans prix direct : 97 126 → 85 676), Allemagne 38 166 → 35 087, Belgique 30 606 → 19 900, Pays-Bas 13 194 → 9 488, Italie 18 329 → 17 687, Espagne 13 115 → 12 561, Royaume-Uni 11 426 → 10 609, Suisse 3 094 → 2 962. Recompté sur les données publiées à 14:13 UTC.
+- **Erreur introduite puis corrigée le jour même** : la première publication (13:51 UTC) mettait deux prix de pages différentes sur 556 prises Eranovum, devenues incalculables, et sur 3 894 prises belges qui restaient sans prix. Corrigé en ligne à 14:10 UTC (51958819655), avec un contrôle qui refuse tout croisement.
+- **Même défaut remis par la reconstruction globale** (14:21 UTC) : elle replace les offres du registre espagnol après les grilles officielles. Corrigé dans [Production #349](https://github.com/yass3705/tesla-charge-companion-production/pull/349), avec un test qui rejoue publication puis reconstruction.
+- **Allemagne** : la publication attendait une relève plus récente du registre et ignorait les nouvelles grilles ; corrigé dans #348.
+- **Suisse** : un prix retiré du registre faisait échouer la publication ; il est désormais retiré de TCC aussi.
+- **Collecte arrêtée** : l'ancienne lecture hebdomadaire Allego (`FR:allego_stations`), remplacée par le registre national lu chaque jour.
+- **Non fait** : île-watt et TotalEnergies Royaume-Uni refusent notre lecteur (403), rien n'a été contourné.
+
 ## 2026-12-26 — Tarifs incalculables et stations en double
 
 - Demandes de Yassine : vérifier tous les « tarif incalculable » et les résoudre quand c'est possible ; puis corriger partout les stations non groupées (exemple : Bump « SAGS – Paris – Lobau », 215 fiches IRVE).
