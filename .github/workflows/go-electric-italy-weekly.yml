@@ -1,0 +1,33 @@
+name: Go Electric Italy prices weekly
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/go-electric-italy-weekly.yml"
+      - "scripts/go_electric_italy_prices.py"
+      - "tests/test_go_electric_italy_prices.py"
+  schedule:
+    - cron: "37 2 * * 2"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: go-electric-italy-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  collect:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_go_electric_italy_prices.py -v
+      - run: python3 scripts/go_electric_italy_prices.py --out collection
+      - uses: actions/upload-artifact@v4
+        with:
+          name: go-electric-italy-1
+          path: collection/
+          if-no-files-found: error
+          retention-days: 90
