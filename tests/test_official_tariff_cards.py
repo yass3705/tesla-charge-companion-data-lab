@@ -50,13 +50,13 @@ class Cards(unittest.TestCase):
         price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
         self.assertEqual(price("mobive_fr", "AC", 22, zone="64"), {"kwh": .55, "startedKwh": True, "late": [{"afterMinutes": 180, "eurPerMinute": .09, "from": "07:00", "to": "23:00"}], "maximum": 50})
         self.assertEqual(price("mobive_fr", "DC", 150, "abonnement", "16 17 19 23 24 33 40 47 87"), {"kwh": .57, "startedKwh": True, "late": [{"afterMinutes": 30, "eurPerMinute": .1}], "maximum": 50})
-        self.assertEqual((price("mobisdec_fr", "DC", 180.1)["kwh"], price("mobisdec_fr", "AC", 22.1)["kwh"]), (.62, .47))
+        self.assertEqual([price("mobisdec_fr", kind, power)["kwh"] for kind, power in (("DC", 180.1), ("DC", 120.8), ("AC", 43.5), ("DC", 30.4), ("AC", 7.4))], [.62, .57, .52, .47, .42])
         self.assertEqual((price("echarge50_fr", "DC", 120), price("echarge50_fr", "AC", 22, "abonnement")["kwh"]), ({"kwh": .55, "idle": {"graceMinutes": 15, "eurPerMinute": .5}}, .38))
         self.assertEqual((price("ouestcharge_fr", "AC", 22.1, zone="29"), price("ouestcharge_fr", "DC", 180, zone="35")),
                          ({"kwh": .4, "sessionFee": 1}, {"kwh": .55, "sessionFee": 1, "late": [{"afterMinutes": 60, "eurPerMinute": .2, "maximumEur": 50}]}))
         self.assertEqual((price("morbihan_fr", "AC", 18)["perMinute"], price("morbihan_fr", "DC", 180, "abonnement")["late"][0]["afterMinutes"], price("rouen_fr", "DC", 90.4)["kwh"]), (.025, 240, .65))
         self.assertEqual((price("aube_fr", "AC", 18), parse("vianeo_max_fr")), ({"kwh": .5, "unitWh": 6000}, {"pricePerKwh": .33, "monthlyEur": 9.99}))
-        self.assertEqual([price("reveo_fr", kind, power, zone=zone)["kwh"] for zone, kind, power in (("66", "DC", 25), ("09 11 48 65", "DC", 25), ("34", "AC", 22.1), ("46", "DC", 53), ("12", "DC", 50))], [.46, .55, .4, .59, .5])
+        self.assertEqual([price("reveo_fr", kind, power, zone=zone)["kwh"] for zone, kind, power in (("09 11 48 65", "AC", 22.1), ("09 11 48 65", "AC", 43.5), ("66", "DC", 25), ("09 11 48 65", "DC", 25), ("34", "AC", 22.1), ("46", "DC", 53), ("12", "DC", 50))], [.4, .55, .46, .55, .4, .59, .5])
         self.assertEqual(price("reveo_fr", "AC", 22, "abonnement", "12")["late"], [{"afterMinutes": 180, "eurPerMinute": .075, "from": "07:00", "to": "22:00"}])
         self.assertEqual(price("reveo_fr", "AC", 22, zone="12")["late"][0]["afterMinutes"], 120)
 
@@ -99,6 +99,11 @@ class Cards(unittest.TestCase):
         words = html.unescape(PAGES["reveo_fr"])
         drawn[cards.CARDS["reveo_fr"][0]] = json.dumps({"data": {"regions": [{"id": a, "tarif_id": b, "active": True} for a, b in re.findall(r"\[region (\w+) ([a-z-]+)\]", words)],
                                                                  "tarifs": [{"id": a, "content": html.escape(b)} for a, b in re.findall(r"\[tariff ([a-z-]+)\](.*?)(?=\[tariff |$)", words)]}})
+
+        for key in ("mobisdec_fr", "aube_fr"):  # Pages drawn by their own script.
+            home = cards.CARDS[key][0]
+            drawn[home] = '<script type="module" src="/assets/index-0a1b2c3d.js"></script>'
+            drawn[home + "assets/index-0a1b2c3d.js"] = "a('<p>" + html.unescape(PAGES[key]).replace("'", "\\'").replace("€", "\\u20ac") + "</p>',2)"
 
         def read(url, language):
             if "enel.it" in url:

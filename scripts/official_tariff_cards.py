@@ -349,7 +349,8 @@ CARDS = {
 
 
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
-DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text)}
+DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text),
+         **{key: (r'src="(/?assets/index-[0-9a-f]+\.js)"', lambda script: text(networks.quoted(script))) for key in ("mobisdec_fr", "aube_fr")}}
 
 # Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.
 LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\.com/wp-inside/uploads/[^"]+\.pdf)"', sha),
@@ -369,7 +370,7 @@ def words_of(key, url, raw, read):
     page = text(strings(json.loads(body)) if url.endswith(".json") else body)
     if key in LINKED:
         pattern, shape = LINKED[key]
-        found = sorted({urllib.parse.urljoin(url, u) for u in re.findall(pattern, body)})[:6]
+        found = sorted({urllib.parse.urljoin(url, u.replace("\\/", "/")) for u in re.findall(pattern, body)})[:6]
         page = " ".join([page, *(f"[linked document {u.rsplit('/', 1)[-1]} {shape(read(u, key[-2:]))}]" for u in found)])
     return page
 
@@ -397,8 +398,8 @@ def collect(out, now, read=fetch):
             try:
                 cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
             except ValueError as error:  # Show the public wording that no longer matches.
-                at = max(body.find("kWh"), 0)
-                failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 120):at + 240]!r}"
+                at = max(next((i for i in map(body.find, ("€/kWh", "l'unité", "kWh")) if i > 0), 0), 0)
+                failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 160):at + 700]!r}"
         except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:

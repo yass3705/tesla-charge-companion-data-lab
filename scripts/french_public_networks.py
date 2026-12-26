@@ -90,8 +90,9 @@ def mobisdec_fr(t):
                         "Majoration pour immobilisation du service (recharge terminée depuis 15min et véhicule encore branché) {} €/min", t)
     say(t, "le coût de l'immobilisation de minuit à 7h00 ne sera pas appliqué")
     idle = {"graceMinutes": 15, "eurPerMinute": stay, "exempt": ["00:00", "07:00"]}
-    bands = (("AC", 3, 7.5, 0), ("AC", 21, 25, 1), ("DC", 21, 25, 1), ("DC", 49, 51, 2), ("DC", 99, 101, 3), ("DC", 149, 400, 4))
-    return network([tier(kind, a, b, direct=terms(steps[i], idle=idle)) for kind, a, b, i in bands])
+    # Limits between the classes: those of the network's own payment application, whatever the current.
+    limits = (0, 8, 32, 52.5, 122.5, 400)
+    return network([tier(kind, a, b, direct=terms(steps[i], idle=idle)) for i, (a, b) in enumerate(zip(limits, limits[1:])) for kind in ("AC", "DC")])
 
 
 def echarge50_fr(t):
@@ -232,7 +233,7 @@ def syder_fr(t):
 def sey_fr(t):
     """Same grid as the committee's decision of 20 January 2026 (minutes published by the SEY)."""
     say(t, "sans coût d'abonnement à partir du 01 mars 2026")
-    picture(t, SEY)
+    picture(t, *SEY)
     hour = lambda eur: eur / 60
     return network([tier("AC", 21, 22.2, direct=terms(.36, late=[late(120, hour(4), "08:00", "20:00"), late(120, hour(.3), "20:00", "08:00")]), bank=terms(.36, late=[late(120, hour(4))])),
                     tier("DC", 29, 37, direct=terms(.46, late=[late(0, hour(4), "08:00", "20:00"), late(0, hour(1), "20:00", "08:00")]), bank=terms(.46, late=[late(0, hour(4))]))])
@@ -253,10 +254,6 @@ def sigeif_fr(t):
     say(t, "Grille tarifaire en vigueur (applicable depuis le 1er octobre 2024)", "ne nécessite ni abonnement ni carte spécifique")
     slow = {**late(180, .05), "nightCap": {"from": "20:00", "to": "08:00", "eur": 4}}
     return network([tier("AC", 0, 22.2, direct=terms(.39, late=[slow])), tier("DC", 0, 24, direct=terms(.45, late=[late(120, .2)])), tier("DC", 24, 100, direct=terms(.49, late=[late(60, .3)]))])
-
-
-def siege27_fr(t):
-    picture(t, "0" * 64)
 
 
 def reveo_fr(t):
@@ -286,13 +283,15 @@ def reveo_fr(t):
     b = parts["tarifs-bes"]
     values = fill("Station Lente (jusqu'à 7kW AC) " + kwh + minute % "10 h" + "Station Normale (jusqu'à 22kW AC) " + kwh + "Coût à la minute de jour Au-delà de 2 h de connexion " + two + night
                   + fast + kwh + minute % "1 h" + ultra + kwh + minute % "30 min", b)
-    bes = tiers(rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22, 120, evening), ("DC", 22, 50, 60, None), ("DC", 50, 400, 30, None)), fill(top, b)[0])
+    # Their payment application prices each socket by its own power, a normal socket on a fast station included.
+    bes = rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22.5, 120, evening), ("DC", 0, 50.5, 60, None), ("DC", 50.5, 400, 30, None))
+    bes = tiers([*bes, ("AC", 22.5, 50.5, *bes[2][3:])], fill(top, b)[0])
 
     p = parts["tarifs-po"]
     values = fill("Station Lente (jusqu'à 7kW AC) Coût au kWhx " + two + minute % "10 h" + "STATION ACCÉLÉRÉE/NORMALE (jusqu'à 22kW AC) " + kwh + "Coût à la minute de jour1 Entre 7h et 23h " + two + night
                   + "STATION INTERMEDIAIRE (24kW DC) " + kwh + "Coût à la minute Au delà de 1h30 de connexion " + two + fast + kwh + minute % "1 h" + ultra + kwh + minute % "30 min", p)
     say(p, "1 Appliqué au-delà de 2 heures de connexion")
-    po = tiers(rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22, 120, evening), ("DC", 22, 26, 90, None), ("DC", 26, 50, 60, None), ("DC", 50, 400, 30, None)))
+    po = tiers(rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22.5, 120, evening), ("DC", 21, 30, 90, None), ("DC", 30, 50.5, 60, None), ("DC", 50.5, 400, 30, None)))
 
     h = parts["tarrif-herault"]
     rest = "Coût à la minute de nuit Entre 22h et 7h 0 € 0 € "
@@ -311,7 +310,7 @@ def reveo_fr(t):
     if not values[:4] == values[4:8] == values[8:12] == values[16:20]:
         raise ValueError("Lot: alternating current has several prices")
     # Alternating current on an ultra-fast station is dearer: that station cannot be told from the socket alone.
-    lot = tiers(rows((*values[4:8], *values[12:16], *values[20:24], *values[28:32]), ("AC", 0, 50, 180, daytime), ("DC", 22, 26, 90, daytime), ("DC", 26, 50, 60, daytime), ("DC", 50, 400, 30, daytime)))
+    lot = tiers(rows((*values[4:8], *values[12:16], *values[20:24], *values[28:32]), ("AC", 0, 50, 180, daytime), ("DC", 21, 30, 90, daytime), ("DC", 30, 50.5, 60, daytime), ("DC", 50.5, 400, 30, daytime)))
 
     a = parts["tariff-aveyron"]
     split = "Coût à la minute Entre 7 h et 22 h {}€ Au-delà de 3 h de connexion {}€ Au-delà de 2 h de connexion "
@@ -324,7 +323,7 @@ def reveo_fr(t):
     return network({"09 11 48 65": bes, "66": po, "34": herault, "46": lot, "12": aveyron}, abonnement={"monthlyEur": 1.5})
 
 
-SOREGIES, SEY = "0" * 64, "0" * 64
+SOREGIES, SEY = "0" * 64, ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 CARDS = {
     "mobive_fr": ("https://mobive.fr/nos-offres-et-tarifs/", mobive_fr),
@@ -345,16 +344,21 @@ CARDS = {
     "sey_fr": ("https://www.sey78.fr/activites-du-sey/les-bornes-de-recharge", sey_fr),
     "soregies_fr": ("https://www.soregies.fr/grille-tarifaire/", soregies_fr),
     "sigeif_fr": ("https://www.sigeif.fr/comment-et-ou-recharger-votre-vehicule-electrique", sigeif_fr),
-    "siege27_fr": ("https://www.siege27.fr/nos-activites/mobilite-durable/reseau-dinfrastructures-de-recharge-pour-vehicules-electriques", siege27_fr),
     "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
 }
 # Pictures and documents that hold the prices, read by their digest.
 LINKED = {
     "ecocharge77_fr": alize % "[Tt]arif", "volti_fr": alize % "tarif-volti",
-    "evadea_fr": r'"(https://www\.e-vadea\.fr/storage/text_images/[^"\s]+\.png)"', "syder_fr": r'"(https://www\.syder\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*\.png)"',
-    "sey_fr": r'"((?:https://www\.sey78\.fr)?/images/2_ACTIVITES_DU_SEY/3_Les-bornes-de-recharge/Tarifs_\d\d_kw[^"\s]*\.png)', "soregies_fr": r'"(https://www\.soregies\.fr/wp-content/uploads/[^"\s]*mobilites[^"\s]*\.pdf)"',
-    "siege27_fr": r'"((?:https://www\.siege27\.fr)?/sites/default/files/[^"\s]*(?:tarif|irve|annexe)[^"\s]*\.pdf)"',
+    "evadea_fr": r'((?:https?://www\.e-vadea\.fr)?/storage/text_images/[^"\'\s]+\.(?:png|jpe?g))', "syder_fr": r'"(https://www\.syder\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*\.png)"',
+    "sey_fr": r'"((?:https://www\.sey78\.fr)?/images/2_ACTIVITES_DU_SEY/3_Les-bornes-de-recharge/Tarifs_\d\d_kw[^"\s]*\.png)', "soregies_fr": r'(https:(?:\\?/){2}www\.soregies\.fr(?:\\?/)wp-content[^"\s&]*?mobilites[^"\s&]*?\.pdf)',
 }
+
+
+def quoted(script):
+    """Every sentence of a page drawn by its own script, whatever its quotes."""
+    found = re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', script)
+    escape = lambda m: chr(int(m[1] or m[2], 16)) if m[1] or m[2] else " " if m[3] in "nrt" else m[3]
+    return " ".join(re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))", escape, "".join(x)) for x in found if re.search(r"[ €]", "".join(x)))
 
 
 def reveo_words(model, text):
