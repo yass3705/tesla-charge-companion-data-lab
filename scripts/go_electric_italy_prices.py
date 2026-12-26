@@ -51,17 +51,26 @@ def rows(body):
     return [r for r in data if isinstance(r, dict)]
 
 
-def station(at, evses, read=fetch):
+def shape(value):
+    """Structure of a public record, with its values, short enough for a log."""
+    return json.dumps(value, ensure_ascii=False)[:900]
+
+
+def station(at, evses, read=fetch, trace=None):
     """{exact point: (tariff, plug)} for the points of one place."""
     near = rows(read(API + "/stationsNear", {**APP, "latitude": at[0], "longitude": at[1], "limit": 20, "includeHighway": 1, "includeNextcharge": 1, "favorites": 0, "tokenAppSessionForStations": ""}))
     number = lambda text: (m := re.search(r"(\d+)$", text)) and int(m.group(1))
     by_ref, by_number = {plain(e): e for e in evses}, {number(e): e for e in evses if number(e) is not None}
     found = {}
+    if trace is not None:
+        trace.append(f"{sorted(evses)[:3]} at {at}: {len(near)} places near, first {shape(near[:1])}")
     for site in near:
         ident = site.get("idStation") or site.get("stationId") or site.get("id")
         if ident is None or metres(at, (float(site["latitude"]), float(site["longitude"]))) > MAX_METRES:
             continue
         for plug in rows(read(API + "/stationConnectors", {**APP, "idStation": ident, "limit": 100, "offset": 0, "tokenAppSessionForStations": ""})):
+            if trace is not None:
+                trace.append(f"  plug {shape(plug)}")
             uid = str(plug.get("uidConnector") or "")
             evse = by_ref.get(plain(plug.get("physicalReference"))) or (by_number.get(int(uid)) if uid.isdigit() else None)
             if evse:
@@ -84,6 +93,13 @@ def collect(out, now, read=fetch):
                 failures[f"{type(error).__name__}: {error}"[:160]] += 1
     total = sum(map(len, places.values()))
     if len(prices) < total * .6 or sum(failures.values()) > len(places) * .1:
+        for at, evses in list(places.items())[::max(1, len(places) // 4)][:4]:
+            trace = []
+            try:
+                station(at, evses, read, trace)
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                trace.append(f"  {type(error).__name__}: {error}"[:300])
+            print("\n".join(trace[:6]))
         raise SystemExit(f"reading too incomplete: {len(prices)} of {total} points, failures {dict(failures.most_common(5))}")
     body = gzip.compress(json.dumps({"schemaVersion": 1, "retrievedAt": now(), "points": total, "failures": dict(failures), "prices": prices}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(), 9, mtime=0)
     digest, folder = sha(body), "objects/" + SOURCE.replace(":", "_") + "/"
