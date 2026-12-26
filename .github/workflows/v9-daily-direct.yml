@@ -6,6 +6,8 @@ on:
       - "config/daily_direct_sources.json"
       - "scripts/daily_direct.py"
       - "scripts/powerdot_direct_daily.py"
+      - "scripts/allego_dxp_national.py"
+      - "scripts/allego_normalize_v8.py"
       - "scripts/daily_direct_patches/**"
       - "tests/test_daily_direct.py"
   schedule:
@@ -17,7 +19,7 @@ on:
       source:
         description: Operator to read now
         type: choice
-        options: [all, bump, zewatt, izivia, ionity, powerdot, pages, stationse]
+        options: [all, bump, zewatt, izivia, ionity, powerdot, pages, stationse, allego]
         default: all
 permissions:
   contents: read
@@ -62,6 +64,8 @@ jobs:
           ref: ${{ matrix.ref }}
           path: legacy
           persist-credentials: false
+      - if: matrix.source == 'allego'
+        run: python3 -m pip install --break-system-packages --disable-pip-version-check -q selenium==4.36.0
       - env:
           SOURCE: ${{ matrix.source }}
           GH_TOKEN: ${{ github.token }}
