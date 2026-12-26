@@ -102,6 +102,9 @@ class Cards(unittest.TestCase):
         self.assertEqual([price("lidl_fr", *x)["kwh"] for x in (("AC", 22), ("DC", 150))], [.29, .39])
         self.assertEqual(price("ilewatt_fr", "AC", 22), {"kwh": .35, "idle": {"graceMinutes": 0, "eurPerMinute": .03, "exempt": ["23:00", "08:00"]}})
         self.assertEqual([h["kwh"] for h in price("ilewatt_fr", "AC", 18, "abonnement")["hours"]], [.29, .25])
+        self.assertEqual((price("effia_fr", "AC", 7.4), len(parse("effia_fr")["stations"])), ({"kwh": .4, "sessionFee": 1.5}, 198))
+        self.assertEqual((price("indigo_fr", "AC", 7.4, "carte", "usual"), price("indigo_fr", "AC", 7.4, "carte", "own")), ({"kwh": .45, "sessionFee": .49, "late": [{"afterMinutes": 600, "eurPerMinute": .05}]}, {"kwh": .3, "perMinute": .03}))
+        self.assertTrue({"Parking gare d'Aix-en-Provence TGV P3 - EFFIA", "Parking gare de Metz - EFFIA"} <= set(parse("effia_fr")["stations"]))
         self.assertEqual((price("saemes_fr", "AC", 7.4), price("sydev_fr", "DC", 150.4), price("sowatt_fr", "AC", 22)), ({"kwh": .5, "sessionFee": .5}, {"kwh": .59, "sessionFee": 2}, {"kwh": .54}))
         self.assertEqual(price("easycharge_fr", "AC", 22, zone="usual, normal station"), {"kwh": .39, "startedKwh": True, "afterUnknown": True})
         self.assertEqual(price("easycharge_fr", "DC", 150, zone="05, fast station")["late"], [{"afterMinutes": 60, "eurPerMinute": .2}])
@@ -168,7 +171,7 @@ class Cards(unittest.TestCase):
                               ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix"),
                               ("lidl_fr", "carte de mobilité*, QR code", "QR code"), ("ilewatt_fr", "23h - 8h", "22h - 8h"), ("saemes_fr", "TTC par KWH", "par KWH"), ("easycharge_fr", "au bout de 2h", "au bout de 3h"), ("sydev_fr", "par acte", "par heure"),
                               ("metropolis_fr", "Après 10min", "Après 20min"), ("labornebleue_fr", "Supérieur à 22", "Supérieur à 24"), ("simone_fr", "23h00 à 7h00", "22h00 à 7h00"), ("ccvba_fr", "7h – 21h", "7h – 22h"), ("wiiiz_fr", "Toutes les zones", "Zone 1"),
-                              ("sowatt_fr", "CB ou RFID", "RFID"), ("leplein_fr", "ni abonnement", "un abonnement"), ("dream_fr", "surfacturation", "facturation"), ("adp_fr", "au service +", "au service ou"), ("moduloepinal_fr", "De 22 h", "De 23 h"),
+                              ("sowatt_fr", "CB ou RFID", "RFID"), ("effia_fr", "b35790", "c35790"), ("indigo_fr", "Pour Biarritz, Nevers", "Pour Biarritz, Paris"), ("leplein_fr", "ni abonnement", "un abonnement"), ("dream_fr", "surfacturation", "facturation"), ("adp_fr", "au service +", "au service ou"), ("moduloepinal_fr", "De 22 h", "De 23 h"),
                               ("modulomarne_fr", "8h – 22h", "8h – 21h"), ("cagmetz_fr", "8h30 à 20h", "8h à 20h"), ("cagpompey_fr", "SANS ABONNEMENT 0€", "SANS ABONNEMENT 2€"), ("cagmaizieres_fr", "par kWh entamé", "par kWh"), ("allego_be", "[Belgium]", "[Belgique]"),
                               ("allego_de", "Pay as you go", "Guest"), ("interparking_be", "¹ Sauf", "¹ Avec"), ("totalenergies_nl", "geen blokkeertarieven", "blokkeertarieven"), ("totalenergies_gb", "7AM–8PM", "7AM–9PM"), ("pogo_gb", "per kWh", "from"),
                               ("electrip_it", "tutta la rete italiana", "alcune stazioni"), ("eranovum_es", "16:00 - 09:00", "17:00 - 09:00"), ("eranovum_fr", "DC 60 kW", "DC 50 kW"), ("eze_de", "inclusive of VAT", "exclusive of VAT"), ("entega_de", "brutto pro kWh AC", "netto pro kWh AC"),

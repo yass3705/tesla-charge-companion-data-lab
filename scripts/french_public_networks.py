@@ -7,6 +7,7 @@ between two hours), hours (other energy prices between two hours), idle (after c
 A sentence of the page is a literal template with price slots: another price is read, another sentence fails.
 """
 import datetime
+from pathlib import Path
 import json
 import re
 
@@ -602,6 +603,28 @@ def sowatt_fr(t):
     return network([tier(kind, 0, 400, direct=terms(kwh)) for kind in ("AC", "DC")])
 
 
+def indigo_fr(t):
+    """The card without monthly fee, beside the public price, which another collection already reads. Four towns have their own price."""
+    session, kwh, rate, hours = fill("Frais de session de recharge à {} € {} €/kWh sans limite d'utilisation +{} €/min au-delà de {}h d'occupation de la borne Carte INDIGO Recharge offerte", t)
+    own, minute = fill("* Pour Biarritz, Nevers, Saint-Germain-en-Laye et Tours la tarification en vigueur est de {} €/kWh + {} €/min.", t)
+    say(t, "Villes concernées par ce tarif : - Biarritz - Nevers - Saint-Germain-en-Laye - Tours", "Tous les prix sont indiqués toutes taxes comprises")
+    if kwh not in fill("À la Carte Paiement à la consommation {} € /kWh * au lieu de {} €/kWh (tarif public**)", t):
+        raise ValueError("INDIGO: two prices for the same card")
+    return network({"usual": [tier("AC", 0, 22.2, carte=terms(kwh, sessionFee=session, late=[late(int(hours * 60), rate)]))], "own": [tier("AC", 0, 22.2, carte=terms(own, perMinute=minute))]})
+
+
+def effia_fr(t):
+    """One price in the car parks of a list, printed in a document: read by a person, recognised by its digest."""
+    picture(t, "b35790695e1be52bc49f7363cdbe7e2fc278bf9f6cfa4203aef76f51702d15be")
+    kwh, fee = fill("au tarif unique* de {} €/kWh + {} €/session (frais d'accès au service)", t)
+    say(t, "*Tarif valable sur une sélection de parkings", "Hors frais d’itinérance liés à votre fournisseur de carte de recharge électrique")
+    names = set()
+    for name in (Path(__file__).parent / "effia_parkings.txt").read_text(encoding="utf-8").splitlines():
+        several = re.search(r"P\d(?: P\d)+", name)  # "P1 P2 P3" is one line for three car parks.
+        names |= {name.replace(several[0], one) for one in several[0].split()} | {name} if several else {name}
+    return {**network([tier(kind, 0, 400, direct=terms(kwh, sessionFee=fee)) for kind in ("AC", "DC")]), "stations": sorted(names)}
+
+
 def leplein_fr(t):
     """Every station of the list prints its own prices: they must be the same everywhere."""
     say(t, "il n'y a ni abonnement ni frais cachés")
@@ -678,6 +701,8 @@ CARDS = {
     "simone_fr": ("https://www.evzen.com/fr/reseau-simone", simone_fr),
     "ccvba_fr": ("https://www.evzen.com/fr/reseau-simone", ccvba_fr),
     "wiiiz_fr": ("https://www.evzen.com/fr/reseau-wiiiz", wiiiz_fr),
+    "indigo_fr": ("https://www.indigoneo.fr/fr/recharge-electrique", indigo_fr),
+    "effia_fr": ("https://www.effia.com/electrique", effia_fr),
     "sowatt_fr": ("https://www.sowattsolutions.com/carte-de-recharge-sowatt/", sowatt_fr),
     "leplein_fr": ("https://leplein.fr/", leplein_fr),
     "dream_fr": ("https://www.dream-energy.fr/support-faq/", dream_fr),
@@ -693,6 +718,7 @@ CARDS = {
 }
 # Pictures and documents that hold the prices, read by their digest.
 LINKED = {
+    "effia_fr": r'href="(https://www\.effia\.com/sites/default/files/[^"]*Parkings[^"]*IRVE[^"]*\.pdf)"',
     "ecocharge77_fr": alize % "[Tt]arif", "volti_fr": alize % "tarif-volti",
     "evadea_fr": r'((?:https?://www\.e-vadea\.fr)?/storage/text_images/[^"\'\s]+\.(?:png|jpe?g))', "syder_fr": r'"(https://www\.syder\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*\.png)"',
     "sey_fr": r'"((?:https://www\.sey78\.fr)?/images/2_ACTIVITES_DU_SEY/3_Les-bornes-de-recharge/Tarifs_\d\d_kw[^"\s]*\.png)', "soregies_fr": r'(https:(?:\\?/){2}www\.soregies\.fr(?:\\?/)wp-content[^"\s&]*?mobilites[^"\s&]*?\.pdf)',
