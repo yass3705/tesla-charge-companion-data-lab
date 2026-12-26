@@ -1,0 +1,368 @@
+"""Tariff cards of French public charging networks, read by official_tariff_cards.py.
+
+Every card returns {"zones": {zone: [tier, ...]}, "plans": {who pays: fee}}. A tier covers one current and one
+power range: {"kind": "AC"|"DC", "over": kW, "upTo": kW, "prices": {who pays: terms}}. Terms: kwh, startedKwh or
+unitWh, perMinute (every connected minute), sessionFee, late (after a number of connected minutes, optionally
+between two hours), hours (other energy prices between two hours), idle (after charging), maximum.
+A sentence of the page is a literal template with price slots: another price is read, another sentence fails.
+"""
+import re
+
+ALL = "all"
+NUMBER = r"(\d{1,2}(?:,\d{1,3})?)"
+squeeze = lambda words: re.sub(r"\s+", "", words).replace("’", "'")
+
+
+def number(value):
+    return round(float(value.replace(",", ".")), 4)
+
+
+def fill(template, body, times=1):
+    """Values of the {} slots of a sentence, spaces aside. `times`: how many tables of the page share the sentence."""
+    pattern = NUMBER.join(re.escape(part) for part in squeeze(template).split("{}"))
+    found = list(dict.fromkeys(tuple(map(number, m.groups())) for m in re.finditer(pattern, squeeze(body))))
+    if len(found) != times:
+        raise ValueError(f"{len(found)} readings for {template[:60]!r}")
+    return found[0] if times == 1 else found
+
+
+def say(body, *sentences):
+    for sentence in sentences:
+        if squeeze(sentence) not in squeeze(body):
+            raise ValueError(f"wording changed: {sentence[:80]!r}")
+
+
+def terms(kwh=None, **more):
+    """One price. The bounds only catch a misread page."""
+    if kwh is not None and not 0.1 <= kwh <= 1:
+        raise ValueError(f"energy price out of range: {kwh}")
+    if any(not 0 < fee["eurPerMinute"] <= 1 for fee in more.get("late") or []):
+        raise ValueError(f"late fee out of range: {more['late']}")
+    return {**({"kwh": kwh} if kwh is not None else {}), **{k: v for k, v in more.items() if v is not None}}
+
+
+def late(minutes, rate, start=None, end=None):
+    return {"afterMinutes": minutes, "eurPerMinute": rate, **({"from": start, "to": end} if start else {})}
+
+
+def tier(kind, over, up_to, **prices):
+    return {"kind": kind, "over": over, "upTo": up_to, "prices": prices}
+
+
+def network(tiers, **plans):
+    return {"zones": tiers if isinstance(tiers, dict) else {ALL: tiers}, "plans": plans}
+
+
+def picture(body, *digests):
+    """Prices printed only in a picture or a document: read by a person, recognised by its digest."""
+    seen = dict(re.findall(r"\[linked document (\S+) ([0-9a-f]{64})\]", body))
+    if not set(digests) <= set(seen.values()):
+        raise ValueError("new tariff document to read: " + str(seen))
+
+
+def mobive_fr(t):
+    paid = "{} € TTC/kWh {} € TTC/minute"
+    say(t, "départements 16, 17, 19, 23, 24, 33, 40, 47 et 87 Non abonnés", "dans le département 64 Non abonnés", "tout kWh et toute minute entamés sont facturés")
+
+    def tiers(split, evening, waits, caps):
+        names = {600: "10h", 180: "3h", 150: "2h30", 90: "1h30", 60: "1h", 30: "30 minutes"}
+        body = ""
+        for i, scope in enumerate((f"PDC et/ou borne PDC délivrant une puissance AC inférieure ou égale à {split} kVA", f"PDC délivrant une puissance AC strictement supérieure à {split} kVA",
+                                   "PDC délivrant une puissance DC comprise entre 22 kVA et 39 kVA", "PDC délivrant une puissance DC comprise entre 40 kVA et 60 kVA",
+                                   "PDC délivrant une puissance DC strictement supérieure à 60 kVA")):
+            hours = f"☀ Tarif Jour (7h/{evening}h) ☾ Tarif Nuit ({evening}h/7h) {paid} Pas de plus-value de nuit" if i < 2 else f"Tarif unique {paid}"
+            body += f"{scope} Prix kWh Plus-value horaire à partir de {names[waits[i]]} de connexion (€/min) {hours}"
+        other, member = fill(body, t, 2)
+        if any(a < b for a, b in zip(other, member)):
+            raise ValueError("Mobive: the first table is no longer the one without subscription")
+        who = lambda row, i, cap: terms(row[2 * i], startedKwh=True, late=[late(waits[i], row[2 * i + 1], *(("07:00", f"{evening}:00") if i < 2 else ()))], maximum=cap)
+        return [tier(*band, direct=who(other, i, caps[0]), abonnement=who(member, i, caps[1]))
+                for i, band in enumerate((("AC", 0, split), ("AC", split, 50), ("DC", 21, 39), ("DC", 39, 60), ("DC", 60, 400)))]
+    cap = "Montant maximal de la transaction : {} € TTC par transaction pour les "
+    west = fill(cap + "abonnés à Mobive (3). " + cap + "non abonnés à Mobive (itinérants, usagers à l'acte)", t)
+    south = fill(cap + "abonnés (3) " + cap + "non abonnés (itinérants, usagers à l'acte)", t)
+    return network({"16 17 19 23 24 33 40 47 87": tiers(8, 22, (600, 150, 90, 60, 30), west[::-1]), "64": tiers(7, 23, (600, 180, 60, 60, 30), south[::-1])},
+                   abonnement={"annualEur": fill("Je m'abonne pour seulement {}€/an", t)[0]})
+
+
+def mobisdec_fr(t):
+    *steps, stay = fill("Borne lente 7 KVa {} €/kWh Borne normale 22 et 25 KVa {} €/kWh Borne rapide 50 Kva {} €/kWh Borne rapide 100 Kva {} €/kWh Borne rapide 150 Kva et plus {} €/kWh "
+                        "Majoration pour immobilisation du service (recharge terminée depuis 15min et véhicule encore branché) {} €/min", t)
+    say(t, "le coût de l'immobilisation de minuit à 7h00 ne sera pas appliqué")
+    idle = {"graceMinutes": 15, "eurPerMinute": stay, "exempt": ["00:00", "07:00"]}
+    # Limits between the classes: those of the network's own payment application, whatever the current.
+    limits = (0, 8, 32, 52.5, 122.5, 400)
+    return network([tier(kind, a, b, direct=terms(steps[i], idle=idle)) for i, (a, b) in enumerate(zip(limits, limits[1:])) for kind in ("AC", "DC")])
+
+
+def echarge50_fr(t):
+    member = "Tarif valable pour les utilisateurs abonnés Téléchargez l'application "
+    other = "Tarif pour les utilisateurs non abonnés Téléchargez l'application "
+    row = lambda who: f"Borne Normale AC ≤ 22 kW {{}}€ / kWh {who}Borne Normale DC ≤ 30 kW {{}}€ / kWh {who}Borne Rapide DC > 30 kW {{}}€ / kWh {who}"
+    prices = fill(row(member) + row(other), t)
+    slow, fast = fill("Bornes Normales (≤ 30 kW) De 8h à 20h : 15 min après la fin de la charge complète, application d'une pénalité de {} €/min . De 20h à 8h : pas de pénalité, afin de favoriser "
+                      "la charge de nuit. Bornes Rapides (> 30 kW) 15 min après la fin de la charge complète, application d'une pénalité de {} €/min", t)
+    idle = lambda i: {"graceMinutes": 15, "eurPerMinute": fast} if i == 2 else {"graceMinutes": 15, "eurPerMinute": slow, "exempt": ["20:00", "08:00"]}
+    return network([tier(*band, direct=terms(prices[3 + i], idle=idle(i)), abonnement=terms(prices[i], idle=idle(i))) for i, band in enumerate((("AC", 0, 22), ("DC", 0, 30), ("DC", 30, 400)))],
+                   abonnement={"monthlyEur": fill("Optez pour un abonnement à seulement {} € / mois", t)[0]})
+
+
+def ouestcharge_fr(t):
+    more = "+ {}€ pour les non abonnés - hors frais supplémentaires des opérateurs extérieurs "
+    normal, fast, ultra = "Borne normale : {}€ / kWh ", "Borne rapide : {}€ / kWh ", "Borne ultra rapide : {}€ / kWh "
+    wait = lambda when, tail="": f"Après la {when} heure de votre session de charge : Majoration tarifaire de +{{}}€/min{tail} "
+    day, star, cap = " entre 7h et 21h", "*", "*La majoration tarifaire est plafonnée à {}€ par session de charge "
+    window = ("07:00", "21:00")
+
+    def zone(template, plan):
+        """plan: per tier, minutes before the fee, its hours, whether the published ceiling applies."""
+        values = list(fill(template, t))
+        ceiling, out = values.pop() if any(p and p[2] for p in plan) else None, []
+        for (kind, over, up_to), rule in zip((("AC", 0, 22.2), ("DC", 40, 51), ("DC", 51, 400)), plan):
+            kwh, fees = values.pop(0), None
+            if rule:
+                fees = [{**late(rule[0], values.pop(0), *(rule[1] or ())), **({"maximumEur": ceiling} if rule[2] else {})}]
+            extra = values.pop(0)
+            out.append(tier(kind, over, up_to, direct=terms(kwh, late=fees, sessionFee=extra), abonnement=terms(kwh, late=fees)))
+        if values:
+            raise ValueError("Ouest Charge: values left over")
+        return out
+    late49 = lambda when: f"Après {when} de votre session de charge entre 7h et 21h : Majoration tarifaire de +{{}}€/min "
+    zones = {"49": zone(normal + late49("la 5ème heure") + more + fast + late49("la 1ère heure") + more + ultra + late49("les premières 45 min") + more, ((300, window, False), (60, window, False), (45, window, False))),
+             "44": zone("Loire-Atlantique (44) " + normal + wait("4ème", day) + more + fast + wait("1ère", day) + more, ((240, window, False), (60, window, False))),
+             "35": zone("Ille-et-Vilaine (35) " + normal + wait("5ème", day + star) + more + fast + wait("1ère", star) + more + ultra + wait("1ère", star) + more + cap,
+                        ((300, window, True), (60, None, True), (60, None, True))),
+             "29": zone("Finistère (29) " + normal + more + fast + wait("1ère", star) + more + ultra + wait("1ère", star) + more + cap, (None, (60, None, True), (60, None, True))),
+             "22": zone("Côtes d'Armor (22) " + normal + wait("5ème", day + star) + more + fast + wait("1ère", star) + more + ultra + wait("1ère") + more + cap,
+                        ((300, window, True), (60, None, True), (60, None, False)))}
+    # The subscription price is not on this page: only the price without subscription is kept.
+    for tiers in zones.values():
+        for row in tiers:
+            del row["prices"]["abonnement"]
+    return network(zones)
+
+
+def morbihan_fr(t):
+    slow, slow_minute, fast, fast_minute, yearly, slow_member, fast_member = fill(
+        "Sans abonnement réseau normal {} € / kWh + {} € / min réseau rapide * {} € / kWh + {} € / min Avec abonnement ( {} € / an ) réseau normal {} € / kWh réseau rapide * {} € / kWh", t)
+    [hour] = fill("Toute connexion de plus de 8h sur le réseau normal se voit appliquer un montant forfaitaire de {}€ par heure supplémentaire entamée. "
+                  "Pour le réseau rapide cela s'applique à partir de 4h de connexion. * borne à partir de 50kW", t)
+    stay = lambda after: [{"afterMinutes": after, "eurPerMinute": hour / 60, "stepMinutes": 60}]
+    normal = {"direct": terms(slow, perMinute=slow_minute, late=stay(480)), "abonnement": terms(slow_member, late=stay(480))}
+    quick = {"direct": terms(fast, perMinute=fast_minute, late=stay(240)), "abonnement": terms(fast_member, late=stay(240))}
+    return network([tier("AC", 0, 49, **normal), tier("DC", 0, 49, **normal), tier("AC", 49, 400, **quick), tier("DC", 49, 400, **quick)], abonnement={"annualEur": yearly})
+
+
+def te80_fr(t):
+    slow, minute, night, fast, fast_minute = fill(
+        "Pour les bornes de puissance de 3 à 22 kW : {}€/kWh Pour les bornes de 7 kW : pas de temps de connexion facturé Pour les bornes possédant un point de charge de puissance 22kW "
+        "(même si la connexion se fait sur la prise 3 kW) : Temps de connexion < à 2h : non facturé Temps de connexion* > à 2h : {}€/minute (par minute entamée) sauf entre 19h et 9h : {} €/minute "
+        "(par minute entamée) Bornes rapides (50kW) : {}€/kWh Temps de connexion* > à 1h : {}€/minute", t)
+    return network({"station with a 22 kW point": [tier("AC", 0, 22, direct=terms(slow, late=[late(120, minute, "09:00", "19:00"), late(120, night, "19:00", "09:00")]))],
+                    "station up to 7 kW": [tier("AC", 0, 7.5, direct=terms(slow))],
+                    "fast station": [tier("DC", 49, 50, direct=terms(fast, late=[late(60, fast_minute)]))]})
+
+
+def rouen_fr(t):
+    """Subscribers pay less, but the page does not give the price of the subscription: only the price of all others is kept.
+    Car parks below 22 kW add the price of the car park itself and are left out."""
+    head = ("Abonnés MOBI recharge Rouen Normandie Itinérants (opérateurs nationaux et européens) Coût de la recharge Coût de connexion Coût de la recharge Coût de connexion Tarif jour (7h - 22h) "
+            "Tarif jour (7h - 22h) {}€/kWh %s gratuites puis {}€/min {}€/kWh * * Hors frais d'itinérance de votre opérateur de mobilité. %s gratuites puis {}€/min Tarif nuit (22h - 7h) "
+            "Tarif nuit (22h - 7h) {}€/kWh Gratuit {}€/kWh")
+    say(t, "Recharge lente – 3,7 kW Recharge normale – 22 kW Recharge rapide – 90 kW")
+    out = []
+    for kind, over, up_to, wait, minutes in (("AC", 21, 22.2, "2h", 120), ("DC", 89, 91, "30 min", 30)):
+        _, _, day, rate, _, night = fill(head % (wait, wait), t)
+        if day != night:
+            raise ValueError("Rouen: two prices for passing drivers")
+        out.append(tier(kind, over, up_to, direct=terms(day, late=[late(minutes, rate, "07:00", "22:00")])))
+    return network(out)
+
+
+def ardenne_fr(t):
+    low, high = fill("Tarification avec Freshmile : > Borne 7 kVA : {} € / heure > Borne 22 kVA : {} € / heure", t)
+    return network([tier("AC", 0, 7.5, direct=terms(perMinute=low / 60)), tier("AC", 21, 22.2, direct=terms(perMinute=high / 60))])
+
+
+def aube_fr(t):
+    """Sold by started unit of 6 kWh. The subscribers' own price needs a subscription the page does not price."""
+    [unit] = fill("Utilisateur occasionnel Lancement de charge via smartphone sans compte {} € l'unité (quelle que soit la borne utilisée)", t)
+    say(t, "Une unité permet d'obtenir 6kWh de charge")
+    return network([tier(kind, 0, 60, direct=terms(round(unit / 6, 6), unitWh=6000)) for kind in ("AC", "DC")])
+
+
+def sdehg_fr(t):
+    start, kwh, hour = fill("Coût de connexion : {} € Coût de charge : {} € / kWh Coût au-delà de 4 h de connexion : {} € / h", t)
+    return network([tier("AC", 0, 22.2, direct=terms(kwh, sessionFee=start, late=[late(240, hour / 60)]))])
+
+
+def vianeo_max_fr(t):
+    kwh, monthly = fill("{} € / kWh Sur toutes les bornes ENGIE Vianeo en France {} € / mois", t)
+    say(t, "Sur certaines stations un prix à la minute peut également s'appliquer", "valable sur l'ensemble du réseau ENGIE Vianeo en France")
+    return {"pricePerKwh": terms(kwh)["kwh"], "monthlyEur": monthly}
+
+
+def ecocharge77_fr(t):
+    picture(t, "4a4105045ee5625a5d3d08ad260a5a3a08b871c637568e3e70372ed065459078")
+    say(t, "Ces tarifs ne s'appliquent qu'aux usagers utilisant un badge Ecocharge77, l'application mobile Ecocharge77, la recharge par QR Code ou leur carte bancaire")
+    slow, fast = terms(.36, late=[late(180, .036, "08:00", "21:00")]), terms(.46, late=[late(60, .2)])
+    return network([tier("AC", 0, 24, direct=slow), tier("DC", 0, 25.5, direct=slow), tier("DC", 49, 400, direct=fast)])
+
+
+def volti_fr(t):
+    """The subscribers' price is left out: neither picture gives the price of the subscription."""
+    picture(t, "29b09f870f22d758f6e037ab63a1f35f15902ad8e4e8f09cee64080e1bbf1830", "e823d573417586f0d1bc870420c12a1c56e82768197b6494976b0c7002a5c47e")
+    say(t, "BORNES JUSQU'A 22 kW BORNES > 22 kW")
+    return network([tier("AC", 0, 22.2, direct=terms(.4, late=[late(180, .25, "07:00", "22:00")])), tier("DC", 22.2, 400, direct=terms(.8, late=[late(60, .25)]))])
+
+
+def evadea_fr(t):
+    picture(t, "268f220aa35c9f492178797c3959c3eb64fbf848f7972b3b5b6fea00f60669d8")
+    block = lambda eur: {"graceMinutes": 5, "blockMinutes": 15, "blockEur": eur}
+    price = lambda kwh, eur: {"direct": terms(kwh, startedKwh=True, idle=block(eur))}
+    return network({"motorway": [tier("AC", 22, 99.9, **price(.48, 6)), tier("DC", 0, 99.9, **price(.48, 6)), tier("DC", 99.9, 400, **price(.62, 6))],
+                    "elsewhere": [tier("DC", 0, 29.9, **price(.4, .5)), tier("DC", 29.9, 59.9, **price(.48, 5)), tier("DC", 59.9, 400, **price(.58, 5))]})
+
+
+def syder_fr(t):
+    picture(t, "64c9a11c7cd51b9a97a2e0ee49258bff45582955aab9d39e30dae5db7f0c5c04")
+    slow, fast = {"graceMinutes": 30, "eurPerMinute": 4 / 60, "exempt": ["22:00", "07:00"]}, {"graceMinutes": 60, "blockMinutes": 60, "blockEur": 4}
+    return network([tier(kind, a, b, direct=terms(other, idle=idle), carte=terms(own, idle=idle))
+                    for kind, a, b, own, other, idle in (("AC", 0, 50, .25, .35, slow), ("DC", 0, 50, .25, .35, slow), ("DC", 50, 400, .4, .5, fast))], carte={"monthlyEur": 0})
+
+
+def sey_fr(t):
+    """Same grid as the committee's decision of 20 January 2026 (minutes published by the SEY)."""
+    say(t, "sans coût d'abonnement à partir du 01 mars 2026")
+    picture(t, *SEY)
+    hour = lambda eur: eur / 60
+    return network([tier("AC", 21, 22.2, direct=terms(.36, late=[late(120, hour(4), "08:00", "20:00"), late(120, hour(.3), "20:00", "08:00")]), bank=terms(.36, late=[late(120, hour(4))])),
+                    tier("DC", 29, 37, direct=terms(.46, late=[late(0, hour(4), "08:00", "20:00"), late(0, hour(1), "20:00", "08:00")]), bank=terms(.46, late=[late(0, hour(4))]))])
+
+
+def soregies_fr(t):
+    """Off-peak 12:00-17:00 and 22:00-07:00. 0.99 EUR per session in every column."""
+    picture(t, SOREGIES)
+    hours = lambda low, high: [{"from": "12:00", "to": "17:00", "kwh": low}, {"from": "17:00", "to": "22:00", "kwh": high}, {"from": "22:00", "to": "07:00", "kwh": low}, {"from": "07:00", "to": "12:00", "kwh": high}]
+    rows = ((0, 22.2, late(420, .01), (.36, .41), (.27, .38), (.22, .31)), (22.2, 50, late(120, .16), (.42, .47), (.33, .44), (.26, .36)), (50, 200, late(60, .3), (.67, .71), (.42, .59), (.34, .47)))
+    who = lambda pair, fee: {"hours": hours(*pair), "sessionFee": .99, "late": [fee]}
+    return network([tier(kind, a, b, direct=who(cb, fee), mobilites=who(card, fee), plus=who(plus, fee)) for a, b, fee, cb, card, plus in rows for kind in ("AC", "DC")],
+                   mobilites={"monthlyEur": 0}, plus={"monthlyEur": 4.99})
+
+
+def sigeif_fr(t):
+    """The grid itself is a picture: the page dates it, and a new date means new prices to read."""
+    say(t, "Grille tarifaire en vigueur (applicable depuis le 1er octobre 2024)", "ne nécessite ni abonnement ni carte spécifique")
+    slow = {**late(180, .05), "nightCap": {"from": "20:00", "to": "08:00", "eur": 4}}
+    return network([tier("AC", 0, 22.2, direct=terms(.39, late=[slow])), tier("DC", 0, 24, direct=terms(.45, late=[late(120, .2)])), tier("DC", 24, 100, direct=terms(.49, late=[late(60, .3)]))])
+
+
+def reveo_fr(t):
+    """One table per department, in the network's own public data. Prices: subscriber, then everyone else."""
+    parts = dict(re.findall(r"\[tariff ([a-z-]+)\](.*?)(?=\[tariff |$)", t))
+    regions = dict(re.findall(r"\[region (\w+) ([a-z-]+)\]", t))
+    wanted = {"65": "tarifs-bes", "09": "tarifs-bes", "11": "tarifs-bes", "48": "tarifs-bes", "46": "tariff-lot", "66": "tarifs-po", "12": "tariff-aveyron", "34": "tarrif-herault"}
+    if {k: regions.get(k) for k in wanted} != wanted:
+        raise ValueError(f"Révéo tariffs moved between departments: {regions}")
+    two = "{}€ {}€ "
+    kwh, minute, day = "Coût au kWh " + two, "Coût à la minute Au-delà de %s de connexion " + two, "Coût à la minute de jour Au-delà de %s de connexion entre 7h%s22h " + two
+    long_stay = "Coût à la minute Au-delà de 10h de connexion " + two
+
+    def rows(values, *plan):
+        """plan: (kind, over, up to, minutes, hours or None)."""
+        out = []
+        for i, (kind, over, up_to, wait, window) in enumerate(plan):
+            own, other, own_late, other_late = values[4 * i:4 * i + 4]
+            waits = wait if isinstance(wait, tuple) else (wait, wait)
+            out.append((kind, over, up_to, *(terms(k, late=[late(w, m, *(window or ()))]) for k, m, w in ((own, own_late, waits[0]), (other, other_late, waits[1])))))
+        return out
+    tiers = lambda found, cap=None: [tier(k, a, b, direct={**other, **({"maximum": cap} if cap else {})}, abonnement={**own, **({"maximum": cap} if cap else {})}) for k, a, b, own, other in found]
+    top, night = "Montant maximal de la transaction : {},00 € TTC", "Coût à la minute de nuit Entre 23 h et 7 h 0€ 0€ "
+    evening, daytime = ("07:00", "23:00"), ("07:00", "22:00")
+    fast, ultra = "Station Rapide (jusqu'à 50kW) ", "Station Haute Puissance (connecteur proposant une puissance supérieure à 50kW) "
+
+    b = parts["tarifs-bes"]
+    values = fill("Station Lente (jusqu'à 7kW AC) " + kwh + minute % "10 h" + "Station Normale (jusqu'à 22kW AC) " + kwh + "Coût à la minute de jour Au-delà de 2 h de connexion " + two + night
+                  + fast + kwh + minute % "1 h" + ultra + kwh + minute % "30 min", b)
+    # Their payment application prices each socket by its own power, a normal socket on a fast station included.
+    bes = rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22.5, 120, evening), ("DC", 0, 50.5, 60, None), ("DC", 50.5, 400, 30, None))
+    bes = tiers([*bes, ("AC", 22.5, 50.5, *bes[2][3:])], fill(top, b)[0])
+
+    p = parts["tarifs-po"]
+    values = fill("Station Lente (jusqu'à 7kW AC) Coût au kWhx " + two + minute % "10 h" + "STATION ACCÉLÉRÉE/NORMALE (jusqu'à 22kW AC) " + kwh + "Coût à la minute de jour1 Entre 7h et 23h " + two + night
+                  + "STATION INTERMEDIAIRE (24kW DC) " + kwh + "Coût à la minute Au delà de 1h30 de connexion " + two + fast + kwh + minute % "1 h" + ultra + kwh + minute % "30 min", p)
+    say(p, "1 Appliqué au-delà de 2 heures de connexion")
+    po = tiers(rows(values, ("AC", 0, 7.5, 600, None), ("AC", 7.5, 22.5, 120, evening), ("DC", 21, 30, 90, None), ("DC", 30, 50.5, 60, None), ("DC", 50.5, 400, 30, None)))
+
+    h = parts["tarrif-herault"]
+    rest = "Coût à la minute de nuit Entre 22h et 7h 0 € 0 € "
+    values = fill("Station Normale (jusqu'à 22kW AC) " + kwh + day % ("3h", "-") + rest + "Station Normale « longue utilisation » (jusqu'à 22kW AC) " + kwh + "Coût à la minute Au dela de 10h de connexion " + two
+                  + "Station DC 24KW " + kwh + day % ("1h30", "-") + rest + fast + kwh + "Coût à la minute de jour Au-delà de 1h de connexion " + two + ultra + kwh
+                  + "Coût à la minute de jour Au-delà de 30min de connexion " + two, h)
+    if values[:4] != values[4:8]:
+        raise ValueError("Hérault: long-stay stations have their own price")
+    herault = tiers(rows(values[4:], ("AC", 0, 22.2, 180, daytime), ("DC", 22, 26, 90, daytime), ("DC", 26, 50.5, 60, None), ("DC", 50.5, 400, 30, None)))
+
+    l = parts["tariff-lot"]
+    row = lambda name, wait: name + kwh + day % (wait, " et ")
+    values = fill("Stations normales « longue utilisation » (jusqu'à 22kW) " + kwh + long_stay + row("Stations normales (jusqu'à 22kW) ", "3h") + row("Stations 24kW – Connecteur AC ", "3h")
+                  + row("Stations 24kW – Connecteur DC ", "1h30") + row("Stations rapides (jusqu'à 50kW) – Connecteur AC ", "3h") + row("Stations rapides (jusqu'à 50kW) – Connecteur DC ", "1h")
+                  + row("Stations ultra-rapides (au-delà de 50kW) – Connecteur AC ", "3h") + row("Stations ultra-rapides (au-delà de 50kW) – Connecteur DC ", "30 min"), l)
+    if not values[:4] == values[4:8] == values[8:12] == values[16:20]:
+        raise ValueError("Lot: alternating current has several prices")
+    # Alternating current on an ultra-fast station is dearer: that station cannot be told from the socket alone.
+    lot = tiers(rows((*values[4:8], *values[12:16], *values[20:24], *values[28:32]), ("AC", 0, 50, 180, daytime), ("DC", 21, 30, 90, daytime), ("DC", 30, 50.5, 60, daytime), ("DC", 50.5, 400, 30, daytime)))
+
+    a = parts["tariff-aveyron"]
+    split = "Coût à la minute Entre 7 h et 22 h {}€ Au-delà de 3 h de connexion {}€ Au-delà de 2 h de connexion "
+    values = fill("Stations normales « longue utilisation »* (jusqu'à 22kW) " + kwh + "Coût à la minute Au-delà de 10 h de connexion " + two + "Station Normale (jusqu'à 22kW AC) " + kwh + split
+                  + "Stations 24 kW – Stations rapides – Stations ultra-rapide – AC " + kwh + split + "Stations 24kW – DC " + kwh + minute % "1h30 min" + "Stations rapides (jusqu'à 50kW) – DC " + kwh + minute % "1 h"
+                  + "Stations ultra-rapides (au-delà de 50kW) – DC " + kwh + minute % "30 min", a)
+    if not values[:4] == values[4:8] == values[8:12]:
+        raise ValueError("Aveyron: alternating current has several prices")
+    aveyron = tiers(rows((*values[4:8], *values[12:]), ("AC", 0, 50, (180, 120), daytime), ("DC", 22, 26, 90, None), ("DC", 26, 50.5, 60, None), ("DC", 50.5, 400, 30, None)), fill(top, a)[0])
+    return network({"09 11 48 65": bes, "66": po, "34": herault, "46": lot, "12": aveyron}, abonnement={"monthlyEur": 1.5})
+
+
+SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
+alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
+CARDS = {
+    "mobive_fr": ("https://mobive.fr/nos-offres-et-tarifs/", mobive_fr),
+    "mobisdec_fr": ("https://mobisdec.fr/", mobisdec_fr),
+    "echarge50_fr": ("https://www.e-charge50.fr/", echarge50_fr),
+    "ouestcharge_fr": ("https://ouestcharge.fr/tarifs-borne-ouest-charge/", ouestcharge_fr),
+    "morbihan_fr": ("https://morbihan-energies.fr/particulier/reseau-departemental-de-bornes-de-recharge/", morbihan_fr),
+    "te80_fr": ("https://www.te80.fr/nos-actions/amenagement-du-territoire/mobilite-propre", te80_fr),
+    "rouen_fr": ("https://www.metropole-rouen-normandie.fr/vehicules-electriques/bornes-de-recharge-mobi", rouen_fr),
+    "ardenne_fr": ("https://ardenne-metropole.fr/bornes-de-recharge/", ardenne_fr),
+    "aube_fr": ("https://chargelec.sde-aube.fr/", aube_fr),
+    "sdehg_fr": ("https://www.sdehg.fr/mobilite-electrique/", sdehg_fr),
+    "vianeo_max_fr": ("https://www.engie-vianeo.com/abonnement-recharge-voiture-electrique/", vianeo_max_fr),
+    "ecocharge77_fr": ("https://ecocharge77.fr/tarifs/", ecocharge77_fr),
+    "volti_fr": ("https://volti.fr/tarifs/", volti_fr),
+    "evadea_fr": ("https://www.e-vadea.fr/fr/tarifs", evadea_fr),
+    "syder_fr": ("https://www.syder.fr/missions/syder-nos-missions-mobilite-electrique/", syder_fr),
+    "sey_fr": ("https://www.sey78.fr/activites-du-sey/les-bornes-de-recharge", sey_fr),
+    "soregies_fr": ("https://www.soregies.fr/grille-tarifaire/", soregies_fr),
+    "sigeif_fr": ("https://www.sigeif.fr/comment-et-ou-recharger-votre-vehicule-electrique", sigeif_fr),
+    "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
+}
+# Pictures and documents that hold the prices, read by their digest.
+LINKED = {
+    "ecocharge77_fr": alize % "[Tt]arif", "volti_fr": alize % "tarif-volti",
+    "evadea_fr": r'((?:https?://www\.e-vadea\.fr)?/storage/text_images/[^"\'\s]+\.(?:png|jpe?g))', "syder_fr": r'"(https://www\.syder\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*\.png)"',
+    "sey_fr": r'"((?:https://www\.sey78\.fr)?/images/2_ACTIVITES_DU_SEY/3_Les-bornes-de-recharge/Tarifs_\d\d_kw[^"\s]*\.png)', "soregies_fr": r'(https:(?:\\?/){2}www\.soregies\.fr(?:\\?/)wp-content[^"\s&]*?mobilites[^"\s&]*?\.pdf)',
+}
+
+
+def quoted(script):
+    """Every sentence of a page drawn by its own script, whatever its quotes."""
+    found = re.findall(r'"((?:[^"\\\n]|\\.)*)"|\'((?:[^\'\\\n]|\\.)*)\'|`((?:[^`\\]|\\.)*)`', script)
+    escape = lambda m: chr(int(m[1] or m[2], 16)) if m[1] or m[2] else " " if m[3] in "nrt" else m[3]
+    return " ".join(re.sub(r"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|(.))", escape, "".join(x)) for x in found if re.search(r"[ €]", "".join(x)))
+
+
+def reveo_words(model, text):
+    """The regions and the tables of the network's own map, one after the other."""
+    data = model["data"]
+    return " ".join([*(f"[region {r['id']} {r['tarif_id']}]" for r in data["regions"] if r["active"]), *(f"[tariff {x['id']}] {text(x['content'])}" for x in data["tarifs"])])

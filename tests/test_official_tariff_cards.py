@@ -1,4 +1,4 @@
-import html, io, json, sys, tempfile, unittest, zipfile
+import html, io, json, re, sys, tempfile, unittest, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -46,6 +46,25 @@ class Cards(unittest.TestCase):
         self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
         self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
 
+    def test_every_public_network_page_is_read(self):
+        for key in cards.networks.CARDS:
+            with self.subTest(key):
+                parse(key)
+
+    def test_french_public_networks(self):
+        price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
+        self.assertEqual(price("mobive_fr", "AC", 22, zone="64"), {"kwh": .55, "startedKwh": True, "late": [{"afterMinutes": 180, "eurPerMinute": .09, "from": "07:00", "to": "23:00"}], "maximum": 50})
+        self.assertEqual(price("mobive_fr", "DC", 150, "abonnement", "16 17 19 23 24 33 40 47 87"), {"kwh": .57, "startedKwh": True, "late": [{"afterMinutes": 30, "eurPerMinute": .1}], "maximum": 50})
+        self.assertEqual([price("mobisdec_fr", kind, power)["kwh"] for kind, power in (("DC", 180.1), ("DC", 120.8), ("AC", 43.5), ("DC", 30.4), ("AC", 7.4))], [.62, .57, .52, .47, .42])
+        self.assertEqual((price("echarge50_fr", "DC", 120), price("echarge50_fr", "AC", 22, "abonnement")["kwh"]), ({"kwh": .55, "idle": {"graceMinutes": 15, "eurPerMinute": .5}}, .38))
+        self.assertEqual((price("ouestcharge_fr", "AC", 22.1, zone="29"), price("ouestcharge_fr", "DC", 180, zone="35")),
+                         ({"kwh": .4, "sessionFee": 1}, {"kwh": .55, "sessionFee": 1, "late": [{"afterMinutes": 60, "eurPerMinute": .2, "maximumEur": 50}]}))
+        self.assertEqual((price("morbihan_fr", "AC", 18)["perMinute"], price("morbihan_fr", "DC", 180, "abonnement")["late"][0]["afterMinutes"], price("rouen_fr", "DC", 90.4)["kwh"]), (.025, 240, .65))
+        self.assertEqual((price("aube_fr", "AC", 18), parse("vianeo_max_fr")), ({"kwh": .5, "unitWh": 6000}, {"pricePerKwh": .33, "monthlyEur": 9.99}))
+        self.assertEqual([price("reveo_fr", kind, power, zone=zone)["kwh"] for zone, kind, power in (("09 11 48 65", "AC", 22.1), ("09 11 48 65", "AC", 43.5), ("66", "DC", 25), ("09 11 48 65", "DC", 25), ("34", "AC", 22.1), ("46", "DC", 53), ("12", "DC", 50))], [.4, .55, .46, .55, .4, .59, .5])
+        self.assertEqual(price("reveo_fr", "AC", 22, "abonnement", "12")["late"], [{"afterMinutes": 180, "eurPerMinute": .075, "from": "07:00", "to": "22:00"}])
+        self.assertEqual(price("reveo_fr", "AC", 22, zone="12")["late"][0]["afterMinutes"], 120)
+
     def test_linked_documents_are_read_with_the_page(self):
         url, _ = cards.CARDS["totalenergies_promo_fr"]
         base = "https://chargeplus.totalenergies.com/wp-inside/uploads/2026/09/"
@@ -65,7 +84,10 @@ class Cards(unittest.TestCase):
                               ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aldisued_de", "bis 50 kW", "bis 100 kW"), ("sachsenenergie_de", "ohne Vertrag", "mit Vertrag"),
                               ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
                               ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
-                              ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
+                              ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("mobive_fr", "2h30", "2h"), ("mobisdec_fr", "depuis 15min", "depuis 5min"), ("echarge50_fr", "De 8h à 20h", "De 7h à 20h"),
+                              ("ouestcharge_fr", "les premières 45 min", "les premières 30 min"), ("morbihan_fr", "plus de 8h", "plus de 6h"), ("te80_fr", "19h et 9h", "20h et 8h"), ("rouen_fr", "30 min gratuites", "15 min gratuites"),
+                              ("ardenne_fr", "/ heure", "/ minute"), ("aube_fr", "6kWh", "5kWh"), ("sdehg_fr", "4 h de", "3 h de"), ("vianeo_max_fr", "l’ensemble", "une partie"), ("ecocharge77_fr", "4a41", "5a41"), ("volti_fr", "e823", "f823"),
+                              ("evadea_fr", "268f", "368f"), ("syder_fr", "64c9", "74c9"), ("sey_fr", "01 mars 2026", "01 mars 2027"), ("soregies_fr", "linked document", "document"), ("reveo_fr", "Au-delà de 2 h", "Au-delà de 3 h"), ("reveo_fr", "[region 48 tarifs-bes]", "[region 48 tarifs-po]"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
                               ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
@@ -79,6 +101,15 @@ class Cards(unittest.TestCase):
         drawn = {cards.CARDS["newenergie_de"][0]: '<p>NEW</p><script id="__NEXT_DATA__" type="application/json">' + json.dumps(node("newenergie_de")) + "</script>",
                  cards.CARDS["aldisued_de"][0]: '<app-root></app-root><script src="main-CX32SJ2X.js" type="module"></script>',
                  "https://www.e-ladestation.aldi-sued.de/main-CX32SJ2X.js": 'f(1,"li"),h(2,"ALDI S\\xDCD l\\xE4dst \\u2013 ' + '"),p(),h(3,"'.join(html.unescape(PAGES["aldisued_de"]).replace(" Schnell-", "|Schnell-").replace(" Ultra", "|Ultra").split("|")) + '")'}
+        words = html.unescape(PAGES["reveo_fr"])
+        drawn[cards.CARDS["reveo_fr"][0]] = json.dumps({"data": {"regions": [{"id": a, "tarif_id": b, "active": True} for a, b in re.findall(r"\[region (\w+) ([a-z-]+)\]", words)],
+                                                                 "tarifs": [{"id": a, "content": html.escape(b)} for a, b in re.findall(r"\[tariff ([a-z-]+)\](.*?)(?=\[tariff |$)", words)]}})
+
+        for key in ("mobisdec_fr", "aube_fr"):  # Pages drawn by their own script.
+            home = cards.CARDS[key][0]
+            drawn[home] = '<script type="module" src="/assets/index-0a1b2c3d.js"></script>'
+            drawn[home + "assets/index-0a1b2c3d.js"] = "a('<p>" + html.unescape(PAGES[key]).replace("'", "\\'").replace("€", "\\u20ac") + "</p>',2)"
+
         def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")
