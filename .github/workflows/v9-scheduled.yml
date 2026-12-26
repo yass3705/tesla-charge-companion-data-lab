@@ -1,29 +1,21 @@
 name: V9 scheduled collections
-run-name: ${{ (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0') && 'V9 Electroverse renewal' || github.event.schedule == '23 5 * * 3' && 'V9 fixed core renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
+run-name: ${{ github.event.schedule == '23 5 * * 3' && 'V9 Belib renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
 on:
   schedule:
     - cron: '37 3 * * *'
     - cron: '53 8 * * *'
     - cron: '27 * * * *'
-    - cron: '17 4 * * 2,5'
     - cron: '17 10 * * *'
-    - cron: '41 5 * * 3'
     - cron: '17 6 * * 3'
-    - cron: '17 6 * * *'
     - cron: '19 4 * * 3'
     - cron: '47 4 * * 1'
     - cron: '47 3 * * 4'
     - cron: '37 2 * * *'
     - cron: '17 4 * * *'
     - cron: '17 3 * * *'
-    - cron: '17 7 * * *'
-    - cron: '27 7 * * *'
-    - cron: '19 9 * * *'
     - cron: '17 9 * * *'
     - cron: '43 8 * * *'
     - cron: '41 7 * * *'
-    - cron: '47 8 * * *'
-    - cron: '43 5 * * 3'
     - cron: '17 5 * * 3'
     - cron: '23 4 * * 4'
     - cron: '23 3 * * *'
@@ -31,13 +23,10 @@ on:
     - cron: '43 3 * * *'
     - cron: '17,47 * * * *'
     - cron: '53 5 * * *'
-    - cron: '23 4 * * 5'
     - cron: '17 2 * * *'
     - cron: '17 2 * * 1'
     - cron: '17 6 * * 0'
     - cron: '23 5 * * 3'
-    - cron: '47 22 * * *'
-    - cron: '17 0 * * 0'
   workflow_dispatch:
     inputs:
       reve_stream:
@@ -62,7 +51,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v9-verified-${{ (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0') && 'electroverse' ||  (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || 'manual' }}
+  group: v9-verified-${{ (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || 'manual' }}
   cancel-in-progress: false
 jobs:
   collect:
@@ -147,22 +136,11 @@ jobs:
             slug: FR_siceco_cotedor
           - source: FR:sied70
             slug: FR_sied70
-          - source: FR:sieeen_nievre
-            slug: FR_sieeen_nievre
-            ref: 683c53faee8b081ec8436b2fc5ac523b2a29959b
           - source: FR:syded_doubs
             slug: FR_syded_doubs
           - source: FR:tde90_belfort
             slug: FR_tde90_belfort
             ref: 683c53faee8b081ec8436b2fc5ac523b2a29959b
-          - source: FR:fastned_official
-            slug: FR_fastned_official
-          - source: FR:ionity_official
-            slug: FR_ionity_official
-            ref: a8bc3240eb70273870c35d874a2af3371c2f3f01
-          - source: FR:driveco_official
-            slug: FR_driveco_official
-            ref: 01fa4bc8ede30cf1329c4d4d824aa27aa86ab0e3
           - source: FR:eborn_official
             slug: FR_eborn_official
           - source: FR:freshmile_official
@@ -172,39 +150,6 @@ jobs:
             ref: 5f6b9a7817d9e14e9d0973e0d35bbc703cd21dee
           - source: FR:metropolis_official
             slug: FR_metropolis_official
-          - source: FR:iecharge_official
-            slug: FR_iecharge_official
-          - source: FR:lidl_plus_official
-            slug: FR_lidl_plus_official
-          - source: FR:pluginn_fastcharge_official
-            slug: FR_pluginn_fastcharge_official
-          - source: ES:fixed_tariff_secondary
-            slug: ES_fixed_tariff_secondary
-            ref: 49960005bf151ca6b4535bfc15104ac9b09be0c1
-          - source: FR:allego_official
-            slug: FR_allego_official
-            ref: 6cf78ff134bb1184afefcd9ebed71fd8ad2dd1d9
-          - source: FR:bump_official
-            slug: FR_bump_official
-            ref: 6cf78ff134bb1184afefcd9ebed71fd8ad2dd1d9
-          - source: FR:evadea_official
-            slug: FR_evadea_official
-            ref: aa65c714dbc8fcddf1982f204ddf63e3b2ac374f
-          - source: FR:izivia_official
-            slug: FR_izivia_official
-            ref: aa65c714dbc8fcddf1982f204ddf63e3b2ac374f
-          - source: FR:mobisdec_official
-            slug: FR_mobisdec_official
-            ref: aa65c714dbc8fcddf1982f204ddf63e3b2ac374f
-          - source: FR:powerdot_official
-            slug: FR_powerdot_official
-            ref: aa65c714dbc8fcddf1982f204ddf63e3b2ac374f
-          - source: FR:reveo_official
-            slug: FR_reveo_official
-            ref: 166687fd343e8b3f552c7b77f41a8b259bc8a292
-          - source: FR:soregies_mobilites_official
-            slug: FR_soregies_mobilites_official
-            ref: 6cf78ff134bb1184afefcd9ebed71fd8ad2dd1d9
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -213,34 +158,7 @@ jobs:
       - name: Install Qovoltis official PDF reader
         if: matrix.source == 'FR:qovoltis_official'
         run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        if: matrix.source == 'FR:evadea_official' || matrix.source == 'FR:izivia_official' || matrix.source == 'FR:mobisdec_official' || matrix.source == 'FR:powerdot_official'
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        if: matrix.source == 'FR:evadea_official' || matrix.source == 'FR:izivia_official' || matrix.source == 'FR:mobisdec_official' || matrix.source == 'FR:powerdot_official'
-        with:
-          node-version: '22'
-      - name: Restore previously verified French OCR dependency
-        if: matrix.source == 'FR:evadea_official'
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-fra
-          tesseract --list-langs | grep -Fx fra
-          tesseract --list-langs | grep -Fx eng
-      - name: Restore previously verified browser dependency
-        if: matrix.source == 'FR:izivia_official' || matrix.source == 'FR:mobisdec_official' || matrix.source == 'FR:powerdot_official'
-        run: |
-          python -m pip install --disable-pip-version-check -q selenium
-          python -c "import selenium; print(selenium.__version__)"
-          google-chrome --version
-      - name: Collect four corrected methods with verified runtime
-        if: matrix.source == 'FR:evadea_official' || matrix.source == 'FR:izivia_official' || matrix.source == 'FR:mobisdec_official' || matrix.source == 'FR:powerdot_official'
-        env:
-          SOURCE_ID: ${{ matrix.source }}
-          PYTHONPATH: ${{ github.workspace }}/scripts:${{ github.workspace }}
-        run: python -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
       - name: Collect and verify the historical method
-        if: matrix.source != 'FR:evadea_official' && matrix.source != 'FR:izivia_official' && matrix.source != 'FR:mobisdec_official' && matrix.source != 'FR:powerdot_official'
         env:
           SOURCE_ID: ${{ matrix.source }}
         run: python3 -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
@@ -373,13 +291,13 @@ jobs:
 
   reviewed-renewal:
     name: reviewed-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 4 * * 2,5","17 10 * * *","41 5 * * 3","17 6 * * 3","17 6 * * *","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","17 7 * * *","27 7 * * *","19 9 * * *","43 8 * * *","41 7 * * *","47 8 * * *","43 5 * * 3","17 5 * * 3","23 4 * * 4"]'), github.event.schedule)))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 10 * * *","17 6 * * 3","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","43 8 * * *","41 7 * * *","17 5 * * 3","23 4 * * 4"]'), github.event.schedule)))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.source == 'FR:electra_platform' && 90 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 4 * * 2,5' && '[{"source":"FR:etotem_inventory","slug":"FR_etotem_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '41 5 * * 3' && '[{"source":"FR:avia_picoty_inventory","slug":"FR_avia_picoty_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"FR:freshmile_inventory","slug":"FR_freshmile_inventory","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || ((github.event.schedule == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"},{"source":"FR:delmonicos_watch","slug":"FR_delmonicos_watch","ref":"81a6c47541f3b36d324c9050638107e75184bc74","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 7 * * *' && '[{"source":"FR:totalenergies_official","slug":"FR_totalenergies_official","ref":"176949d94088d3b4e5e092d03497340beb1725a6","python":"python","python311":"yes"}]') || (github.event.schedule == '27 7 * * *' && '[{"source":"FR:vianeo_official","slug":"FR_vianeo_official","ref":"c295e02ecd2985c760be5466da40547c72c3a49f","python":"python","python311":"yes"}]') || (github.event.schedule == '19 9 * * *' && '[{"source":"FR:qwello_saone_et_loire","slug":"FR_qwello_saone_et_loire","ref":"58cda381d7d3a80a6c447097cde8adb5eb4c2571","python":"python","python311":"yes","poppler":"yes"}]') || (github.event.schedule == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '47 8 * * *' && '[{"source":"FR:electric55_official","slug":"FR_electric55_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '43 5 * * 3' && '[{"source":"FR:avia_picoty_extract","slug":"FR_avia_picoty_extract","ref":"14917992c2103493729eedece8636cde77bcfec1","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 5 * * 3' && '[{"source":"FR:allego_stations","slug":"FR_allego_stations","ref":"686d523cd9988dbe20dfd3124167306f75998fb6","python":"python","python311":"yes","wave5":"yes","selenium":"yes"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || ((github.event.schedule == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"}]') || (github.event.schedule == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '17 5 * * 3' && '[{"source":"FR:allego_stations","slug":"FR_allego_stations","ref":"686d523cd9988dbe20dfd3124167306f75998fb6","python":"python","python311":"yes","wave5":"yes","selenium":"yes"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -393,9 +311,6 @@ jobs:
         if: matrix.toolchain == 'yes'
         with:
           node-version: '22'
-      - name: Install preserved PDF extractor for Qwello
-        if: matrix.poppler == 'yes'
-        run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
       - name: Install preserved Allego renderer
         if: matrix.selenium == 'yes'
         run: python -m pip install selenium==4.36.0
@@ -524,14 +439,14 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   global-qualified-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *","53 5 * * *","23 4 * * 5"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","47 3 * * *","43 3 * * *","17,47 * * * *","53 5 * * *"]'), github.event.schedule)
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '47 3 * * *' && '[{"source":"GB:eco_movement_pcpr","slug":"GB_eco_movement_pcpr","ref":"3e70a3075f893e9149d322322be3cb6d34e4ba43","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:ouestcharge","slug":"FR_ouestcharge","ref":"c645b1c32863b19a3dfe9077439ba9fb0d0cc570","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '23 4 * * 5' && '[{"source":"MA:fastvolt_inventory","slug":"MA_fastvolt_inventory","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '47 3 * * *' && '[{"source":"GB:eco_movement_pcpr","slug":"GB_eco_movement_pcpr","ref":"3e70a3075f893e9149d322322be3cb6d34e4ba43","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:ouestcharge","slug":"FR_ouestcharge","ref":"c645b1c32863b19a3dfe9077439ba9fb0d0cc570","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -577,114 +492,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
-  kilowatt-chain:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 4 * * 5'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 8e0b914089d45f14950fc2a9b9eaf87a1abe75db
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - name: Renew one parent and two dependent routes
-        id: collect
-        run: |
-          set +e
-          python scripts/v9_kilowatt_chain.py --out "$RUNNER_TEMP/kilowatt"
-          code=$?
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          test -f "$RUNNER_TEMP/kilowatt/chain-result.json"
-      - name: Verify safe output and individual statuses
-        id: safe
-        if: always() && steps.collect.outcome == 'success'
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/kilowatt"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          r=json.loads((Path(os.environ["RUNNER_TEMP"])/"kilowatt/chain-result.json").read_text())
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              for sid,row in r["rows"].items():
-                  print(sid.replace(":","_")+"="+row["status"],file=f)
-          PY
-      - name: Retain MA:kilowatt_inventory
-        if: always() && steps.safe.outputs.MA_kilowatt_inventory == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-MA_kilowatt_inventory
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure MA:kilowatt_inventory
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_inventory != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-MA_kilowatt_inventory
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_inventory/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain MA:kilowatt_reconcile
-        if: always() && steps.safe.outputs.MA_kilowatt_reconcile == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-MA_kilowatt_reconcile
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure MA:kilowatt_reconcile
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_reconcile != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-MA_kilowatt_reconcile
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_reconcile/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain MA:kilowatt_tariff_overlay
-        if: always() && steps.safe.outputs.MA_kilowatt_tariff_overlay == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-MA_kilowatt_tariff_overlay
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain sanitized failure MA:kilowatt_tariff_overlay
-        if: always() && steps.safe.outcome == 'success' && steps.safe.outputs.MA_kilowatt_tariff_overlay != 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-failure-MA_kilowatt_tariff_overlay
-          path: |
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/manifest.json
-            ${{ runner.temp }}/kilowatt/MA_kilowatt_tariff_overlay/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain generation summary
-        if: always() && steps.safe.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-kilowatt-chain-result
-          path: ${{ runner.temp }}/kilowatt/chain-result.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Require complete generation
-        if: always()
-        run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
-      - name: Show the recorded failure cause
-        if: ${{ !cancelled() }}
-        run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
-
   restored-national-direct:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","53 5 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
@@ -692,7 +499,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"FR:sigeif","slug":"FR_sigeif","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -759,59 +566,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
-  fixed-core-renewal:
-    name: fixed-core-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON('[{"source":"ES:fixed_tariff_core","slug":"ES_fixed_tariff_core","ref":"b42658a91cceeadf625a74768b85871df24afbde"}]') }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: ${{ matrix.ref || 'da7a88d2e869fb5854239c6783fe0b8ff393c491' }}
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - name: Renew from last verified generation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_ID: ${{ matrix.source }}
-        run: python scripts/v9_fixed_core_scheduled.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
-      - name: Verify safe output
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
-      - name: Retain verified generation
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-${{ matrix.slug }}
-          path: |
-            ${{ runner.temp }}/fixed/collection/manifest.json
-            ${{ runner.temp }}/fixed/collection/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain renewal provenance
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-fixed-proof-${{ matrix.slug }}
-          path: ${{ runner.temp }}/fixed/renewal-proof.json
-          if-no-files-found: error
-          retention-days: 30
-
   independent-residual-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 6 * * 3","37 2 * * *","23 4 * * 4"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["37 2 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 6 * * 3' && '[{"source":"FR:bump_inventory_family","slug":"FR_bump_inventory_family","timeout":50},{"source":"FR:fastned_inventory_family","slug":"FR_fastned_inventory_family","timeout":50}]') || (github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50,"ref":"ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"CH:swisscharge_full","slug":"CH_swisscharge_full","timeout":240}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50,"ref":"ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -856,30 +619,6 @@ jobs:
           path: |
             ${{ runner.temp }}/v9/manifest.json
             ${{ runner.temp }}/v9/failures/*/attempt-*/process.json
-          if-no-files-found: warn
-          retention-days: 30
-      - name: Retain only validated Swisscharge shards
-        id: checkpoint
-        if: always() && steps.safe.outcome == 'success' && steps.collect.outputs.code != '0' && matrix.source == 'CH:swisscharge_full'
-        run: |
-          python - <<'PY'
-          import os,shutil
-          from pathlib import Path
-          from v9_rebuild.swisscharge import validate_checkpoint
-          base=Path(os.environ["RUNNER_TEMP"]);src=base/"v9/checkpoints/CH_swisscharge_full";dest=base/"swisscharge-checkpoint"
-          if src.is_dir():
-              valid=validate_checkpoint(src)
-              if valid:
-                  dest.mkdir()
-                  for i in valid:
-                      for suffix in ("json","sha256"): shutil.copy2(src/f"shard-{i}.{suffix}",dest)
-          PY
-      - name: Preserve validated Swisscharge checkpoint
-        if: always() && steps.checkpoint.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-swisscharge-checkpoint
-          path: ${{ runner.temp }}/swisscharge-checkpoint
           if-no-files-found: warn
           retention-days: 30
       - name: Require complete validated generation
@@ -1010,77 +749,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
-  fixed-watch-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: b00cfe6d13d68cce3b39dadb635961ddc0d0e690
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - name: Renew from last verified generation
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SOURCE_ID: FR:fixed_tariff_watch
-        run: python scripts/v9_fixed_core_scheduled.py --source "$SOURCE_ID" --out "$RUNNER_TEMP/fixed"
-      - name: Verify safe output
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection"
-      - name: Retain verified generation
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_fixed_tariff_watch
-          path: |
-            ${{ runner.temp }}/fixed/collection/manifest.json
-            ${{ runner.temp }}/fixed/collection/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain renewal provenance
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-fixed-proof-FR_fixed_tariff_watch
-          path: ${{ runner.temp }}/fixed/renewal-proof.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Derive Mobive without another supplier request
-        id: mobive
-        continue-on-error: true
-        run: |
-          python scripts/v9_residual_renewals.py --source FR:mobive --parent "$RUNNER_TEMP/fixed/collection" --out "$RUNNER_TEMP/mobive"
-          python scripts/public_safety_check.py "$RUNNER_TEMP/mobive"
-      - name: Retain derived Mobive generation
-        if: steps.mobive.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_mobive
-          path: |
-            ${{ runner.temp }}/mobive/manifest.json
-            ${{ runner.temp }}/mobive/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Verify independent partial watch evidence after source failure
-        if: failure()
-        id: watch-partial
-        run: |
-          test -f "$RUNNER_TEMP/fixed/collection/partial-watch/review.json"
-          test -f "$RUNNER_TEMP/fixed/collection/partial-watch/provenance.json"
-          python scripts/public_safety_check.py "$RUNNER_TEMP/fixed/collection/partial-watch"
-      - name: Retain verified independent watch evidence and hold reasons
-        if: always() && steps.watch-partial.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-fixed-watch-partial-proof
-          path: ${{ runner.temp }}/fixed/collection/partial-watch/
-          if-no-files-found: error
-          retention-days: 30
-
   belib-last-good-renewal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '23 5 * * 3'
     runs-on: ubuntu-24.04
@@ -1134,127 +802,6 @@ jobs:
         with:
           name: tcc-v9-belib-scheduled-pdf-partial-proof
           path: ${{ runner.temp }}/fixed/collection/staged/out/belib/pdf-scoped/
-          if-no-files-found: error
-          retention-days: 30
-
-  electroverse-cycle:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && (github.event.schedule == '47 22 * * *' || github.event.schedule == '17 0 * * 0')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 74dfd7caf170bad1d083ecca9fbdabd7d26f3be1
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - name: Verify checkout safety
-        run: python scripts/public_safety_check.py .
-      - name: Advance exactly one provider phase
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
-          ELECTROVERSE_PREJOIN_CAP: "1"
-          ELECTROVERSE_PREJOIN_PRIORITY_IDS: "2937266"
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_electroverse_scheduled.py --cron "$SLOT" --out "$RUNNER_TEMP/ev"
-      - name: Verify retained state
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/ev/result/state"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-electroverse-cycle-state
-          path: ${{ runner.temp }}/ev/result/state
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain phase result
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: electroverse-cycle-proof
-          path: ${{ runner.temp }}/ev/result/result.json
-          if-no-files-found: error
-          retention-days: 30
-
-  electroverse-admission:
-    needs: [electroverse-cycle]
-    if: always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && needs.electroverse-cycle.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 74dfd7caf170bad1d083ecca9fbdabd7d26f3be1
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-      - name: Admit only complete current generations and offline overlay
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SLOT: ${{ github.event.schedule }}
-        run: python scripts/v9_electroverse_admission.py --cron "$SLOT" --out "$RUNNER_TEMP/ev-admission"
-      - name: Safety check and expose admission decisions
-        id: safe
-        run: |
-          python scripts/public_safety_check.py "$RUNNER_TEMP/ev-admission"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"ev-admission/result/admission.json"
-          rows=json.loads(p.read_bytes())["rows"]
-          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
-              for sid in ("FR:electroverse_full","FR:electroverse_daily","FR:electroverse_overlay"): print(sid.replace(":","_")+"="+rows.get(sid,{}).get("status","absent"),file=f)
-          PY
-      - name: Retain admission proof
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-electroverse-admission-proof
-          path: |
-            ${{ runner.temp }}/ev-admission/result/admission.json
-            ${{ runner.temp }}/ev-admission/provenance.json
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain validated FR:electroverse_full
-        if: steps.safe.outputs.FR_electroverse_full == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_electroverse_full
-          path: |
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_full/manifest.json
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_full/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain validated FR:electroverse_daily
-        if: steps.safe.outputs.FR_electroverse_daily == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_electroverse_daily
-          path: |
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_daily/manifest.json
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_daily/objects
-          if-no-files-found: error
-          retention-days: 30
-      - name: Retain validated FR:electroverse_overlay
-        if: steps.safe.outputs.FR_electroverse_overlay == 'ok'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-collection-FR_electroverse_overlay
-          path: |
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_overlay/manifest.json
-            ${{ runner.temp }}/ev-admission/result/collections/FR_electroverse_overlay/objects
           if-no-files-found: error
           retention-days: 30
 
@@ -1441,97 +988,3 @@ jobs:
         if: always()
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
 
-  prepare-import-inputs:
-    needs: [collect, import, direct-evidence, reve, fx, reviewed-renewal, electric55-renewal, global-qualified-renewal, kilowatt-chain, restored-national-direct, fixed-core-renewal, independent-residual-renewal, waat-same-run-chain, fixed-watch-renewal, belib-last-good-renewal, electroverse-cycle, electroverse-admission, electra-residual-audit, atlante-unified-renewal, uk-native-renewal]
-    if: always() && !cancelled() && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: e67599bf0f00735285c7bb7c3c0676dc08ef9047
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Prepare verified inputs from completed jobs in this run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python scripts/v9_same_run_import_and_groups.py --out "$RUNNER_TEMP/inputs"
-      - name: Verify safe receipts
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/inputs"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-prepared-import-inputs
-          path: ${{ runner.temp }}/inputs
-          if-no-files-found: error
-          retention-days: 30
-
-  derive-import-candidates:
-    needs: prepare-import-inputs
-    if: always() && !cancelled() && needs.prepare-import-inputs.result == 'success' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
-    concurrency:
-      group: v9-derived-candidate-state
-      cancel-in-progress: false
-      queue: max
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: 1f8034cff450b6f2cdc7da5d56572168bdc3d42d
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Derive verified aggregate and operator candidates
-        env:
-          GH_TOKEN: ${{ github.token }}
-          STATE_SEED: '{"runId":46740291347,"headSha":"92222b22d6878b4260b25ccfffb385f9ef2514fa","artifactId":15539210378,"sha256":"4f4ecd6b72e08178e4ae7876410f183c5f4568823f0b0f7929a816698b83db03","bytes":15956425}'
-        run: python -m scripts.v9_g2_recurring_derived --out "$RUNNER_TEMP/derived"
-      - name: Verify safe output
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/derived"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-derived-candidate-state
-          path: ${{ runner.temp }}/derived
-          if-no-files-found: error
-          retention-days: 30
-
-  import-canonical-candidates:
-    needs: derive-import-candidates
-    if: always() && !cancelled() && needs.derive-import-candidates.result == 'success' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.run_attempt == 1
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          ref: a4b8044ae6ac4581a67462ab3a3fb9e49b689254
-          persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: '3.11'
-      - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
-      - name: Validate exact canonical imports in isolated receiver
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -m scripts.v9_g2_general_import --out "$RUNNER_TEMP/canonical-imports"
-      - name: Verify safe output
-        run: python scripts/public_safety_check.py "$RUNNER_TEMP/canonical-imports"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: tcc-v9-isolated-canonical-imports
-          path: ${{ runner.temp }}/canonical-imports
-          if-no-files-found: error
-          retention-days: 30

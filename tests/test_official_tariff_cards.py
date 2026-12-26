@@ -46,6 +46,16 @@ class Cards(unittest.TestCase):
         self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
         self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
 
+    def test_qwello_exact_points(self):
+        prices = [(p["prices"]["direct"], p["evses"]) for p in parse("qwello_fr")["points"]]
+        self.assertIn({"kwh": .3, "late": [{"afterMinutes": 0, "eurPerMinute": .02, "nightCap": {"eur": 3.6, "from": "21:00", "to": "07:00"}}]}, [p for p, _ in prices])
+        self.assertIn({"kwh": .12}, [p for p, _ in prices])
+        self.assertTrue(all(code.startswith("FRQWC") for _, codes in prices for code in codes))
+        self.assertIn({"kwh": .59, "perMinute": .02}, [p["prices"]["direct"] for p in parse("qwello_de")["points"]])
+        for old, new in (('"gracePeriodMinutes": 0', '"gracePeriodMinutes": 5'), ('"maxCostTime"', '"maxCost"'), ("FRQWC", "FRXXX"), ('"currency": "EUR"', '"currency": "GBP"')):
+            with self.subTest(new), self.assertRaises(ValueError):
+                parse("qwello_fr", PAGES["qwello_fr"].replace(html.escape(old), html.escape(new)))
+
     def test_every_public_network_page_is_read(self):
         for key in cards.networks.CARDS:
             with self.subTest(key):
@@ -121,6 +131,8 @@ class Cards(unittest.TestCase):
         def read(url, language):
             if "enel.it" in url:
                 raise OSError("refused")
+            if url == cards.networks.QWELLO:
+                return html.unescape(PAGES["qwello_fr"]).encode()
             if url in drawn:
                 return drawn[url].encode()
             return by_url[url]
