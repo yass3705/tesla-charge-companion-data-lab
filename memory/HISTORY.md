@@ -10,7 +10,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - Demande de Yassine : avec une heure d'arrivée et une heure de départ, voir le niveau de batterie obtenu.
 - [Production #353](https://github.com/yass3705/tesla-charge-companion-production/pull/353) : « 63 % de batterie au départ de la borne » à côté des km récupérés. Une charge coupée par l'heure de départ n'est jamais arrondie jusqu'à sa cible. Chaque puissance affiche aussi son propre niveau. Aucun prix modifié.
 - Constat : certaines prises de 50 ou 150 kW sont déclarées en courant alternatif dans l'IRVE ; la voiture y est limitée à sa puissance AC (11 kW par défaut).
-- **Vérification** : publication en cours au moment de cette note (#353).
+- **Vérification** : en ligne par la reconstruction globale 51988627103 ; contrôle du vrai site 51989241852 réussi.
 
 ## 2026-12-26 — Même tarif, deux prix dans une carte
 
