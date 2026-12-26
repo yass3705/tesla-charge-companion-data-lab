@@ -43,6 +43,8 @@ def metres(a, b):
 
 def rows(body):
     doc = json.loads(body)
+    if isinstance(doc, dict) and doc.get("status") == "NO_RESULTS":
+        return []
     if not isinstance(doc, dict) or doc.get("status") != "OK":
         raise ValueError(f"unexpected answer: {str(doc)[:200]}")
     data = doc.get("data") or []
