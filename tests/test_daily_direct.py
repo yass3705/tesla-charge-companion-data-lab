@@ -121,13 +121,16 @@ class Daily(unittest.TestCase):
 
         def call(name, secret):
             asked.append(name)
-            return (404, "") if name == "FRALLEGO000001" else (200, json.dumps(body))
+            # A partner's site: priced when it bears Allego's own code, never under another operator's.
+            return (404, "") if name == "FRALLEGO000001" else (200, json.dumps({**body, "isOwnNetwork": name not in ("FRALLEGO000002", "FREVCE90000012")}))
         with mock.patch.object(d, "register", return_value=rows), mock.patch.object(dxp, "capture_public_client_key", return_value="k"), mock.patch.object(dxp, "candidate_ids"), mock.patch.object(dxp, "call_dxp", call):
             files, primary, report = d.allego(None, None)
         self.assertEqual((asked.count("FREVCE9000001"), asked.count("FREVCE90000011"), len(asked)), (1, 0, 3002))
         self.assertEqual(report["families"]["FREVCE"], {"priced": 2, "DC 0.59 + 0.248/min": 2})
         doc = json.loads(d.gzip.decompress(files[primary]))
         self.assertEqual(sum(len(s["evses"]) for s in doc["stations"]), 3002)
+        partner = [e for s in doc["stations"] for e in s["evses"] if e.get("partnerSite")]
+        self.assertEqual([(e["evseId"], e["rankableDirect"]) for e in partner], [("FRALLEGO0000021", True)])
         self.assertEqual(d.allego_names("FRALLEGO800040P1"), ["FRALLEGO800040", "FRALLEGO800040P1"])
         with mock.patch.object(d, "register", return_value=rows), mock.patch.object(dxp, "capture_public_client_key", return_value="k"), mock.patch.object(dxp, "candidate_ids"), mock.patch.object(dxp, "call_dxp", return_value=(403, "")):
             with self.assertRaises(d.Stop):
