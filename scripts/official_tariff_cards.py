@@ -596,8 +596,14 @@ def words_of(key, url, raw, read):
     return page
 
 
-def fetch(url, language):
-    for wait in (3, 10, None):
+LAST = {}  # host: when it was last asked. Several networks share one website, which answers 503 to a burst.
+
+
+def fetch(url, language, pause=6):
+    host = urllib.parse.urlsplit(url).netloc
+    for wait in (3, 45, None):
+        time.sleep(max(0, min(pause, LAST.get(host, -pause) + pause - time.monotonic())))
+        LAST[host] = time.monotonic()
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45) as stream:
                 raw = stream.read(CAP + 1)
