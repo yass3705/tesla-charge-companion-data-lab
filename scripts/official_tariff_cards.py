@@ -544,7 +544,7 @@ CARDS = {
     "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
     "totalenergies_promo_fr": ("https://chargeplus.totalenergies.com/fr/op-prix-en-baisse-recharge-electrique/", totalenergies_promo_fr),
     "totalenergies_zen_fr": ("https://chargeplus.totalenergies.com/fr/optionzen/", totalenergies_zen_fr),
-    **{f"allego_{key}": ("https://www.allego.eu/fr/tarifs/", allego(country)) for key, country in {"fr": "France", "be": "Belgium", "nl": "Netherlands", "de": "Germany", "it": "Italy", "es": "Spain"}.items()},
+    **{f"allego_{key}": ("https://www.allego.eu/pricing/?lang=en", allego(country)) for key, country in {"fr": "France", "be": "Belgium", "nl": "Netherlands", "de": "Germany", "it": "Italy", "es": "Spain"}.items()},
     "interparking_be": ("https://www.interparking.be/fr/charging/", interparking_be),
     "totalenergies_nl": ("https://totalenergies.nl/elektrisch-rijden/vind-laadpunt", totalenergies_nl),
     "totalenergies_gb": ("https://chargingservices.totalenergies.com/en/home/united-kingdom", totalenergies_gb),
