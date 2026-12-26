@@ -262,7 +262,11 @@ def allego(legacy, work):
     for codes, (name, status, body) in zip(order, answers):
         dxp.candidate_ids, dxp.call_dxp = (lambda _: [name]), (lambda *_: (status, body))
         for code in codes:
-            evse = rules.normalize_evse(dxp.resolve_evse(points[code], secret))
+            evse = dxp.resolve_evse(points[code], secret)
+            if code.startswith("FRALLEGO") and evse.get("isOwnNetwork") is False:
+                # Run by Allego under its own code for a partner's site: the application's price is the operator's own.
+                evse.update(isOwnNetwork=None, partnerSite=True)
+            evse = rules.normalize_evse(evse)
             evses.append(evse)
             family = families.setdefault(re.match(r"FR[A-Z]+", code)[0], Counter())
             family["priced" if evse["rankableDirect"] else evse["blockingReason"]] += 1
