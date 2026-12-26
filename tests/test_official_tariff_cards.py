@@ -60,10 +60,17 @@ class Cards(unittest.TestCase):
         self.assertEqual((price("ouestcharge_fr", "AC", 22.1, zone="29"), price("ouestcharge_fr", "DC", 180, zone="35")),
                          ({"kwh": .4, "sessionFee": 1}, {"kwh": .55, "sessionFee": 1, "late": [{"afterMinutes": 60, "eurPerMinute": .2, "maximumEur": 50}]}))
         self.assertEqual((price("morbihan_fr", "AC", 18)["perMinute"], price("morbihan_fr", "DC", 180, "abonnement")["late"][0]["afterMinutes"], price("rouen_fr", "DC", 90.4)["kwh"]), (.025, 240, .65))
-        self.assertEqual((price("aube_fr", "AC", 18), parse("vianeo_max_fr")), ({"kwh": .5, "unitWh": 6000}, {"pricePerKwh": .33, "monthlyEur": 9.99}))
+        self.assertEqual(price("aube_fr", "AC", 18), {"kwh": .5, "unitWh": 6000})
         self.assertEqual([price("reveo_fr", kind, power, zone=zone)["kwh"] for zone, kind, power in (("09 11 48 65", "AC", 22.1), ("09 11 48 65", "AC", 43.5), ("66", "DC", 25), ("09 11 48 65", "DC", 25), ("34", "AC", 22.1), ("46", "DC", 53), ("12", "DC", 50))], [.4, .55, .46, .55, .4, .59, .5])
         self.assertEqual(price("reveo_fr", "AC", 22, "abonnement", "12")["late"], [{"afterMinutes": 180, "eurPerMinute": .075, "from": "07:00", "to": "22:00"}])
         self.assertEqual(price("reveo_fr", "AC", 22, zone="12")["late"][0]["afterMinutes"], 120)
+        self.assertEqual([(h["from"], h["kwh"]) for h in price("tarnais_fr", "DC", 96)["hours"]], [("07:00", .55), ("21:00", .38)])
+        self.assertEqual((price("aqui_fr", "DC", 180, "abonnement")["kwh"], price("te53_fr", "DC", 43.2), price("te61_fr", "AC", 18)), (.49, {"kwh": .87, "sessionFee": 2}, {"kwh": .46, "perMinute": .03}))
+        self.assertEqual([price("regard_fr", "AC", 22.1, who)["late"][0]["afterMinutes"] for who in ("direct", "abonnement")], [120, 180])
+        self.assertEqual((price("modulo_fr", "DC", 24), price("modulo_fr", "DC", 150)["kwh"]), ({"kwh": .4, "late": [{"afterMinutes": 120, "eurPerMinute": .07, "from": "08:00", "to": "20:00"}]}, .5))
+        self.assertEqual((price("alterbase_fr", "AC", 18), price("alterbase_fr", "DC", 50, "abonnement")), ({"kwh": .528, "sessionFee": .996}, {"kwh": .528}))
+        self.assertEqual([round(f["eurPerMinute"] * 60, 4) for f in price("larecharge_fr", "AC", 22, "abonnement")["late"]], [5.7, 1.425])
+        self.assertEqual([price("grandlyon_fr", "DC", 100, who)["kwh"] for who in ("direct", "standard", "frequence")], [.55, .5, .4])
 
     def test_linked_documents_are_read_with_the_page(self):
         url, _ = cards.CARDS["totalenergies_promo_fr"]
@@ -86,8 +93,9 @@ class Cards(unittest.TestCase):
                               ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
                               ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("mobive_fr", "2h30", "2h"), ("mobisdec_fr", "depuis 15min", "depuis 5min"), ("echarge50_fr", "De 8h à 20h", "De 7h à 20h"),
                               ("ouestcharge_fr", "les premières 45 min", "les premières 30 min"), ("morbihan_fr", "plus de 8h", "plus de 6h"), ("te80_fr", "19h et 9h", "20h et 8h"), ("rouen_fr", "30 min gratuites", "15 min gratuites"),
-                              ("ardenne_fr", "/ heure", "/ minute"), ("aube_fr", "6kWh", "5kWh"), ("sdehg_fr", "4 h de", "3 h de"), ("vianeo_max_fr", "l’ensemble", "une partie"), ("ecocharge77_fr", "4a41", "5a41"), ("volti_fr", "e823", "f823"),
-                              ("evadea_fr", "268f", "368f"), ("syder_fr", "64c9", "74c9"), ("sey_fr", "01 mars 2026", "01 mars 2027"), ("soregies_fr", "linked document", "document"), ("reveo_fr", "Au-delà de 2 h", "Au-delà de 3 h"), ("reveo_fr", "[region 48 tarifs-bes]", "[region 48 tarifs-po]"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
+                              ("ardenne_fr", "/ heure", "/ minute"), ("aube_fr", "6kWh", "5kWh"), ("sdehg_fr", "4 h de", "3 h de"), ("ecocharge77_fr", "4a41", "5a41"), ("volti_fr", "e823", "f823"),
+                              ("evadea_fr", "268f", "368f"), ("syder_fr", "64c9", "74c9"), ("sey_fr", "01 mars 2026", "01 mars 2027"), ("soregies_fr", "linked document", "document"), ("reveo_fr", "Au-delà de 2 h", "Au-delà de 3 h"), ("reveo_fr", "[region 48 tarifs-bes]", "[region 48 tarifs-po]"), ("tarnais_fr", "de 4h", "de 5h"), ("aqui_fr", "Entre 7h", "Entre 8h"), ("te53_fr", "50 kW", "43 kW"), ("regard_fr", "de 2h", "de 3h"),
+                              ("modulo_fr", "entre 20h", "entre 21h"), ("alterbase_fr", "Pour chaque session", "Par kWh"), ("te61_fr", "la minute", "l’heure"), ("larecharge_fr", "De 7h00", "De 8h00"), ("grandlyon_fr", "45 min", "60 min"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
                               ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):

@@ -196,12 +196,6 @@ def sdehg_fr(t):
     return network([tier("AC", 0, 22.2, direct=terms(kwh, sessionFee=start, late=[late(240, hour / 60)]))])
 
 
-def vianeo_max_fr(t):
-    kwh, monthly = fill("{} € / kWh Sur toutes les bornes ENGIE Vianeo en France {} € / mois", t)
-    say(t, "Sur certaines stations un prix à la minute peut également s'appliquer", "valable sur l'ensemble du réseau ENGIE Vianeo en France")
-    return {"pricePerKwh": terms(kwh)["kwh"], "monthlyEur": monthly}
-
-
 def ecocharge77_fr(t):
     picture(t, "4a4105045ee5625a5d3d08ad260a5a3a08b871c637568e3e70372ed065459078")
     say(t, "Ces tarifs ne s'appliquent qu'aux usagers utilisant un badge Ecocharge77, l'application mobile Ecocharge77, la recharge par QR Code ou leur carte bancaire")
@@ -324,6 +318,97 @@ def reveo_fr(t):
     return network({"09 11 48 65": bes, "66": po, "34": herault, "46": lot, "12": aveyron}, abonnement={"monthlyEur": 1.5})
 
 
+def tarnais_fr(t):
+    normal, minute, night, free, fast, fast_night, fast_minute, top, top_night, top_minute = fill(
+        "STATION NORMALE (jusqu'à 22kW) Coût au kWh de jour Entre 7h et 21h {} €/kWh Coût à la minute de jour¹ Entre 7h et 21h Au-delà de 4h de connexion {}€/min Coût au kWh de nuit Entre 21h et 7h {}€/kWh "
+        "Coût à la minute de nuit¹ Entre 21h et 7h {}€/min STATION RAPIDE (jusqu'à 50kW) Coût au kWh de jour Entre 7h et 21h {}€/kWh Coût au kWh de nuit Entre 21h et 7h {}€/kWh Coût à la minute Au-delà de 1h de connexion {}€/min "
+        "STATION HAUTE PUISSANCE (au-delà de 50 kW) Coût au kWh de jour Entre 7h et 21h {}€/kWh Coût au kWh de nuit Entre 21h et 7h {}€/kWh Coût à la minute Au-delà de 45 min de connexion {}€/min", t.replace("KWh", "kWh"))
+    if free:
+        raise ValueError("Tarn: a night fee")
+    hours = lambda day, dark: [{"from": "07:00", "to": "21:00", **terms(day)}, {"from": "21:00", "to": "07:00", **terms(dark)}]
+    quick = terms(hours=hours(fast, fast_night), late=[late(60, fast_minute)])
+    # Alternating current declared between 22 and 43 kW is the power of the whole station: neither class is proven.
+    return network([tier("AC", 0, 22.2, direct=terms(hours=hours(normal, night), late=[late(240, minute, "07:00", "21:00")])), tier("AC", 42, 44, direct=quick), tier("DC", 22.2, 50.5, direct=quick),
+                    tier("DC", 50.5, 400, direct=terms(hours=hours(top, top_night), late=[late(45, top_minute)]))])
+
+
+def aqui_fr(t):
+    member, other, m_late, o_late, f_member, f_other, fm_late, fo_late = fill(
+        "STATION NORMALE (JUSQU'À 22 kW AC) Coût au kWh {}€/kWh {}€/kWh Coût à la minute Entre 7h et 22h +{}€/min Au-delà de 3h de connexion +{}€/min Au-delà de 2h de connexion STATION RAPIDE (JUSQU'À 180 kW DC) "
+        "Coût au kWh {}€/kWh {}€/kWh Coût à la minute +{}€/min Au-delà de 45min de connexion +{}€/min Au-delà de 45min de connexion", t)
+    say(t, "Avec l'offre préférentielle en € TTC Tarifs public en € TTC")
+    day = ("07:00", "22:00")
+    return network([tier("AC", 0, 22.2, direct=terms(other, late=[late(120, o_late, *day)]), abonnement=terms(member, late=[late(180, m_late, *day)])),
+                    tier("DC", 0, 180, direct=terms(f_other, late=[late(45, fo_late)]), abonnement=terms(f_member, late=[late(45, fm_late)]))],
+                   abonnement={"monthlyEur": fill("Pour {}€ TTC par mois , l'abonnement AQUÍ vous permet de bénéficier de tarifs préférentiels", t)[0]})
+
+
+def te53_fr(t):
+    """Registered drivers pay no fee per charge, but the page does not say what registering costs: left out."""
+    _, n_fee, normal, _, f_fee, fast, _, s_fee, top = fill("Type de bornes Tarif inscrits (abonné) Tarif non-inscrits (TTC) STATION NORMALE (jusqu'à 22 kW) {} €/kWh {} € + {} €/kWh TTC STATION RAPIDE (jusqu'à 50 kW) "
+                                                           "{} €/kWh {} € + {} €/kWh TTC SUPER CHARGEURS (180 kW) {} €/kWh {} € + {} €/kWh TTC", t)
+    return network([tier("AC", 0, 22.2, direct=terms(normal, sessionFee=n_fee)), tier("DC", 0, 50, direct=terms(fast, sessionFee=f_fee)), tier("DC", 179, 181, direct=terms(top, sessionFee=s_fee))])
+
+
+def regard_fr(t):
+    row = lambda name, when: f"{name} {{}}€/kWh {{}}€/kWh + {{}}€/min {when[0]} + {{}}€/min {when[1]} "
+    twice = lambda words: (words, words)
+    values = fill("Abonnés Non abonnés " + row("Borne longue durée Limitée a 6h", twice("au delà de 6h de connexion")) + row("Borne longue durée Limitée a 10h", twice("au delà de 10h de connexion"))
+                  + row("Borne normale", ("entre 7h et 22h et au delà de 3h de connexion", "entre 7h et 22h et au delà de 2h de connexion")) + row("Borne rapide jusqu'à 50kW", twice("au delà de 1h de connexion"))
+                  + row("Borne rapide > 50kW", twice("au delà de 45mins de connexion")), t)
+    price = lambda i, who, wait, *day: terms(values[4 * i + who], late=[late(wait, values[4 * i + 2 + who], *day)])
+    # The long-stay stations are slow ones that nothing names: slow points carry no price.
+    return network([tier("AC", 15, 22.2, direct=price(2, 1, 120, "07:00", "22:00"), abonnement=price(2, 0, 180, "07:00", "22:00")),
+                    *(tier(kind, a, b, direct=price(i, 1, wait), abonnement=price(i, 0, wait)) for kind, a, b, i, wait in (("AC", 42, 50, 3, 60), ("DC", 0, 50, 3, 60), ("DC", 50, 400, 4, 45)))],
+                   abonnement={"monthlyEur": fill("Abonnement {}€/mois Profitez de réductions", t)[0]})
+
+
+def modulo_fr(t):
+    """The price after a free registration. Without it the page gives the energy but not the late fee."""
+    ac, ac_late, _, dc, dc_late, _, fast, fast_late, _ = fill(
+        "Points de charge jusqu'à 25kW en courant alternatif (Type 2, prise EF)* {}€ / kWh + {}€ / minute au-delà de 4h de session ({}€/h) Points de charge jusqu'à 25kW en courant continu (CCS, Chademo)* {}€ / kWh "
+        "+ {}€ / minute au-delà de 2h de session ({}€/h) Points de charge entre 26kW et 200kW en courant continu (CCS, Chademo)* {}€ / kWh + {}€ / minute au-delà de 1h de session ({}€/h)", t)
+    say(t, "Les abonnés MODULO ne paient pas les €/min de dépassement de session la nuit entre 20h et 8h sur les points de charges jusqu'à 25kW", "Inscription gratuite, sans frais mensuels à ce jour",
+        "certains territoires ont un tarif de nuit : c'est le cas dans la Marne, avec le tarif jour/nuit, ainsi qu'à Épinal et Gérardmer, avec les heures creuses")
+    return network([tier("AC", 0, 25, direct=terms(ac, late=[late(240, ac_late, "08:00", "20:00")])), tier("DC", 0, 25, direct=terms(dc, late=[late(120, dc_late, "08:00", "20:00")])),
+                    tier("DC", 26, 200, direct=terms(fast, late=[late(60, fast_late)]))])
+
+
+def alterbase_fr(t):
+    t = re.sub(r"(\d)\.(\d)", r"\1,\2", t)
+    grid = "en mode de recharge AC < 24 kW : {}€ TTC/kWh%s en mode de recharge DC < 24 kW : {}€ TTC/kWh%s en mode de recharge DC > 25 kW : {}€ TTC/kWh%s "
+    member = fill("Sur les bornes du réseau AlterBase, le coût de la recharge : " + grid % ("", "", ""), t)
+    *other, fee = fill("Le coût de la recharge : " + grid % ("*", "*", "*") + "Pour chaque session de recharge, {} € TTC* sera facturé en plus du montant de la recharge", t)
+    return network([tier(*band, direct=terms(other[i], sessionFee=fee), abonnement=terms(member[i])) for i, band in enumerate((("AC", 0, 23.9), ("DC", 0, 23.9), ("DC", 25, 400)))],
+                   abonnement={"annualEur": fill("Le montant de l'abonnement est de {}€ TTC par an", t)[0]})
+
+
+def te61_fr(t):
+    minute, normal, fast_minute, fast = fill("Borne accélérée (22 kVA) Borne rapide (50 kVA) et borne très haute puissance (160 kVA) {}€ la minute et {}€ du kWh {}€ la minute et {}€ du kWh", t)
+    quick = terms(fast, perMinute=fast_minute)
+    return network([tier("AC", 0, 22.2, direct=terms(normal, perMinute=minute)), tier("AC", 42, 50, direct=quick), tier("DC", 21, 160, direct=quick)])
+
+
+def larecharge_fr(t):
+    row = "Facturé à la minute De 7h00 à 22h00 {} € TTC/heure De 22h00 à 7h00 {} € TTC/heure "
+    *hourly, cap = fill("Bornes lentes (jusqu'à 3 kW) " + row + "Bornes normales (jusqu'à 7 kW) " + row + "Bornes accélérées (jusqu'à 22 kW) " + row
+                        + "Tarif au temps de branchement indépendant de l'énergie effectivement délivrée. Plafond de transaction : {} € TTC ATTENTION : le tarif est identique quelle que soit la prise utilisée ou la puissance réelle de recharge", t)
+    yearly, less = fill("Abonnement annuel {}€ TTC par an Bénéficiez de {} % de remise sur les tarifs affichés sur les bornes", t)
+    stay = lambda i, rate: terms(late=[late(0, hourly[2 * i] * rate / 60, "07:00", "22:00"), late(0, hourly[2 * i + 1] * rate / 60, "22:00", "07:00")], maximum=cap)
+    # A socket declared at 3,7 kW is between two classes.
+    return network([tier("AC", a, b, direct=stay(i, 1), abonnement=stay(i, 1 - less / 100)) for i, (a, b) in enumerate(((0, 3.2), (3.8, 7.5), (10.9, 22.2)))], abonnement={"annualEur": yearly})
+
+
+def grandlyon_fr(t):
+    """Slower stations are billed by the hour in the day and by a package at night that the pricing engine cannot count: left out."""
+    row = lambda name: name + (" {}€ /kWh +{}€/min après 45 min" * 3) + " "
+    # The day and the night tables give the same prices.
+    values = fill(row("Stations jusqu'à 50 kW") + row("Stations 100 kW et plus"), t)
+    who = lambda i: {name: terms(values[i + 2 * j], late=[late(45, values[i + 2 * j + 1])]) for j, name in enumerate(("direct", "standard", "frequence"))}
+    monthly = lambda name: {"monthlyEur": fill(f"Abonnement {name} Abonnement à {{}}€ TTC / mois", t)[0]}
+    return network([tier("AC", 42, 50, **who(0)), tier("DC", 30, 50, **who(0)), tier("DC", 99, 400, **who(6))], standard=monthly("Standard"), frequence=monthly("Fréquence"))
+
+
 SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 CARDS = {
@@ -337,7 +422,6 @@ CARDS = {
     "ardenne_fr": ("https://ardenne-metropole.fr/bornes-de-recharge/", ardenne_fr),
     "aube_fr": ("https://chargelec.sde-aube.fr/", aube_fr),
     "sdehg_fr": ("https://www.sdehg.fr/mobilite-electrique/", sdehg_fr),
-    "vianeo_max_fr": ("https://www.engie-vianeo.com/abonnement-recharge-voiture-electrique/", vianeo_max_fr),
     "ecocharge77_fr": ("https://ecocharge77.fr/tarifs/", ecocharge77_fr),
     "volti_fr": ("https://volti.fr/tarifs/", volti_fr),
     "evadea_fr": ("https://www.e-vadea.fr/fr/tarifs", evadea_fr),
@@ -345,6 +429,15 @@ CARDS = {
     "sey_fr": ("https://www.sey78.fr/activites-du-sey/les-bornes-de-recharge", sey_fr),
     "soregies_fr": ("https://www.soregies.fr/grille-tarifaire/", soregies_fr),
     "sigeif_fr": ("https://www.sigeif.fr/comment-et-ou-recharger-votre-vehicule-electrique", sigeif_fr),
+    "tarnais_fr": ("https://alizecharge.com/partenaires/le-plein-tarnais/", tarnais_fr),
+    "aqui_fr": ("https://aqui.alizecharge.com/offres-tarifs/", aqui_fr),
+    "te53_fr": ("https://te53.alizecharge.com/", te53_fr),
+    "regard_fr": ("https://regard-charge.fr/tarifs", regard_fr),
+    "modulo_fr": ("https://modulo-energies.fr/abonnement-bornes-de-recharge-usagers/", modulo_fr),
+    "alterbase_fr": ("https://www.seolis.net/alterbase/nos-tarifs/", alterbase_fr),
+    "te61_fr": ("https://te61.fr/mobilite-durable/bornes-de-recharge/", te61_fr),
+    "larecharge_fr": ("https://www.evzen.com/fr/reseau-larecharge", larecharge_fr),
+    "grandlyon_fr": ("https://grandlyon.izivia.com/", grandlyon_fr),
     "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
 }
 # Pictures and documents that hold the prices, read by their digest.
