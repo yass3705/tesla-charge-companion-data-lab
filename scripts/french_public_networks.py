@@ -6,6 +6,7 @@ unitWh, perMinute (every connected minute), sessionFee, late (after a number of 
 between two hours), hours (other energy prices between two hours), idle (after charging), maximum.
 A sentence of the page is a literal template with price slots: another price is read, another sentence fails.
 """
+import datetime
 import json
 import re
 
@@ -445,6 +446,197 @@ def qwello(country, prefixes):
     return read
 
 
+dots = lambda t: re.sub(r"(\d)\.(\d)", r"\1,\2", t)
+hourly = lambda rate: round(rate / 60, 6)
+
+
+def lidl_fr(t):
+    """Bank card or QR code at the charger. The price of the application is kept apart."""
+    grid = "Sur une borne de type AC : {}€ par kW/h* Sur une borne de type DC : {}€ par kW/h*"
+    ac, dc = fill("Terminaux de paiement par carte bancaire, carte de mobilité*, QR code : " + grid, t)
+    return network([tier("AC", 0, 44, direct=terms(ac)), tier("DC", 20, 400, direct=terms(dc))])
+
+
+def ilewatt_fr(t):
+    grid = "AC Jusqu'à 22kW Jour (8h - 23h) {}€ / kWh + frais d'inactivité {}€ / min* Nuit (23h - 8h) {}€ / kWh DC Jusqu'à 50kW {}€ / kWh + frais d'inactivité {}€ / min* DC Jusqu'à 200kW {}€ / kWh + frais d'inactivité {}€ / min* "
+    say(t, "Les frais d'inactivité s'appliquent dès que le véhicule est complètement chargé et tant qu'il reste branché")
+
+    def who(day, stay, night, slow, slow_stay, fast, fast_stay):
+        idle = {"graceMinutes": 0, "eurPerMinute": stay, "exempt": ["23:00", "08:00"]}
+        energy = {"kwh": day} if day == night else {"hours": [{"from": "08:00", "to": "23:00", "kwh": day}, {"from": "23:00", "to": "08:00", "kwh": night}]}
+        return terms(**energy, idle=idle), terms(slow, idle={"graceMinutes": 0, "eurPerMinute": slow_stay}), terms(fast, idle={"graceMinutes": 0, "eurPerMinute": fast_stay})
+    monthly, *member = fill("Abonnés : {}€/mois " + grid, t)
+    other, member = who(*fill("Visiteurs " + grid, t)), who(*member)
+    return network([tier(*band, direct=other[i], abonnement=member[i]) for i, band in enumerate((("AC", 0, 22.2), ("DC", 20, 50), ("DC", 50, 200)))], abonnement={"monthlyEur": monthly})
+
+
+def saemes_fr(t):
+    session, kwh = fill("Un QR Code présent sur chaque borne vous permet de payer sur un site internet dédié. Dans ce cas, les tarifs comprennent un coût de service à {}€ TTC et un coût de recharge de {}€ TTC par KWH", dots(t))
+    return network([tier("AC", 0, 22.2, direct=terms(kwh, sessionFee=session))])
+
+
+def easycharge_fr(t):
+    """The fee of the normal chargers is counted by started quarter within hours: the price is given without it."""
+    roaming = "Tarif opérateur de mobilité Selon le tarif fixé par l'opérateur de votre abonnement "
+    say(t, "Tout kWh et tout quart d'heure de post-charge entamés sont facturés", "* Le tarif post-charge ne s'applique pas la nuit de 22h à 8h pour les bornes de recharge normale")
+    energy, block = "Prix de la recharge {} € TTC / kWh ", "Forfait post-charge {} € TTC / 15min au bout de %s de branchement%s "
+    usual = fill("Tarifs Gap (05) Tarifs Grand-Chalon (71) Recharge normale jusqu'à 25 kW " + energy + block % ("4h", "*") + roaming + "Recharge rapide à partir de 50 kW et au-delà** " + energy + block % ("2h", ""), t)
+    gap = fill("Tarifs spécifiques Gap (05) Recharge normale jusqu'à 25 kW " + energy + roaming + "Recharge rapide entre 50 kW et 100 kW* " + energy
+               + "Forfait post-charge {} € TTC / min au bout de 120min de branchement (applicable entre 8h et 20h) " + roaming + "Recharge ultra rapide 120 kW et plus* " + energy
+               + "Forfait post-charge {} € TTC / min au bout de 60min de branchement (applicable 24h/24)", t)
+    chalon = fill("Tarifs spécifiques Grand-Chalon (71) Recharge normale jusqu'à 25 kW " + energy + block % ("4h", "**") + roaming + "Recharge rapide entre 50 kW et au-delà* " + energy + block % ("2h", ""), t)
+
+    def zone(normal, _, fast, quarter):
+        quick = terms(fast, startedKwh=True, late=[{**late(120, round(quarter / 15, 6)), "stepMinutes": 15}])
+        return {"normal station": [tier("AC", 0, 25, direct=terms(normal, startedKwh=True, afterUnknown=True)), tier("DC", 0, 25, direct=terms(normal, startedKwh=True, afterUnknown=True))],
+                "fast station": [tier("AC", 0, 50, direct=quick), tier("DC", 49, 400, direct=quick)]}
+    out = {f"{name}, {kind}": tiers for name, values in (("usual", usual), ("71", chalon)) for kind, tiers in zone(*values).items()}
+    mid, high = terms(gap[1], startedKwh=True, late=[late(120, gap[2], "08:00", "20:00")]), terms(gap[3], startedKwh=True, late=[late(60, gap[4])])
+    out["05, normal station"] = [tier(kind, 0, 25, direct=terms(gap[0], startedKwh=True)) for kind in ("AC", "DC")]
+    return network({**out, "05, fast station": [tier("DC", 49, 100, direct=mid), tier("DC", 119, 400, direct=high)]})
+
+
+def sydev_fr(t):
+    normal, *fast, ultra_start, ultra = fill("Sans abonnement à un opérateur : Borne de recharge normale : {} euro TTC / kWh Borne de recharge rapide : {} euros TTC par acte de charge + {} euro TTC / kWh "
+                                             "Super-chargeur : {} euros TTC par acte de charge + {} euro TTC / kWh", t)
+    quick = terms(fast[1], sessionFee=fast[0])
+    return network([tier("AC", 0, 22.2, direct=terms(normal)), tier("AC", 42, 51, direct=quick), tier("DC", 49, 51, direct=quick), tier("DC", 140, 400, direct=terms(ultra, sessionFee=ultra_start))])
+
+
+def metropolis_fr(t):
+    slow, slow_stay, normal, stay, express, express_stay, town_day, town_night, beside = fill(
+        "Tarification post charge Après 10min sans charge 3,7kW {}€/kWh {}€/min¹² 3,7 à 22–25kW {}€/kWh {}€/min¹²³ 180kW (Express) {}€/kWh {}€/min ¹ {} € / min sur la commune de Neuilly-sur-Seine en journée de 8h à 20h "
+        "² {} € / min sur la commune de Neuilly-sur-Seine la nuit de 20h à 8h ³ {} € / min sur les bornes 22 kW situées sur les stations ultra-rapides Express", dots(t))
+    monthly = fill("Tarif € TTC Tarifs publics 10 € par an {} € par mois Facturation de la recharge", dots(t))[0]
+    member, public = fill("Recharges Express < 180 kW à {} € TTC / kWh (au lieu de {} €)", dots(t))
+    if public != express:
+        raise ValueError("Métropolis: two prices for the fast stations")
+    idle = lambda rate: {"graceMinutes": 10, "eurPerMinute": rate}
+    base = lambda a, b: [tier("AC", 0, 3.7, direct=terms(slow, idle=idle(a))), tier("AC", 3.7, 22.2, direct=terms(normal, idle=idle(b))), tier("DC", 20, 25.5, direct=terms(normal, idle=idle(b)))]
+    # In Neuilly the fee after charging changes with the hour, after a grace the engine counts at one rate only.
+    away = {"kwh": normal, "afterUnknown": True}
+    return network({"all": base(slow_stay, stay),
+                    "Express": [tier("AC", 3.7, 22.2, direct=terms(normal, idle=idle(beside))), tier("DC", 99, 180, direct=terms(express, idle=idle(express_stay)), abonnement=terms(member, idle=idle(express_stay)))],
+                    "Neuilly": [tier("AC", 0, 3.7, direct=terms(slow, afterUnknown=True)), tier("AC", 3.7, 22.2, direct=terms(**away)), tier("DC", 20, 25.5, direct=terms(**away))]},
+                   abonnement={"monthlyEur": monthly})
+
+
+def labornebleue_fr(t, today=None):
+    """The page prints this year's grid and the next one: the day of the reading decides."""
+    today = today or datetime.date.today().isoformat()
+    if today >= "2027-01-01":
+        a, a_stay, b, b_stay, c, c_stay = fill("À partir du 1er janvier 2027 Tarifs TTC Puissance de la borne Tarif de la recharge Tarif du branchement Avantage abonnés Jusqu'à 22 kVA {} € TTC/kWh 60 minutes gratuites puis {} €/minute "
+                                               "Plafond de facturation à 12 € de 20h à 8h De 23 kVA à 49 kVA {} € TTC/kWh 60 minutes gratuites puis {} €/minute À partir de 50 kVA {} € TTC/kWh 30 minutes gratuites puis {} €/minute", t)
+        slow, mid, fast = (terms(x, late=[late(m, y)]) for x, y, m in ((a, a_stay, 60), (b, b_stay, 60), (c, c_stay, 30)))
+        return network([tier("AC", 0, 22.2, direct=slow), tier("DC", 0, 22, direct=slow), tier("DC", 23, 49, direct=mid), tier("DC", 49.9, 400, direct=fast)])
+    more = "* Tarif abonné + 1 €/h "
+    day, night, ac, ac_night, more_ac, more_night = fill("Jusqu'au 31 décembre 2026 Tarifs TTC - bornes AC Puissance Abonné Non abonné et en itinérance 8h - 20h 20h - 8h 3,7 kVA - 7,4 kVA {} €/h {} €/h " + more + "Jusqu'à 22 kVA {} €/h {} €/h " + more + "Supérieur à 22 kVA {} €/h {} €/h Tarif abonné + 1 €/h", t.replace("–", "-"))
+    say(t, "Tarification à l'heure (facturation à la minute)", "0,45 €/kWh 0,50 €/kWh Tarif additionnel après 30 min de charge (à la minute) 12 €/h 12 €/h")
+    stay = lambda a, b: terms(late=[late(0, hourly(a + 1))]) if a == b else terms(late=[late(0, hourly(a + 1), "08:00", "20:00"), late(0, hourly(b + 1), "20:00", "08:00")])
+    return network([tier("AC", 3.6, 7.6, direct=stay(day, night)), tier("AC", 7.6, 22.2, direct=stay(ac, ac_night)), tier("AC", 22.2, 44, direct=stay(more_ac, more_night)), tier("DC", 50, 400, direct=terms(.5, late=[late(30, .2)]))])
+
+
+def connectandgo(limit, below, above=None, monthly="3"):
+    """`limit`: kW between the two classes. A surcharge "without consumption" only counts the minutes after charging."""
+    def read(t):
+        t = re.sub("À partir dePuissance supérieure à 30 kW50kW", "Puissance supérieure à 30 kW", t)
+        basis, both = "Le prix dépend de l'énergie délivrée et du temps de branchement", " par kWh entamé et {} € par minute"
+        page = squeeze(t).replace(squeeze(basis) + ".", "").replace(squeeze(basis), "").replace("jusqu'à", "inférieureà").replace(".Puis", "Puis").replace(".Sur", "Sur").replace("minuteTarifs", "minute.Tarifs")
+        found = {}
+        for who, opening, start in (("direct", "SANS ABONNEMENT 0€ /mois et un prix de la charge selon l'usage Parfait pour démarrer ou pour un usage à la carte", "8h30"),
+                                    ("abonnement", f"AVEC ABONNEMENT {monthly}€ /mois et un prix de la charge selon l'usage Idéal pour une utilisation régulière", "9h")):
+            if squeeze(opening) not in page:
+                raise ValueError(f"connect&go: {who} not found")
+            piece = page.split(squeeze(opening), 1)[1].split("ABONNEMENT", 1)[0]
+            one = lambda template: fill(template, piece)
+            day = {"from": {"8h30": "08:30", "9h": "09:00"}[start], "to": "20:00"}
+            kwh, minute = one(f"De {start} à 20h : {{}} €" + both)
+            [dark] = one(f"De 20h à {start} : {{}} € par kWh entamé")
+            energy = {"startedKwh": True, "hours": [{**day, "kwh": kwh, "perMinute": minute}, {"from": day["to"], "to": day["from"], "kwh": dark}]}
+            fee = lambda pattern: re.search(pattern.replace(" ", ""), piece)
+            slow = fee(rf"(?:inférieure à {limit} ?kW, )?[aA]près (\d)h de branchement, 0,(\d\d) ?€ par minute sans consommation")
+            tiers = {below: terms(**energy, **({"late": [{**late(int(slow[1]) * 60, round(int(slow[2]) / 100, 2), day["from"], day["to"]), "phase": "idle"}]} if slow else {"afterUnknown": True}))}
+            if above:
+                values = fill(f"Puissance supérieure à {limit} kW {{}} €" + both, piece)
+                quick = fee(rf"supérieure à {limit} ?kW, après (1h30|1h) de branchement, 0,(\d\d) ?€ par minute(?: de branchement)? sans consommation")
+                if not quick:
+                    raise ValueError("connect&go: surcharge of the fast points")
+                everywhere = piece.count(squeeze(f"supérieure à {limit} kW, après")) == 2  # Printed with the night prices too.
+                tiers[above] = terms(values[0], startedKwh=True, perMinute=values[1], late=[{**late(90 if quick[1] == "1h30" else 60, round(int(quick[2]) / 100, 2), *(() if everywhere else (day["from"], day["to"]))), "phase": "idle"}])
+            found[who] = tiers
+        return network([tier(kind, over, up_to, **{who: found[who][over, up_to] for who in found}) for over, up_to in ([below] + ([above] if above else [])) for kind in ("AC", "DC")], abonnement={"monthlyEur": float(monthly)})
+    return read
+
+
+def simone_fr(t):
+    say(t, "** Nuit = 23h00 à 7h00")
+    grid = "Abonnés* Coût au kWh : {} €/kWh Coût après charge (facturé à la minute) : {} €/h Non abonnés Coût au kWh : {} €/kWh Coût après charge (facturé à la minute) : Jour : {} €/h Nuit** : {} €/h "
+    values = fill("Charge lente & normale (jusqu'à 22 kW) " + grid + "Charge rapide (supérieure à 23 kW) " + grid, t)
+    yearly = fill("Tarif préférentiel pour les abonnés Simone et larecharge ** Nuit = 23h00 à 7h00 Abonnez-vous pour {}€ TTC par an", t)[0]
+
+    def who(member, stay, other, day, night):
+        return {"direct": terms(other, idle={"graceMinutes": 0, "hours": [{"from": "07:00", "to": "23:00", "eurPerMinute": hourly(day)}, {"from": "23:00", "to": "07:00", "eurPerMinute": hourly(night)}]}),
+                "abonnement": terms(member, idle={"graceMinutes": 0, "eurPerMinute": hourly(stay)})}
+    return network([tier("AC", 0, 22.2, **who(*values[:5])), tier("DC", 23, 400, **who(*values[5:]))], abonnement={"annualEur": yearly})
+
+
+def ccvba_fr(t):
+    member, other, member_night, night, stay, other_stay, cap, other_cap, yearly = fill(
+        "A compter du 1er juin 2026 : Bornes AC (22kW) Abonnés* Non abonnés Journée (7h - 21h) {} €/kWh {} €/kWh Nuit (21h - 7h) {} €/kWh {} €/kWh Coût après charge (facturé à la minute) en journée (7h-21h) {} €/h {} €/h "
+        "Plafond de paiement {}€ {}€ Badge supplémentaire 11,00€ - * Tarif préférentiel pour les abonnés Simone et larecharge Abonnez-vous pour {}€ TTC par an", t.replace("–", "-"))
+    who = lambda day, dark, rate, most: terms(hours=[{"from": "07:00", "to": "21:00", "kwh": day}, {"from": "21:00", "to": "07:00", "kwh": dark}], idle={"graceMinutes": 0, "eurPerMinute": hourly(rate), "exempt": ["21:00", "07:00"]}, maximum=most)
+    return network([tier("AC", 0, 22.2, direct=who(other, night, other_stay, other_cap), abonnement=who(member, member_night, stay, cap))], abonnement={"annualEur": yearly})
+
+
+def wiiiz_fr(t):
+    """The normal chargers are billed by zones that no register gives."""
+    member, stay, other, other_stay, monthly = fill("Recharge rapide - DC (50 kW) Toutes les zones Abonnés Coût au kWh : {} €/kWh Coût après charge (facturé à la minute) : {} €/min Non abonnés Coût au kWh : {} €/kWh "
+                                                    "Coût après charge (facturé à la minute) : {} €/min Abonnez-vous pour {}€ TTC par mois", t.replace("–", "-"))
+    idle = lambda rate: {"graceMinutes": 0, "eurPerMinute": rate}
+    return network([tier("DC", 49, 51, direct=terms(other, idle=idle(other_stay)), abonnement=terms(member, idle=idle(stay)))], abonnement={"monthlyEur": monthly})
+
+
+def sowatt_fr(t):
+    kwh, = fill("Découvrir le prix sur les bornes Sowatt {} €/kWh en CB ou RFID* *Prix exprimé en TTC", t)
+    return network([tier(kind, 0, 400, direct=terms(kwh)) for kind in ("AC", "DC")])
+
+
+def leplein_fr(t):
+    """Every station of the list prints its own prices: they must be the same everywhere."""
+    say(t, "il n'y a ni abonnement ni frais cachés")
+    found = {"slow": set(re.findall(r"Éco ≥ 22 kW (0,\d\d) ?€ ?/ ?kWh", t)), "fast": set(re.findall(r"Rapide 50-100 kW (0,\d\d) ?€ ?/ ?kWh", t)), "ultra": set(re.findall(r"Ultra 300-400 kW (0,\d\d) ?€ ?/ ?kWh", t))}
+    if any(len(prices) != 1 for prices in found.values()) or not len(re.findall("Éco ≥ 22 kW", t)) == len(re.findall(r"Éco ≥ 22 kW 0,\d\d ?€ ?/ ?kWh", t)) >= 20:
+        raise ValueError(f"Le Plein: the stations no longer share one price: {found}")
+    slow, fast, ultra = (number(min(found[k])) for k in ("slow", "fast", "ultra"))
+    return network([tier("AC", 0, 22.2, direct=terms(slow)), tier("DC", 49, 100, direct=terms(fast)), tier("DC", 299, 400, direct=terms(ultra))])
+
+
+def dream_fr(t):
+    kwh, = fill("Combien coûte une recharge de véhicule électrique ? Une recharge coûte {} € /kWh. Si le véhicule occupe la station alors que la recharge est terminée, une surfacturation sera prise en compte", t)
+    return network([tier(kind, 0, 400, direct=terms(kwh, afterUnknown=True)) for kind in ("AC", "DC")])
+
+
+def adp_fr(t):
+    """Fast chargers are kept for taxis."""
+    session, kwh = fill("Paiement par carte de recharge alizé ou par CB via QR code Tarif à l'acte Charge Normale Bornes 3,5kW {}€ d'accès au service + {}€ /kWh", t)
+    return network([tier("AC", 0, 3.8, direct=terms(kwh, sessionFee=session))])
+
+
+def marne_fr(t):
+    """Members only. The page gives the fee after four hours by a bound, not a price."""
+    day, dark, fast, fast_dark = (lambda x: (x[1], x[0], x[4], x[3]))(fill("Recharge normale (AC) {} € / kWh {} € / kWh {} € / kWh Recharge rapide (DC) {} € / kWh {} € / kWh 0,50 € / kWh", t))
+    say(t, "Heures creuses (22h - 8h) Heures pleines (8h - 22h)".replace("-", "–"), "Le samedi et le dimanche, le tarif heures creuses s'étend jusqu'à 10h", "vous payez chaque kWh au tarif de l'heure à laquelle vous le consommez")
+    who = lambda a, b, **more: terms(hours=[{"from": "22:00", "to": "08:00", "kwh": b}, {"from": "08:00", "to": "22:00", "kwh": a, "days": [1, 2, 3, 4, 5]},
+                                            {"from": "08:00", "to": "10:00", "kwh": b, "days": [0, 6]}, {"from": "10:00", "to": "22:00", "kwh": a, "days": [0, 6]}], **more)
+    return network([tier("AC", 0, 22.2, direct=who(day, dark, afterUnknown=True)), tier("DC", 21, 60, direct=who(fast, fast_dark))])
+
+def epinal_fr(t):
+    """A trial for the members of two towns, on the normal chargers."""
+    say(t, "MODULO expérimente un tarif préférentiel de nuit pour ses abonnés sur les bornes d'Épinal et de Gérardmer")
+    day, dark = fill("De 22 h à 8 h, le kWh passe de {} € à {} €", t)
+    return network([tier("AC", 0, 22.2, direct=terms(hours=[{"from": "08:00", "to": "22:00", "kwh": day}, {"from": "22:00", "to": "08:00", "kwh": dark}], afterUnknown=True))])
+
+
 SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 QWELLO = "https://tariff-locations-file-production.s3.eu-central-1.amazonaws.com/tariff-view.json"
@@ -475,6 +667,25 @@ CARDS = {
     "te61_fr": ("https://te61.fr/mobilite-durable/bornes-de-recharge/", te61_fr),
     "larecharge_fr": ("https://www.evzen.com/fr/reseau-larecharge", larecharge_fr),
     "grandlyon_fr": ("https://izivia.com/installation-bornes-de-recharge/lyon-borne-de-recharge", grandlyon_fr),
+    "lidl_fr": ("https://www.lidl.fr/c/e-mobilite-faq/s10037617", lidl_fr),
+    "ilewatt_fr": ("https://ilewatt.fr/fr/offers", ilewatt_fr),
+    "saemes_fr": ("https://www.saemes.fr/fr/bornes-de-recharge-vehicules-electriques", saemes_fr),
+    "easycharge_fr": ("https://www.easycharge-services.com/tarifsetpaiement", easycharge_fr),
+    "sydev_fr": ("https://www.sydev-vendee.fr/mobilite-durable/bornes-de-recharge-pour-vehicules-electriques/", sydev_fr),
+    "metropolis_fr": ("https://www.metropolis-recharge.fr/", metropolis_fr),
+    "labornebleue_fr": ("https://labornebleue.fr/tarifs/", labornebleue_fr),
+    "simone_fr": ("https://www.evzen.com/fr/reseau-simone", simone_fr),
+    "ccvba_fr": ("https://www.evzen.com/fr/reseau-simone", ccvba_fr),
+    "wiiiz_fr": ("https://www.evzen.com/fr/reseau-wiiiz", wiiiz_fr),
+    "sowatt_fr": ("https://www.sowattsolutions.com/carte-de-recharge-sowatt/", sowatt_fr),
+    "leplein_fr": ("https://leplein.fr/", leplein_fr),
+    "dream_fr": ("https://www.dream-energy.fr/support-faq/", dream_fr),
+    "adp_fr": ("https://alizecharge.com/partenaires/adp/", adp_fr),
+    "moduloepinal_fr": ("https://modulo-energies.fr/heures-creuses-modulo-lance-un-tarif-de-nuit-avantageux-a-epinal-et-gerardmer/", epinal_fr),
+    "modulomarne_fr": ("https://modulo-energies.fr/le-siem-51-passe-au-tarif-jour-nuit-modulo/", marne_fr),
+    **{f"cag{key}_fr": (f"https://{host}.connectandgo.fr/tarifs/", connectandgo(*limits)) for key, host, *limits in (
+        ("metz", "eurometropolemetz", 25, (0, 25), (25, 400)), ("pompey", "bassinpompey", 30, (0, 29.9), (30.1, 400)), ("mad", "madetmoselle", 30, (0, 29.9), (30.1, 400)),
+        ("madon", "mosellemadon", 30, (0, 29.9), (30.1, 400)), ("vermois", "seletvermois", 30, (0, 29.9), (30.1, 400)), ("saintois", "paysdusaintois", 30, (0, 29.9)), ("maizieres", "maizieres-les-metz", 30, (0, 29.9)))},
     "qwello_fr": (QWELLO, qwello("FRA", "FRQWC")),
     "qwello_de": (QWELLO, qwello("DEU", "DE(?:QRM|QWC)")),
     "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
