@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Stations inaccessibles au grand public
+
+- Demande de Yassine : retirer les bornes belges « STOCK » et toute station dont le nom ou l'emplacement montre un lieu fermé au public (société, usine…).
+- **Changement** ([Production #351](https://github.com/yass3705/tesla-charge-companion-production/pull/351)) : le filtre d'accès, commun à tous les pays, ne masquait que 475 prises ; il en masque 19 030 sur 704 000 : Belgique 7 434, Allemagne 6 254, France 3 208, Pays-Bas 769, Espagne 680, Royaume-Uni 394, Suisse 279, Italie 12.
+- **Méthode** : relecture des noms par pays et des plus gros parkings par coordonnées identiques, puis règle générale. 105 prises masquées font 50 kW ou plus.
+- **Remis visibles** : 29 prises françaises cachées à tort (centre commercial Usine Mode et Maison, parking Usine à Gaz, parkings ouverts à la clientèle).
+- **Limite** : une société dont le nom seul ne dit rien (« Zwijndrecht », « Parking Dacar ») reste visible ; aucune carte des zones industrielles n'est lisible d'ici.
+- **Vérification** : fusion et publication en cours au moment de cette note ; contrôle du vrai site à consigner ici.
+
 ## 2026-12-26 — Prix manquants, second passage
 
 - Demande de Yassine : utiliser une analyse extérieure des prix manquants. Chaque piste a été vérifiée à la source officielle avant usage.
