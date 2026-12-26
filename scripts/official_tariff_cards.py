@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daily reading of the tariff cards operators publish on their own public pages (IT, DE, CH, FR).
+"""Daily reading of the tariff cards operators publish on their own public pages.
 
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
@@ -10,7 +10,7 @@ import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5", "be": "fr-BE,fr;q=0.9,en;q=0.5", "nl": "nl-NL,nl;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -370,6 +370,142 @@ def totalenergies_zen_fr(t):
     return {"monthlyEur": price(monthly, 1, 20), "discountPercent": int(cut), "fromKw": int(least)}
 
 
+def grid(*tiers, currency="EUR", **plans):
+    """The common shape of an operator grid: read by one single program whatever the country."""
+    zones = {"all": list(tiers)} if "kind" in tiers[0] else tiers[0]
+    return {**networks.network(zones, **plans), "currency": currency}
+
+
+def blocks(page):
+    """The page of Allego holds one table per country, told apart only by its anchor."""
+    names = dict(re.findall(r"\[anchor (\d+)\].{0,60}?Showing prices for ([A-Z][a-z]+(?: Kingdom)?)", text(re.sub(r'<a [^>]*#pricing-(\d+)"[^>]*>', r"[anchor \1] ", page))))
+    parts = re.split(r'id="pricing-(\d+)"', page)
+    if len(names) < 5 or sorted(names) != sorted(parts[1::2]):
+        raise ValueError(f"countries and tables disagree: {names} {parts[1::2]}")
+    end = "Charge and pay as you go No app or card required"
+    out = []
+    for ident, body in zip(parts[1::2], parts[2::2]):
+        words = text(body.split(">", 1)[-1])
+        out.append(f"[{names[ident]}] {words[:words.rindex(end) + len(end)]}")
+    return " ".join(out)
+
+
+def allego(country):
+    """Allego's standard rates. Occupancy fees are only given station by station: they are said to be unknown."""
+    def read(t):
+        body, = one(rf"\[{country}\] ([^\[]*)", t)
+        tiers = {}
+        for who, title, tail in (("plus", "Allego Plus", r"(9\.99) €/month App required"), ("app", "Allego Smart", "(Free) subscription in App App required"), ("direct", "Pay as you go", "(Charge) and pay as you go No app or card required")):
+            row = body.split(title, 1)[1]
+            row = row[:min([row.find(x) for x in ("Allego Smart", "Pay as you go") if x in row and x != title] or [len(row)])]
+            for name, tier in (("Ultrafast up to 400kW", ("DC", 50, 400)), ("Fast up to 50 kW", ("DC", 20, 50)), ("Regular up to 22 kW", ("AC", 0, 22.2))):
+                found = re.findall(rf"{name} (\d\.\d\d)( – \d\.\d\d)? €/kWh {tail}", row)
+                if len(found) != row.count(name) or len(found) > 1:
+                    raise ValueError(f"Allego {country}: {title} {name}")
+                if found and not found[0][1]:  # A range is no price.
+                    tiers.setdefault(tier, {})[who] = networks.terms(price(found[0][0]), afterUnknown=True)
+        if ("DC", 50, 400) not in tiers or any("direct" not in p for p in tiers.values()):
+            raise ValueError(f"Allego {country}: no direct price")
+        return grid(*(networks.tier(*tier, **prices) for tier, prices in tiers.items()), plus={"monthlyEur": 9.99})
+    return read
+
+
+def interparking_be(t):
+    member, start, kwh, minute = one(r"Avec la Pcard\+ Frais d'activation Gratuit¹ Frais de chargement €(\d\.\d\d)/kWh Frais de connection Gratuit¹ Sans la Pcard\+ Frais d'activation €(\d\.\d\d)¹ Frais de chargement €(\d\.\d\d)/kWh Frais de connection €(\d\.\d\d)/min¹ ²", t)
+    odd = one(r"¹ Sauf Parking Oudean NV: Frais d[’']activation (\d) €, Coût de la recharge (\d,\d\d) €/kWh, Frais de connexion : (\d,\d\d) €/minute \(avec et sans Pcard\+\)", t)
+    if "² Les frais de connection ne sont pas d'application dans les parkings pour voyageurs de Brussels Airport - Zaventem" not in t:
+        raise ValueError("Interparking: airport exception changed")
+    both = lambda **prices: [networks.tier("AC", 0, 22.2, **prices), networks.tier("DC", 20, 400, **prices)]
+    usual, card = networks.terms(price(kwh), sessionFee=price(start), perMinute=fee(minute)), networks.terms(price(member))
+    oudean = networks.terms(price(odd[1]), sessionFee=price(odd[0]), perMinute=fee(odd[2]))
+    return grid({"all": both(direct=usual, pcard=card), "Brussels Airport": both(direct=networks.terms(price(kwh), sessionFee=price(start)), pcard=card), "Oudean": both(direct=oudean, pcard=oudean)}, pcard={"monthlyEur": 0})
+
+
+def totalenergies_nl(t):
+    """AC prices by concession, tax included; the areas whose price depends on the pole are left out."""
+    if "Wij brengen geen blokkeertarieven, kleeftarieven of andere boetetarieven in rekening" not in t:
+        raise ValueError("TotalEnergies NL: fees changed")
+    ac, dc = one(r"Reguliere laders \(AC\) Laadtarief excl\. btw Laadtarief incl\. btw (.*?) Snelladers \(DC\) Laadtarief excl\. btw Laadtarief incl\. btw (.*?) \*Afdracht", t)
+    pair = lambda name, body: price(one(name + r" €(\d,\d\d) €(\d,\d\d)", body)[1])
+    lower = one(r"In de volgende gemeentes is het laadtarief €0,01 lager in verband met afspraken over de afdracht: ([^.]*)\.", t)[0]
+    south = pair(r"Provincies Zuid-Holland & Zeeland \(regio Zuidwest\)\*", ac)
+    names = [n.strip() for n in re.split(r", (?:en )?", lower)]
+    if not 5 <= len(names) <= 20:
+        raise ValueError("TotalEnergies NL: municipalities changed")
+    zone = lambda kind, value: [networks.tier(kind, 0, 44 if kind == "AC" else 400, direct=networks.terms(value))]
+    zones = {"Zuidwest": zone("AC", south), "Amsterdam": zone("AC", pair("Gemeente Amsterdam", ac)) + zone("DC", pair("Gemeente Amsterdam", dc)), "Friesland": zone("AC", pair("Provincie Friesland", ac)),
+             "Den Haag": zone("DC", pair("Gemeente Den Haag", dc)), "Rotterdam": zone("AC", south) + zone("DC", pair("Gemeente Rotterdam", dc))}
+    return {**grid({**zones, **{f"Zuidwest: {n}": zone("AC", round(south - .01, 2)) for n in names}})}
+
+
+def totalenergies_gb(t):
+    """Prices without account. The page gives two prices for 50 kW and the fee of three London boroughs apart: neither is used."""
+    night, day = one(r"Pay As You Go session fees \(1\) Energy fees: Fast Charging \(7-22kW\): 8PM[–-]7AM: (\d\d)p/kWh 7AM[–-]8PM: (\d\d)p/kWh", t)
+    ultra, = one(r"Ultra-rapid Charging \(100-200kW\): (\d\d)p/kWh", t)
+    hours = [{"from": "07:00", "to": "20:00", "kwh": cents(day)}, {"from": "20:00", "to": "07:00", "kwh": cents(night)}]
+    return grid(networks.tier("AC", 6.9, 22.2, direct=networks.terms(hours=hours, afterUnknown=True)), networks.tier("DC", 99, 200, direct=networks.terms(cents(ultra), afterUnknown=True)), currency="GBP")
+
+
+def pogo_gb(t):
+    ac, dc = one(r"AC Tariff £(\d\.\d\d) per kWh Find a Charger DC Tariff £(\d\.\d\d) per kWh", t)
+    return grid(networks.tier("AC", 0, 44, direct=networks.terms(price(ac))), networks.tier("DC", 20, 400, direct=networks.terms(price(dc))), currency="GBP")
+
+
+def electrip_it(t):
+    if "chiara, uniforme e valida su tutta la rete italiana" not in t:
+        raise ValueError("Electrip: scope changed")
+    row = r"AC: (\d,\d\d) €/kWh DC: (\d,\d\d) €/kWh HPC: (\d,\d\d) €/kWh "
+    member, other = one("Utenti Registrati " + row + "Utenti Guest AC", t), one("Utenti Guest " + row + r"\*Prezzi IVA inclusa", t)
+    # The limit between DC and HPC is not printed: between 75 and 150 kW nothing is claimed.
+    return grid(*(networks.tier(kind, over, up, direct=networks.terms(price(b)), app=networks.terms(price(a))) for (kind, over, up), a, b in zip((("AC", 0, 44), ("DC", 20, 75), ("DC", 149, 1000)), member, other)))
+
+
+def eranovum(country):
+    def spain(t):
+        if "Estos precios son exclusivos para usuarios de la aplicación de Eranovum" not in t:
+            raise ValueError("Eranovum: scope changed")
+        rows = [one(name + r" (0,\d\d) €/kWh (0,\d\d) €/kWh", t) for name in (r"Horario solar \(09:00 - 16:00\) Horario nocturno \(16:00 - 09:00\) AC ≤ 22 kW", "DC 30 kW", "DC 50 - 90 kW", "DC 100 - 149 kW", "DC ≥ 150 kW")]
+        wait, rate = one(r"DC: (\d\d)min de cortesía, después: (0,\d\d)€/min Estos precios", t)
+        after = [{"afterUnknown": True}] + [{"idle": {"graceMinutes": int(wait), "eurPerMinute": fee(rate)}}] * 4
+        bands = (("AC", 0, 22.2), ("DC", 25, 30), ("DC", 49, 90), ("DC", 99, 149), ("DC", 149, 400))
+        return grid(*(networks.tier(*band, app=networks.terms(hours=[{"from": "09:00", "to": "16:00", "kwh": price(a)}, {"from": "16:00", "to": "09:00", "kwh": price(b)}], **more)) for band, (a, b), more in zip(bands, rows, after)))
+
+    def france(t):
+        ac, mid, fast = one(r"Francia Potencia Precio / kWh AC 22 kW (0[.,]\d\d)€ DC 60 kW (0[.,]\d\d)€ DC 120 kW - 200 kW (0[.,]\d\d)€ \*Descarga la app para consultar los precios detallados de cada estación de recarga", t)
+        return grid(*(networks.tier(*band, app=networks.terms(price(v), afterUnknown=True)) for band, v in ((("AC", 21, 22.2), ac), (("DC", 59, 60), mid), (("DC", 119, 200), fast))))
+    return {"es": spain, "fr": france}[country]
+
+
+def eze_de(t):
+    kwh, day, night = one(r"(0,\d\d)€ /kWh \+ Charging during the day: (\d,\d\d)€ per hour Start between 04:00 - 20:00 Charging at night: (0,\d\d)€ per hour Start between 20:00 - 04:00 All listed prices are inclusive of VAT", t)
+    # The hour of plugging in decides for the whole session.
+    return {"flat": {"pricePerKwh": price(kwh), "startHours": [{"start": "04:00", "end": "20:00", "eurPerMinute": round(price(day) / 60, 4)}, {"start": "20:00", "end": "04:00", "eurPerMinute": round(price(night) / 60, 4)}]}}
+
+
+def entega_de(t):
+    ac, fifty, more = one(r"Gilt für ENTEGA Ladestationen\. Laden zu fairen Preisen: (0,\d\d) € brutto pro kWh AC \(Wechselstrom\) (0,\d\d) € brutto pro kWh DC \(Gleichstrom\) bei 50 kW Leistung und (0,\d\d) € brutto pro kWh für höhere Leistungen", t)
+    slow, hours, fast, minutes = one(r"Blockiergebühr: (0,\d\d) € brutto pro Minute ab (\d) Stunden Standzeit Bei Schnellladern ab 50 kW Leistung (0,\d\d) € brutto pro Minute ab (\d+) Minuten", t)
+    one(r"Grundgebühr: (0) €", t)
+    quick = {"eurPerMinute": fee(fast), "afterMinutes": int(minutes)}
+    return {"ac": {"pricePerKwh": price(ac), "eurPerMinute": fee(slow), "afterMinutes": int(hours) * 60}, "dcUpTo50": {"pricePerKwh": price(fifty), **quick}, "dcOver50": {"pricePerKwh": price(more), **quick}}
+
+
+def aldinord_de(t):
+    """Announced prices of ALDI Nord and ALDI SÜD, from the printed day on."""
+    ac, dc, hpc = one(r"Ab dem 1\. Januar 2027 gelten an den Ladestationen von ALDI Nord und ALDI SÜD folgende neue Adhoc-Ladetarife: Laden an AC-Ladestationen: (0,\d\d) €/kWh Laden an DC-Ladestationen: (0,\d\d) €/kWh Laden an HPC-Ladestationen: (0,\d\d) €/kWh", t)
+    return {"from": "2027-01-01", "upTo22": price(ac), "upTo50": price(dc), "from150": price(hpc)}
+
+
+def leipzig_de(t):
+    """Regular price, by app or card of the Stadtwerke."""
+    rows = {}
+    for key, title in (("ac", r"AC-Ladestationen \(reguläres Laden\)"), ("dc", r"DC-Ladestationen \(Schnellladen\)")):
+        until, now, start, then = one(title + r" Bruttopreis inkl\. 19 % USt\. Vorteilspreis\*[^V]*? Regulärer Preis bis (31\.12\.26): (\d\d,\d\d) ct/kWh[.,] ab (01\.01\.27): (\d\d,\d\d) ct/kWh Roaming-Preis", t)
+        rows[key] = (round(price(now, 10, 90) / 100, 4), round(price(then, 10, 90) / 100, 4))
+    tiers = lambda i: {"ac": rows["ac"][i], "dcUpTo50": rows["dc"][i], "dcOver50": rows["dc"][i]}
+    return {**tiers(0), "next": {"from": "2027-01-01", **tiers(1)}}
+
+
 CARDS = {
     "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
     "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
@@ -408,12 +544,24 @@ CARDS = {
     "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
     "totalenergies_promo_fr": ("https://chargeplus.totalenergies.com/fr/op-prix-en-baisse-recharge-electrique/", totalenergies_promo_fr),
     "totalenergies_zen_fr": ("https://chargeplus.totalenergies.com/fr/optionzen/", totalenergies_zen_fr),
+    **{f"allego_{key}": ("https://www.allego.eu/fr/tarifs/", allego(country)) for key, country in {"fr": "France", "be": "Belgium", "nl": "Netherlands", "de": "Germany", "it": "Italy", "es": "Spain"}.items()},
+    "interparking_be": ("https://www.interparking.be/fr/charging/", interparking_be),
+    "totalenergies_nl": ("https://totalenergies.nl/elektrisch-rijden/vind-laadpunt", totalenergies_nl),
+    "totalenergies_gb": ("https://chargingservices.totalenergies.com/en/home/united-kingdom", totalenergies_gb),
+    "pogo_gb": ("https://pogocharge.com/pricing", pogo_gb),
+    "electrip_it": ("https://electripglobal.com/driver", electrip_it),
+    "eranovum_es": ("https://eranovum.energy/es/nuestras-tarifas/", eranovum("es")),
+    "eranovum_fr": ("https://eranovum.energy/es/nuestras-tarifas/", eranovum("fr")),
+    "eze_de": ("https://app.eze.network/", eze_de),
+    "entega_de": ("https://www.entega.de/elektromobilitaet/ladekarte/", entega_de),
+    "aldinord_de": ("https://www.aldi-nord.de/unternehmen/presse/aldi-antwort/aldi-antwort-preissenkung-ladesaeule.html", aldinord_de),
+    "leipzig_de": ("https://www.l.de/stadtwerke/privatkunden/e-mobilitaet/unterwegs-laden/", leipzig_de),
     **networks.CARDS,
 }
 
 
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
-DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text),
+DRAWN = {"aldisued_de": (r'src="(main-[A-Z0-9]+\.js)"', script_text), "newenergie_de": (None, rich_text), **{f"allego_{c}": (None, blocks) for c in ("fr", "be", "nl", "de", "it", "es")},
          **{key: (r'src="(/?assets/index-[0-9a-f]+\.js)"', lambda script: text(networks.quoted(script))) for key in ("mobisdec_fr", "aube_fr")}}
 
 # Documents a page links to, read with its text: a table file by its cells, a station list by its digest only.
@@ -456,17 +604,17 @@ def fetch(url, language):
 
 
 def collect(out, now, read=fetch):
-    cards, failures = {}, {}
+    cards, failures, pages = {}, {}, {}
     for key, (url, parse) in CARDS.items():
         try:
-            raw = read(url, key[-2:])
+            raw = pages[url] = pages.get(url) or read(url, key[-2:])  # One page can hold several cards.
             body = words_of(key, url, raw, read)
             try:
                 cards[key] = {"url": url, "fetchedAt": now(), "pageSha256": sha(raw), "tariff": parse(body)}
             except ValueError as error:  # Show the public wording that no longer matches.
                 at = max(next((i for i in map(body.find, ("€/kWh", "l'unité", "kWh")) if i > 0), 0), 0)
                 failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 160):at + 700]!r}"
-        except (OSError, ValueError, TypeError, KeyError, zipfile.BadZipFile) as error:
+        except (OSError, ValueError, TypeError, LookupError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
     if not cards:
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
