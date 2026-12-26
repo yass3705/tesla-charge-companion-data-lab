@@ -8,7 +8,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 ## 2026-12-26 — Batterie au départ de la borne
 
 - Demande de Yassine : avec une heure d'arrivée et une heure de départ, voir le niveau de batterie obtenu.
-- [Production #353](https://github.com/yass3705/tesla-charge-companion-production/pull/353) : « 63 % de batterie au départ de la borne » à côté des km récupérés. Une charge coupée par l'heure de départ n'est jamais arrondie jusqu'à sa cible. Aucun prix modifié.
+- [Production #353](https://github.com/yass3705/tesla-charge-companion-production/pull/353) : « 63 % de batterie au départ de la borne » à côté des km récupérés. Une charge coupée par l'heure de départ n'est jamais arrondie jusqu'à sa cible. Chaque puissance affiche aussi son propre niveau. Aucun prix modifié.
 - Constat : certaines prises de 50 ou 150 kW sont déclarées en courant alternatif dans l'IRVE ; la voiture y est limitée à sa puissance AC (11 kW par défaut).
 - **Vérification** : publication en cours au moment de cette note (#353).
 
@@ -17,7 +17,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - Signalé par Yassine : Levallois, parking So Ouest, 13,15 € et 13,26 € pour deux bornes au même tarif Electra.
 - **Cause** : un trajet routier par fiche de la base nationale (coordonnées à une quarantaine de mètres), donc une heure d'arrivée et une batterie consommée différentes ; et 80 trajets au plus par recherche, donc parfois une fiche sans trajet.
 - **Correctif** ([Production #352](https://github.com/yass3705/tesla-charge-companion-production/pull/352)) : un trajet partagé par carte. Trois recherches rejouées avec trajets simulés, 478 cartes : 10 avec un écart avant, 0 après.
-- **Vérification** : publication en cours au moment de cette note.
+- **Vérification** : en ligne par la reconstruction globale 51987237921 ; contrôle du vrai site 51987949816 réussi.
 
 ## 2026-12-26 — Stations inaccessibles au grand public
 

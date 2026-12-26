@@ -23,7 +23,7 @@
 
 **Une station = une carte (demande de Yassine du 26/12, #342)**, dans tous les pays. Deux fiches sont réunies si l'opérateur est le même, l'accès compatible, l'adresse compatible (mêmes numéros) et la distance d'au plus 100 m avec un numéro de rue, 30 m sans. Aires d'autoroute : 20 m et jamais deux sens différents. La proximité seule ne suffit jamais ; Tesla et les sites déjà revus à la main ne sont pas touchés. Rien n'est supprimé : chaque prise garde son nom, son code, son statut et ses prix. Environ 24 800 cartes en double en moins ; prix identiques avant et après sur neuf zones réelles.
 
-**Batterie au départ de la borne (26/12, #353)** : affichée à côté des km récupérés, d'après le plan de charge de la meilleure option (`departureBatteryLabel`).
+**Batterie au départ de la borne (26/12, #353)** : affichée à côté des km récupérés (meilleure option, `departureBatteryLabel`) et sur la ligne de chaque puissance (`powerBatteryLabel`).
 
 **Une carte = un trajet (26/12, #352)** : toutes les fiches d'une même carte utilisent le même trajet routier, le plus court connu (`sharedSiteRoutes`). Sans cela, deux bornes voisines au même tarif donnaient deux prix.
 
