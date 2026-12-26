@@ -23,6 +23,8 @@
 
 **Une station = une carte (demande de Yassine du 26/12, #342)**, dans tous les pays. Deux fiches sont réunies si l'opérateur est le même, l'accès compatible, l'adresse compatible (mêmes numéros) et la distance d'au plus 100 m avec un numéro de rue, 30 m sans. Aires d'autoroute : 20 m et jamais deux sens différents. La proximité seule ne suffit jamais ; Tesla et les sites déjà revus à la main ne sont pas touchés. Rien n'est supprimé : chaque prise garde son nom, son code, son statut et ses prix. Environ 24 800 cartes en double en moins ; prix identiques avant et après sur neuf zones réelles.
 
+**Batterie au départ de la borne (26/12, #353)** : affichée à côté des km récupérés, d'après le plan de charge de la meilleure option (`departureBatteryLabel`).
+
 **Une carte = un trajet (26/12, #352)** : toutes les fiches d'une même carte utilisent le même trajet routier, le plus court connu (`sharedSiteRoutes`). Sans cela, deux bornes voisines au même tarif donnaient deux prix.
 
 **Seulement des lieux ouverts au grand public (demande de Yassine du 26/12, #351)**, dans tous les pays. Règle unique `siteAccess` dans `v9-production-shell/bridge.js` de Production, lue sur le nom et l'adresse : privé, personnel, stock, test et domicile sont retirés ; usine, siège, bureaux, entrepôt, dépôt et industriel connu sortent de la carte et du classement et restent dans la liste repliée « Accès à vérifier ». Un nom qui dit « public » ou « clients » l'emporte ; une forme juridique seule (BV, GmbH) ne masque rien. Tout nouveau cas s'ajoute là, avec un exemple dans `tests/v9-shell-grouping.test.mjs`.
