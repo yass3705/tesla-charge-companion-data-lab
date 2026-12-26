@@ -5,6 +5,12 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Distance estimée et tris sur un seul critère
+
+- Demande de Yassine : corriger les stations « à vol d'oiseau », favorisées car l'énergie du trajet comptait pour zéro, et remplacer les tris 70/30 par « Distance uniquement » et « Prix uniquement » ([Production #356](https://github.com/yass3705/tesla-charge-companion-production/pull/356)). Le code triait déjà sur une seule valeur : seul le libellé de l'ancienne page était faux.
+- Trois recherches rejouées avec un service de trajets simulé, tri par coût au km : écart de prix moyen 0,36 à 0,48 € avant, 0,02 à 0,04 € après.
+- **Vérification** : déploiement en cours au moment de cette note.
+
 ## 2026-12-26 — Page fusionnée mais pas déployée, Safran, version affichée
 
 - Yassine ne voyait pas le pourcentage de batterie : #351, #352 et #353 avaient été annoncés en ligne à tort. `deploy-v9-global-mac-preview.yml` avec `refresh_data=true` publie les **données** ; la page (`bridge.js`, moteurs) ne change qu'avec `electra-direct-exact-shell-review.yml` puis `electra-direct-exact-shell-deploy.yml`.

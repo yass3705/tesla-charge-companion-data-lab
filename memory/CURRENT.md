@@ -23,6 +23,8 @@
 
 **Une station = une carte (demande de Yassine du 26/12, #342)**, dans tous les pays. Deux fiches sont réunies si l'opérateur est le même, l'accès compatible, l'adresse compatible (mêmes numéros) et la distance d'au plus 100 m avec un numéro de rue, 30 m sans. Aires d'autoroute : 20 m et jamais deux sens différents. La proximité seule ne suffit jamais ; Tesla et les sites déjà revus à la main ne sont pas touchés. Rien n'est supprimé : chaque prise garde son nom, son code, son statut et ses prix. Environ 24 800 cartes en double en moins ; prix identiques avant et après sur neuf zones réelles.
 
+**Distance estimée (26/12, #356)** : 80 stations au plus par recherche ont un vrai trajet routier ; les autres prennent la ligne droite × le rapport médian de leurs 5 voisines (1,3 si aucune), énergie et durée comprises (`estimatedRoutes`). Sans cela elles paraissaient moins chères. Les tris « Prix uniquement » et « Distance uniquement » ne regardent que ce critère ; « Équilibré » reste à 50/50.
+
 **Version affichée (26/12, #354)** : TCC compare la page et les prix avec ce qui est publié, à l'ouverture, au retour sur l'onglet et toutes les 10 minutes ; ligne « TCC est à jour » en bas de page, bandeau « Actualiser » sinon (`installVersionWatch`).
 
 **Batterie au départ de la borne (26/12, #353)** : affichée à côté des km récupérés (meilleure option, `departureBatteryLabel`) et sur la ligne de chaque puissance (`powerBatteryLabel`).
