@@ -134,7 +134,7 @@ Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis 
 5. **31/12** : génération Electroverse du jeudi ; fin des promotions Atlante Go, Vianeo « super heures creuses » et du prix de semaine Plug Inn. **01/01/2027** : Ewiva passe chez Enel (Italie). **31/01/2027** : fin de l'abonnement Fastned Gold à moitié prix.
 6. Lecteurs parfois refusés par le site (page anti-robot ou erreur 503) : Mobive, MOVE, EnBW, Renault, Plug Inn, La Recharge. La dernière lecture valide est gardée.
 
-**Une décision de Yassine attendue** : fermer ou non les 101 anciennes PR, classées dans [la liste à valider](../docs/anciennes-pr-a-fermer-2026-12-26.md).
+**Anciennes PR** : 91 fermées le 26/12 avec l'accord de Yassine, branches conservées. Restent ouvertes 10 petites améliorations d'affichage en Production (#28, #134, #178, #179, #180, #182, #183, #184, #188, #202), à refaire sur le code actuel si elles sont voulues. Voir [la liste](../docs/anciennes-pr-a-fermer-2026-12-26.md).
 
 ## Limites connues, fermées sans action
 
