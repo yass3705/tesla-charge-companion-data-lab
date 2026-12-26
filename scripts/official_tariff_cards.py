@@ -10,7 +10,7 @@ import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -269,6 +269,14 @@ def osprey_gb(t):
             "app": [{"from": clock(start), "to": clock(end, 12), "kwh": pound(app)}, {"from": clock(evening, 12), "to": clock(morning), "kwh": pound(saver)}]}
 
 
+def repsol_es(t):
+    """Pay per charge, without a subscription. The rapid price is a "from" price."""
+    found = [price(p) for p in one(r"Conoce nuestras tarifas: Recarga normal: (0,\d\d) ?€/kWh Recarga rápida ?: desde (0,\d\d) ?€/kWh Recarga ultrarrápida ?: (0,\d\d) ?€/kWh", t)]
+    if not found[0] < found[1] < found[2]:
+        raise ValueError("a faster charge is not dearer")
+    return dict(zip(("normal", "rapid", "ultraRapid"), found))
+
+
 def bppulse_fr(t):
     tier = lambda name, power: price(one(name + r" • \(" + power + r"kW\) € ?/ ?kWh (0,\d\d)", t)[0])
     one(r"(comprennent toutes taxes comprises \(TTC\) et ne comprennent pas la facturation à l.heure)", t)
@@ -350,6 +358,7 @@ CARDS = {
     "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
     "shell_fr": ("https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.model.json", shell_fr),
+    "repsol_es": ("https://www.repsol.es/particulares/vehiculos/movilidad-electrica/pago-por-recarga/", repsol_es),
     "osprey_gb": ("https://www.ospreycharging.co.uk/pricing-and-payment", osprey_gb),
     "fastned_fr": ("https://www.fastnedcharging.com/fr/recharge/tarifs", fastned_fr),
     "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
