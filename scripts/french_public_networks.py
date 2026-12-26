@@ -437,7 +437,7 @@ CARDS = {
     "alterbase_fr": ("https://www.seolis.net/alterbase/nos-tarifs/", alterbase_fr),
     "te61_fr": ("https://te61.fr/mobilite-durable/bornes-de-recharge/", te61_fr),
     "larecharge_fr": ("https://www.evzen.com/fr/reseau-larecharge", larecharge_fr),
-    "grandlyon_fr": ("https://grandlyon.izivia.com/", grandlyon_fr),
+    "grandlyon_fr": ("https://izivia.com/installation-bornes-de-recharge/lyon-borne-de-recharge", grandlyon_fr),
     "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
 }
 # Pictures and documents that hold the prices, read by their digest.
