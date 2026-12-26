@@ -603,6 +603,13 @@ def sowatt_fr(t):
     return network([tier(kind, 0, 400, direct=terms(kwh)) for kind in ("AC", "DC")])
 
 
+def emotum_fr(t):
+    """The Paris hub alone: its page gives the price without subscription as the one the discount is counted from."""
+    monthly, member, usual = fill("Pour seulement {} €/mois , profitez d’un tarif préférentiel de {} €/kWh ! ( soit une réduction de 35 % par rapport au tarif standard de {} €/kWh.)", t)
+    say(t, "HUB EMOTUM - GARAGE HÔTEL PARIS XIV - 36 RUE FRIANT", "36 Points de Charge 200 kW")
+    return network([tier("DC", 100, 400, direct=terms(usual), abonnement=terms(member))], abonnement={"monthlyEur": monthly})
+
+
 def indigo_fr(t):
     """The card without monthly fee, beside the public price, which another collection already reads. Four towns have their own price."""
     session, kwh, rate, hours = fill("Frais de session de recharge à {} € {} €/kWh sans limite d'utilisation +{} €/min au-delà de {}h d'occupation de la borne Carte INDIGO Recharge offerte", t)
@@ -703,6 +710,7 @@ CARDS = {
     "wiiiz_fr": ("https://www.evzen.com/fr/reseau-wiiiz", wiiiz_fr),
     "indigo_fr": ("https://www.indigoneo.fr/fr/recharge-electrique", indigo_fr),
     "effia_fr": ("https://www.effia.com/electrique", effia_fr),
+    "emotum_fr": ("https://e-motum.net/hub-e-motum-parix-xiv/", emotum_fr),
     "sowatt_fr": ("https://www.sowattsolutions.com/carte-de-recharge-sowatt/", sowatt_fr),
     "leplein_fr": ("https://leplein.fr/", leplein_fr),
     "dream_fr": ("https://www.dream-energy.fr/support-faq/", dream_fr),
