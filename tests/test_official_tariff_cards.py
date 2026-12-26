@@ -120,6 +120,7 @@ class Cards(unittest.TestCase):
         self.assertEqual((metz["hours"][0], metz["late"]), ({"from": "08:30", "to": "20:00", "kwh": .29, "perMinute": .029}, [{"afterMinutes": 240, "eurPerMinute": .16, "from": "08:30", "to": "20:00", "phase": "idle"}]))
         self.assertEqual(price("cagmetz_fr", "DC", 50, "abonnement")["late"], [{"afterMinutes": 90, "eurPerMinute": .15, "phase": "idle"}])
         self.assertEqual([price(k, "AC", 22)["hours"][0]["kwh"] for k in ("cagpompey_fr", "cagmad_fr", "cagmadon_fr", "cagvermois_fr", "cagsaintois_fr", "cagmaizieres_fr")], [.27] * 5 + [.25])
+        self.assertEqual([price("emotum_fr", "DC", 240, who)["kwh"] for who in ("direct", "abonnement")], [.75, .49])
         self.assertEqual([price("eranovum_fr", "DC", p, "app")["kwh"] for p in (60, 150)], [.51, .56])
 
     def test_blue_terminal_changes_its_grid_on_the_printed_day(self):
@@ -137,6 +138,13 @@ class Cards(unittest.TestCase):
         self.assertEqual([price("totalenergies_nl", "AC", 11, zone=z)["kwh"] for z in ("Zuidwest", "Zuidwest: Westland", "Rotterdam", "Amsterdam", "Friesland")], [.38, .37, .38, .45, .41])
         self.assertEqual((price("totalenergies_nl", "DC", 50, zone="Den Haag")["kwh"], len(parse("totalenergies_nl")["zones"])), (.71, 15))
         self.assertEqual(([h["kwh"] for h in price("totalenergies_gb", "AC", 7)["hours"]], price("totalenergies_gb", "DC", 150)["kwh"], parse("totalenergies_gb")["currency"]), ([.68, .64], .85, "GBP"))
+        camden = parse("totalenergies_gb")["postcodes"]
+        self.assertEqual([price("totalenergies_gb", *x)["kwh"] for x in (("AC", 22, "direct", "Camden V1"), ("AC", 7, "direct", "Camden V2"), ("DC", 150, "direct", "Camden rapid"), ("DC", 50))], [.5, .46, .61, .77])
+        self.assertTrue("NW6 4HB" in camden["Camden V1"] and "NW6 1UG" in camden["Camden V2"] and "NW8 0BL" in camden["Camden rapid"])
+        self.assertEqual(price("chargebrussels_be", "AC", 22, "app"), {"kwh": .55, "minimumKwh": 5, "afterUnknown": True})
+        self.assertEqual([price("iplanet_it", *x)["kwh"] for x in (("AC", 22, "app"), ("DC", 300, "app"), ("DC", 300))], [.6, .74, .79])
+        self.assertEqual([price("fastway_it", *x) for x in (("AC", 22.08), ("DC", 120))], [{"kwh": .68, "afterUnknown": True}, {"kwh": .88, "afterUnknown": True}])
+        self.assertEqual([price("acciona_es", *x)["kwh"] for x in (("AC", 22), ("AC", 43), ("DC", 50))], [.35, .55, .55])
         self.assertEqual((price("pogo_gb", "DC", 200)["kwh"], price("electrip_it", "DC", 400, "app")["kwh"], price("electrip_it", "AC", 22)["kwh"]), (.65, .75, .75))
         self.assertEqual(price("eranovum_es", "DC", 60, "app"), {"hours": [{"from": "09:00", "to": "16:00", "kwh": .43}, {"from": "16:00", "to": "09:00", "kwh": .46}], "idle": {"graceMinutes": 30, "eurPerMinute": .25}})
         self.assertEqual((parse("eze_de")["flat"]["startHours"][0], parse("entega_de")["dcOver50"], parse("aldinord_de")["from150"]), ({"start": "04:00", "end": "20:00", "eurPerMinute": .02}, {"pricePerKwh": .55, "eurPerMinute": .1, "afterMinutes": 120}, .45))
@@ -173,7 +181,8 @@ class Cards(unittest.TestCase):
                               ("metropolis_fr", "Après 10min", "Après 20min"), ("labornebleue_fr", "Supérieur à 22", "Supérieur à 24"), ("simone_fr", "23h00 à 7h00", "22h00 à 7h00"), ("ccvba_fr", "7h – 21h", "7h – 22h"), ("wiiiz_fr", "Toutes les zones", "Zone 1"),
                               ("sowatt_fr", "CB ou RFID", "RFID"), ("effia_fr", "b35790", "c35790"), ("indigo_fr", "Pour Biarritz, Nevers", "Pour Biarritz, Paris"), ("leplein_fr", "ni abonnement", "un abonnement"), ("dream_fr", "surfacturation", "facturation"), ("adp_fr", "au service +", "au service ou"), ("moduloepinal_fr", "De 22 h", "De 23 h"),
                               ("modulomarne_fr", "8h – 22h", "8h – 21h"), ("cagmetz_fr", "8h30 à 20h", "8h à 20h"), ("cagpompey_fr", "SANS ABONNEMENT 0€", "SANS ABONNEMENT 2€"), ("cagmaizieres_fr", "par kWh entamé", "par kWh"), ("allego_be", "[Belgium]", "[Belgique]"),
-                              ("allego_de", "Pay as you go", "Guest"), ("interparking_be", "¹ Sauf", "¹ Avec"), ("totalenergies_nl", "geen blokkeertarieven", "blokkeertarieven"), ("totalenergies_gb", "7AM–8PM", "7AM–9PM"), ("pogo_gb", "per kWh", "from"),
+                              ("allego_de", "Pay as you go", "Guest"), ("interparking_be", "¹ Sauf", "¹ Avec"), ("totalenergies_nl", "geen blokkeertarieven", "blokkeertarieven"), ("totalenergies_gb", "7AM–8PM", "7AM–9PM"), ("pogo_gb", "per kWh", "from"), ("totalenergies_gb", "Rapid (DC 50kW)", "Rapid (DC 75kW)"),
+                              ("chargebrussels_be", "après 6 heures", "après 4 heures"), ("iplanet_it", "Qualsiasi potenza", "Fino a 150 kW"), ("fastway_it", "60 minuti", "30 minuti"), ("acciona_es", "de más de 22 kW", "de más de 43 kW"), ("emotum_fr", "36 RUE FRIANT", "RUE FRIANT"),
                               ("electrip_it", "tutta la rete italiana", "alcune stazioni"), ("eranovum_es", "16:00 - 09:00", "17:00 - 09:00"), ("eranovum_fr", "DC 60 kW", "DC 50 kW"), ("eze_de", "inclusive of VAT", "exclusive of VAT"), ("entega_de", "brutto pro kWh AC", "netto pro kWh AC"),
                               ("aldinord_de", "neue Adhoc-Ladetarife", "neue Ladetarife"), ("leipzig_de", "inkl. 19", "zzgl. 19")):
             self.assertIn(old, PAGES[key], key)

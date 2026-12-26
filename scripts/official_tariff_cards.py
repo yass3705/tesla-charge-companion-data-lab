@@ -446,11 +446,47 @@ def totalenergies_nl(t):
 
 
 def totalenergies_gb(t):
-    """Prices without account. The page gives two prices for 50 kW and the fee of three London boroughs apart: neither is used."""
-    night, day = one(r"Pay As You Go session fees \(1\) Energy fees: Fast Charging \(7-22kW\): 8PM[–-]7AM: (\d\d)p/kWh 7AM[–-]8PM: (\d\d)p/kWh", t)
-    ultra, = one(r"Ultra-rapid Charging \(100-200kW\): (\d\d)p/kWh", t)
-    hours = [{"from": "07:00", "to": "20:00", "kwh": cents(day)}, {"from": "20:00", "to": "07:00", "kwh": cents(night)}]
-    return grid(networks.tier("AC", 6.9, 22.2, direct=networks.terms(hours=hours, afterUnknown=True)), networks.tier("DC", 99, 200, direct=networks.terms(cents(ultra), afterUnknown=True)), currency="GBP")
+    """Prices without subscription on the London network; Camden has its own, by lists of streets. The idle fee is said to exist, not given."""
+    if "Offer Types Fast (AC 7-22kW) Rapid (DC 50kW) Ultra-rapid (DC 150kW) Resident" not in t or "effective from 16 November 2026" not in t:
+        raise ValueError("TotalEnergies UK: columns changed")
+    night, day, rapid, ultra = one(r"Pay-As-You-Go / Flexi 8PM[–-]7AM: (\d\d)p/kWh 7AM[–-]8PM: (\d\d)p/kWh (\d\d)p/kWh (\d\d)p/kWh Updated tariffs across charging speed in Camden", t)
+    old, new, fast = one(r"Prices applied to all users across charge points in Borough of Camden\. No change to idle fees\. Charging Speed Price \(applicable 24/7\) Fast \(7-22kW\) at V1 stations (\d\d)p/kWh See list of locations below "
+                         r"Fast \(7-22kW\) at V2 stations (\d\d)p/kWh See list of locations below Ultra-rapid \(DC 150kW\) (\d\d)p/kWh See list", t)
+    lists = one(r"Fast Charging: V1 Station Locations (.*?) Fast Charging: V2 Station Locations (.*?) Rapid Charging: Station Locations (.*?) Sitemap", t)
+    codes = [sorted(set(re.findall(r"\b[NEW][A-Z]?\d[\dA-Z]? \d[A-Z]{2}\b", body))) for body in lists]
+    if any(len(found) < least for found, least in zip(codes, (60, 30, 5))):
+        raise ValueError("TotalEnergies UK: lists of Camden changed")
+    slow = lambda **price: networks.tier("AC", 6.9, 22.2, direct=networks.terms(**price, afterUnknown=True))
+    quick = lambda over, up, pence: networks.tier("DC", over, up, direct=networks.terms(cents(pence), afterUnknown=True))
+    zones = {"all": [slow(hours=[{"from": "07:00", "to": "20:00", "kwh": cents(day)}, {"from": "20:00", "to": "07:00", "kwh": cents(night)}]), quick(40, 60, rapid), quick(99, 200, ultra)],
+             "Camden V1": [slow(kwh=cents(old))], "Camden V2": [slow(kwh=cents(new))], "Camden rapid": [quick(99, 200, fast)]}
+    return {**grid(zones, currency="GBP"), "postcodes": dict(zip(("Camden V1", "Camden V2", "Camden rapid"), codes))}
+
+
+def chargebrussels_be(t):
+    """Street chargers of the Brussels concession, paid with the application. The rotation fee is only given for the cards of others."""
+    kwh, least = one(r"Dans le second cas \(application ChargeEurope\), nous facturons (\d,\d\d) €/kWh \(TVA comprise\) \. Un minimum de (\d) kWh par session de recharge est toujours appliqué", t)
+    if "Frais de rotation : 0,06 €/min, applicables après 6 heures de charge et entre 9h00 et 22h00" not in t:
+        raise ValueError("Charge.Brussels: rotation fee changed")
+    return grid(networks.tier("AC", 0, 22.2, app=networks.terms(price(kwh), minimumKwh=int(least), afterUnknown=True)))
+
+
+def iplanet_it(t):
+    """Application and bank card, at the operator's own stations. Its subscriptions are left out."""
+    app, ac = one(r"Pay per use APP (\d,\d\d)€/kWh \(iva inclusa\) DC Sia range 50-150 kW, sia range 150\+kW (\d,\d\d)€/kWh \(iva inclusa\) AC Fino a 22 kW", t)
+    bank, = one(r"Pay per use POS (\d,\d\d)€/kWh \(iva inclusa\) DC Qualsiasi potenza Prezzi validi sulle stazioni IPlanet", t)
+    return grid(networks.tier("AC", 0, 22.2, app=networks.terms(price(ac))), networks.tier("DC", 49, 1000, app=networks.terms(price(app)), direct=networks.terms(price(bank))))
+
+
+def fastway_it(t):
+    ac, dc = one(r"Tariffe App - POS Colonnine Connettore € / kWh AC Tipo 2 (\d,\d\d) DC CCS Combo 2 (\d,\d\d) \S+ Al termine della ricarica hai a disposizione 60 minuti di parcheggio gratuito\. Successivamente seguirà una tariffa al minuto", t)
+    return grid(networks.tier("AC", 0, 22.2, direct=networks.terms(price(ac), afterUnknown=True)), networks.tier("DC", 40, 1000, direct=networks.terms(price(dc), afterUnknown=True)))
+
+
+def acciona_es(t):
+    slow, = one(r"Precio de energía con IVA incluido\. Carga lenta .{0,60}? Tarifa disponible en cargadores de hasta 22 kW de potencia\. (\d,\d\d) €/kWh", t)
+    fast, = one(r"Tarifa disponible en cargadores de más de 22 kW de potencia\. (\d,\d\d) €/kWh", t)
+    return grid(networks.tier("AC", 0, 22.2, direct=networks.terms(price(slow))), networks.tier("AC", 22.2, 44, direct=networks.terms(price(fast))), networks.tier("DC", 24, 1000, direct=networks.terms(price(fast))))
 
 
 def pogo_gb(t):
@@ -554,9 +590,13 @@ CARDS = {
     **{f"allego_{key}": ("https://www.allego.eu/pricing/?lang=en", allego(country)) for key, country in {"fr": "France", "be": "Belgium", "nl": "Netherlands", "de": "Germany", "it": "Italy", "es": "Spain"}.items()},
     "interparking_be": ("https://www.interparking.be/fr/charging/", interparking_be),
     "totalenergies_nl": ("https://totalenergies.nl/elektrisch-rijden/vind-laadpunt", totalenergies_nl),
-    "totalenergies_gb": ("https://chargingservices.totalenergies.com/en/home/united-kingdom", totalenergies_gb),
+    "totalenergies_gb": ("https://totalenergies.co.uk/pricing-update-effective-16-november-2026", totalenergies_gb),
     "pogo_gb": ("https://pogocharge.com/pricing", pogo_gb),
     "electrip_it": ("https://electripglobal.com/driver", electrip_it),
+    "iplanet_it": ("https://iplanet.eu/tariffe/", iplanet_it),
+    "fastway_it": ("https://www.fastway.energy/guida-alla-ricarica/", fastway_it),
+    "acciona_es": ("https://recarga.acciona.com/", acciona_es),
+    "chargebrussels_be": ("https://www.charge.brussels/fr_BE/charges-parking", chargebrussels_be),
     "eranovum_es": ("https://eranovum.energy/es/nuestras-tarifas/", eranovum("es")),
     "eranovum_fr": ("https://eranovum.energy/es/nuestras-tarifas/", eranovum("fr")),
     "eze_de": ("https://app.eze.network/", eze_de),
