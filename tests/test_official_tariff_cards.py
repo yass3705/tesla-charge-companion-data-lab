@@ -33,6 +33,12 @@ class Cards(unittest.TestCase):
         self.assertEqual([parse(k) for k in ("ewego_adhoc_de", "sachsenenergie_de", "pfalzwerke_de", "aldisued_de")], [{"pricePerKwh": .84}, {"pricePerKwh": .5}, {"ac": .58, "dcUpTo50": .79, "dcOver50": .79}, {"upTo22": .29, "upTo50": .44, "from150": .47}])
         self.assertEqual(parse("newenergie_de"), {k: {"pricePerKwh": p, "afterMinutes": m, "eurPerMinute": .15} for k, p, m in (("ac", .65, 240), ("dcUpTo50", .65, 90), ("dcOver50", .79, 60))})
 
+    def test_german_blocking_fee_hours(self):
+        self.assertEqual(parse("ewego_late_de"), {"late": []})
+        for key, kinds, after, rate, start, end in (("berlinerstadtwerke_de", ["AC"], 240, .02, "06:00", "22:00"), ("swbbonn_de", ["AC", "DC"], 240, .1, "08:00", "22:00"),
+                                                    ("nergie_de", ["AC"], 240, .1, "08:00", "20:00"), ("rewag_de", ["AC", "DC"], 120, .02, "09:00", "19:00")):
+            self.assertEqual(parse(key), {"late": [{"kinds": kinds, "afterMinutes": after, "eurPerMinute": rate, "from": start, "to": end}]}, key)
+
     def test_french_pages(self):
         self.assertEqual(parse("shell_fr"), {"dcOver50": .61, "ac": .39, "bankDcOver50": .65, "bankAc": .39, "cardSessionFeeEur": .35})
         f = parse("fastned_fr")
@@ -105,7 +111,8 @@ class Cards(unittest.TestCase):
                               ("duferco_it", "Domenica e festivi 0,56", "Domenica e festivi 0,60"), ("migrol_ch", "&lt; 64 kW", "&lt; 70 kW"),
                               ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh"),
                               ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aldisued_de", "bis 50 kW", "bis 100 kW"), ("sachsenenergie_de", "ohne Vertrag", "mit Vertrag"),
-                              ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
+                              ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"),
+                              ("ewego_late_de", "weiterhin keine", "eine"), ("berlinerstadtwerke_de", "zwischen 22:00", "ab 22:00"), ("swbbonn_de", "und 22:00", "bis 22:00"), ("nergie_de", "an AC-", "an "), ("rewag_de", "zwischen 09:00", "ab 09:00"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
                               ("repsol_es", "0,62", "0,42"), ("osprey_gb", "8pm-7am", "9pm-7am"), ("osprey_gb", "include VAT", "exclude VAT"),
                               ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
                               ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("mobive_fr", "2h30", "2h"), ("mobisdec_fr", "depuis 15min", "depuis 5min"), ("echarge50_fr", "De 8h à 20h", "De 7h à 20h"),

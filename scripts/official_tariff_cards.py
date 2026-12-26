@@ -198,6 +198,40 @@ def pfalzwerke_de(t):
     return {"ac": cents(ac), "dcUpTo50": cents(dc), "dcOver50": cents(dc)}
 
 
+def late(kinds, after, rate, start=None, end=None):
+    clock = lambda h: f"{int(h):02d}:00"
+    return {"kinds": kinds, "afterMinutes": int(after), "eurPerMinute": fee(rate), "from": clock(start), "to": clock(end)}
+
+
+def ewego_late_de(t):
+    """No blocking fee at its own chargers, whatever the means of payment."""
+    one(r"An EWE Go-Ladepunkten zahlst du weiterhin (keine) Blockiergebühr", t)
+    return {"late": []}
+
+
+def berlinerstadtwerke_de(t):
+    t = t.replace("\u00ad", "")  # The page hyphenates some words invisibly.
+    after, rate = one(r"Blockiergebühr pro Minute ab der (\d+)\. Minute \(bzw\. nach \d+ Stunden\) an AC ?-Ladestationen ?\*\* (0,\d\d) ?€", t)
+    free, back = one(r"wird zwischen (\d{1,2}):00 und (\d{1,2}):00 Uhr keine Blockiergebühr berechnet", t)
+    return {"late": [late(["AC"], after, rate, back, free)]}
+
+
+def swbbonn_de(t):
+    rate, first, start, end = one(r"AC- und DC50-Ladestationen Energiepreis: 0,\d\d ?€/kWh Blockierentgelt: (0,\d\d) ?€/min ab der (\d+)\. Minute nach Beginn des Ladevorgangs, zwischen (\d\d):00 Uhr und (\d\d):00 Uhr", t)
+    return {"late": [late(["AC", "DC"], int(first) - 1, rate, start, end)]}
+
+
+def nergie_de(t):
+    rate, after = one(r"Blockiergebühr: (\d+) ct/Min\. ab (\d+) Minuten \(Normalladen\)", t)
+    free, back = one(r"Zwischen (\d\d):00 und (\d\d):00 Uhr wird keine Blockiergebühr an AC-Ladesäulen erhoben", t)
+    return {"late": [late(["AC"], after, f"0,{int(rate):02d}", back, free)]}
+
+
+def rewag_de(t):
+    rate, start, end, first = one(r"Direktzahlung 0,\d+ ?€/kWh zzgl\. Blockadegebühr ?\* (0,\d+) ?€/Min \(zwischen (\d\d):00 und (\d\d):00 Uhr, ab (\d+)\. Minute Standzeit\)", t)
+    return {"late": [late(["AC", "DC"], int(first) - 1, rate, start, end)]}
+
+
 def newenergie_de(t):
     """Each tier is printed twice: with registration, then without."""
     out = {}
@@ -352,6 +386,11 @@ CARDS = {
     "ewego_de": ("https://www.ewe-go.de/ladetarif", ewego_de),
     "ewego_adhoc_de": ("https://www.ewe-go.de/faq", ewego_adhoc_de),
     "aldisued_de": ("https://www.e-ladestation.aldi-sued.de/how-to", aldisued_de),
+    "ewego_late_de": ("https://www.ewe-go.de/faq/blockiergebuehr", ewego_late_de),
+    "berlinerstadtwerke_de": ("https://berlinerstadtwerke.de/faq-beitrag/was-kostet-das-laden-an-den-ladestationen-der-berliner-stadtwerke/", berlinerstadtwerke_de),
+    "swbbonn_de": ("https://www.stadtwerke-bonn.de/energie/privatkunden/produkte/e-mobilitaet/oeffentliche-ladestationen", swbbonn_de),
+    "nergie_de": ("https://www.n-ergie.de/privatkunden/produkte/elektromobilitaet/unterwegs_laden", nergie_de),
+    "rewag_de": ("https://www.rewag.de/e-mobilitaet/ladestrom-tarif", rewag_de),
     "pfalzwerke_de": ("https://www.pfalzwerke.de/privatkunden/emobilitaet/unterwegs-laden", pfalzwerke_de),
     "newenergie_de": ("https://www.new-energie.de/elektromobilitaet/preise-ladekarte", newenergie_de),
     "sachsenenergie_de": ("https://www.sachsenenergie.de/wps/portal/energie/cms/menu_main/privatkunden/elektromobilitaet/zuhause-unterwegs/elektroauto-oeffentlich-laden", sachsenenergie_de),
