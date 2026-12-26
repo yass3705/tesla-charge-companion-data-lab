@@ -9,7 +9,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 - Demande de Yassine : corriger les stations « à vol d'oiseau », favorisées car l'énergie du trajet comptait pour zéro, et remplacer les tris 70/30 par « Distance uniquement » et « Prix uniquement » ([Production #356](https://github.com/yass3705/tesla-charge-companion-production/pull/356)). Le code triait déjà sur une seule valeur : seul le libellé de l'ancienne page était faux.
 - Trois recherches rejouées avec un service de trajets simulé, tri par coût au km : écart de prix moyen 0,36 à 0,48 € avant, 0,02 à 0,04 € après.
-- **Vérification** : déploiement en cours au moment de cette note.
+- **Vérification** : page en ligne à 22:15 UTC (préparation 52016350634, déploiement 52016512352) ; contrôle du vrai site [52016662011](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52016662011) réussi, page servie identique à `main`, nouveaux libellés lus sur le site.
 
 ## 2026-12-26 — Page fusionnée mais pas déployée, Safran, version affichée
 

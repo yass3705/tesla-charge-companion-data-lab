@@ -35,7 +35,7 @@
 
 **Tarif incalculable (demande de Yassine du 26/12, #342)** : quand seuls les frais *après* la charge sont inconnus, la carte affiche « X € hors frais après charge », sans entrer au classement. Voir « Limites connues » pour ce qui reste.
 
-**Page en ligne depuis le 26/12 à 18:48 UTC** : préparation 51992039596, déploiement [51992211449](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51992211449) (#354), moteurs de la version 6 inchangés. Ne pas attendre une pause d'Electroverse pour déployer : ses lots s'enchaînent ; fusionner hors de son étape `publish`.
+**Page en ligne depuis le 26/12 à 22:15 UTC** : préparation 52016350634, déploiement [52016512352](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52016512352) (#356), moteurs de la version 6 inchangés. Ne pas attendre une pause d'Electroverse pour déployer : ses lots s'enchaînent ; fusionner hors de son étape `publish`.
 
 **Attention : toute modification de `v9-production-shell/bridge.js` ou d'un moteur suit cette procédure.** La reconstruction globale (`refresh_data=true`) ne publie que les données et laisse l'ancienne page en ligne. Ne dire « en ligne » qu'après un déploiement de page réussi ; `live-site-prices.yml` le vérifie depuis #354.
 
