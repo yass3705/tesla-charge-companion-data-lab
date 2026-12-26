@@ -365,6 +365,8 @@ def words_of(key, url, raw, read):
         if script:
             body = read(urllib.parse.urljoin(url, one(script, body)[0]), key[-2:]).decode("utf-8")
         return re.sub(r"\s+", " ", shape(body)).strip()
+    if key.startswith("qwello_"):
+        return body  # A list of stations, read as such.
     if key == "reveo_fr":
         return networks.reveo_words(json.loads(body), text)
     page = text(strings(json.loads(body)) if url.endswith(".json") else body)
@@ -421,7 +423,7 @@ def main():
     now = lambda: datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     cards, failures = collect(parser.parse_args().out, now)
     for key, card in cards.items():
-        print(key, json.dumps(card["tariff"], ensure_ascii=False))
+        print(key, json.dumps(card["tariff"], ensure_ascii=False)[:6000])
     for key, reason in failures.items():
         print(f"::warning title=Tariff card not read::{key}: {reason}")
 

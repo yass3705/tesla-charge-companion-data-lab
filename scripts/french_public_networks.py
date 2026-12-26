@@ -6,6 +6,7 @@ unitWh, perMinute (every connected minute), sessionFee, late (after a number of 
 between two hours), hours (other energy prices between two hours), idle (after charging), maximum.
 A sentence of the page is a literal template with price slots: another price is read, another sentence fails.
 """
+import json
 import re
 
 ALL = "all"
@@ -409,8 +410,44 @@ def grandlyon_fr(t):
     return network([tier("AC", 42, 50, **who(0)), tier("DC", 30, 50, **who(0)), tier("DC", 99, 400, **who(6))], standard=monthly("Standard"), frequence=monthly("Fréquence"))
 
 
+def qwello(country, prefixes):
+    """The operator's public price view: one tariff per station, for exact points."""
+    def read(body):
+        found = {}
+        number = lambda money: round(money["significand"] * 10 ** money["power"], 4)
+        clock = lambda minutes: f"{minutes // 60:02d}:{minutes % 60:02d}"
+        for station in json.loads(body):
+            if station["country"] != country:
+                continue
+            tariff = station["tariff"]
+            parts = tariff["chunks"]
+            hours, energy, minute = [(c["time"]["start"], c["time"]["end"]) for c in parts], {number(c["costPerKwh"]) for c in parts}, {number(c["costPerMinute"]) for c in parts}
+            capped = [c for c in parts if "maxCostTime" in c]
+            if (station["currency"] != "EUR" or tariff["version"] != "V2" or tariff["gracePeriodMinutes"] != 0 or len(energy) != 1 or len(minute) != 1 or len(capped) > 1
+                    or any(set(c) - {"title", "costPerMinute", "costPerKwh", "time", "maxCostTime"} for c in parts)
+                    or not (len(parts) == 1 and hours[0][0] == hours[0][1] and not capped or len(parts) == 2 and hours[0] == hours[1][::-1] and hours[0][0] != hours[0][1])):
+                raise ValueError(f"Qwello: tariff not understood: {json.dumps(tariff)[:300]}")
+            [per_minute], own = minute, terms(min(energy))
+            if per_minute and capped:
+                start, end = capped[0]["time"]["start"], capped[0]["time"]["end"]
+                if start <= end:
+                    raise ValueError("Qwello: the capped hours are not a night")
+                own["late"] = [{"afterMinutes": 0, "eurPerMinute": per_minute, "nightCap": {"eur": number(capped[0]["maxCostTime"]), "from": clock(start), "to": clock(end)}}]
+            elif per_minute:
+                own["perMinute"] = per_minute
+            if not .05 <= own["kwh"] <= 1.5 or not 0 <= per_minute <= .5 or not station["id"] or any(not re.fullmatch(prefixes + r"[A-Z0-9]{4,20}", code) for code in station["id"]):
+                raise ValueError(f"Qwello: price or point code out of range: {own} {station['id'][:3]}")
+            found.setdefault(json.dumps(own, sort_keys=True), set()).update(station["id"])
+        codes = [c for group in found.values() for c in group]
+        if not codes or len(codes) != len(set(codes)):
+            raise ValueError("Qwello: a point with two tariffs, or no point")
+        return {"points": [{"prices": {"direct": json.loads(own)}, "evses": sorted(group)} for own, group in sorted(found.items())], "plans": {}}
+    return read
+
+
 SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
+QWELLO = "https://tariff-locations-file-production.s3.eu-central-1.amazonaws.com/tariff-view.json"
 CARDS = {
     "mobive_fr": ("https://mobive.fr/nos-offres-et-tarifs/", mobive_fr),
     "mobisdec_fr": ("https://mobisdec.fr/", mobisdec_fr),
@@ -438,6 +475,8 @@ CARDS = {
     "te61_fr": ("https://te61.fr/mobilite-durable/bornes-de-recharge/", te61_fr),
     "larecharge_fr": ("https://www.evzen.com/fr/reseau-larecharge", larecharge_fr),
     "grandlyon_fr": ("https://izivia.com/installation-bornes-de-recharge/lyon-borne-de-recharge", grandlyon_fr),
+    "qwello_fr": (QWELLO, qwello("FRA", "FRQWC")),
+    "qwello_de": (QWELLO, qwello("DEU", "DE(?:QRM|QWC)")),
     "reveo_fr": ("https://reveocharge.com/wp-admin/admin-ajax.php?action=get_region_map", reveo_fr),
 }
 # Pictures and documents that hold the prices, read by their digest.
