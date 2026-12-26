@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Prix manquants, second passage
+
+- Demande de Yassine : utiliser une analyse extérieure des prix manquants. Chaque piste a été vérifiée à la source officielle avant usage.
+- **En ligne** ([Production #350](https://github.com/yass3705/tesla-charge-companion-production/pull/350), [Data Lab #540](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/540)), prises qui ont gagné un prix : TotalEnergies Londres 3 102, TotalEnergies Bruxelles 2 139, M-Charge 937, IPlanet 571, FastWay 435, ACCIONA 254, Allemagne 123, E-Motum Paris 36 (inscrites deux fois dans la base IRVE).
+- **M-Charge** : le prix existait, mais le registre suisse a changé l'écriture des codes (`CH*MIG*E248808` au lieu de `CH*MIG*E*248808`). Toutes les offres suisses suivent maintenant l'écriture du registre.
+- **TotalEnergies Royaume-Uni** : la page du 16/11/2026, sur un autre site public, est lue normalement par notre collecte. Celle qui refuse notre lecteur n'est plus demandée.
+- **Écarté faute de preuve** : char.gy (1 203), Stadtwerke Lübeck (site illisible), frais à la minute belges sans règle publiée, TotalEnergies à Anvers, à Gand et en Flandre, prix à 0 eCarUp (29 prises), bornes « STOCK » belges.
+- **Vérification** : aucune prise avec deux pages différentes, aucun prix perdu ; 2 prises espagnoles Low Cost n'auront plus de prix après le 31/12/2026, fin de validité écrite au registre ; reconstruction globale 51978769700, contrôle du vrai site 51979435863 réussi.
+
 ## 2026-12-26 — Opérateurs sans prix, bilan de l'Allemagne
 
 - Demande de Yassine : bilan de l'Allemagne et recherche des opérateurs sans prix, au-delà de sa propre liste (fichier du 26/12).
