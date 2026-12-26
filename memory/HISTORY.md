@@ -10,7 +10,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - Yassine ne voyait pas le pourcentage de batterie : #351, #352 et #353 avaient été annoncés en ligne à tort. `deploy-v9-global-mac-preview.yml` avec `refresh_data=true` publie les **données** ; la page (`bridge.js`, moteurs) ne change qu'avec `electra-direct-exact-shell-review.yml` puis `electra-direct-exact-shell-deploy.yml`.
 - Corrigé : préparation 51989942205, déploiement [51990130287](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51990130287), page servie à 18:31 UTC.
 - [Production #354](https://github.com/yass3705/tesla-charge-companion-production/pull/354) : `live-site-prices.yml` échoue désormais si la page servie n'est pas celle de `main` ; TCC dit en bas de page s'il est à jour et propose « Actualiser » sinon (`installVersionWatch`) ; environ 800 prises de sites d'entreprise en plus sont écartées (Safran, Airbus, Stelia, Deloitte, Linde, ZF, Faurecia…), liste relue nom par nom dans `closedCompany`.
-- **Vérification** : déploiement de #354 en cours au moment de cette note.
+- **Vérification** : page de #354 en ligne à 18:48 UTC (préparation 51992039596, déploiement 51992211449) ; contrôle du vrai site [51992334485](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/51992334485) réussi, page servie identique à `main`.
 
 ## 2026-12-26 — Batterie au départ de la borne
 
