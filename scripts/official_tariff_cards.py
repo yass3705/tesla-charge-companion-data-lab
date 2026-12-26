@@ -10,7 +10,7 @@ import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5"}
+LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -254,6 +254,21 @@ def fastned_fr(t):
     return rows
 
 
+def osprey_gb(t):
+    """One contactless price per speed; the application has the same day and night prices everywhere."""
+    pence = r"(\d\d)p ?/ ?kWh "
+    ultra, rapid, app, start, end, saver, evening, morning = one(
+        "Ultra-Rapid " + pence + "On contactless Rapid " + pence + "On contactless Osprey App or Go " + pence + r"Every day (\d{1,2})am ?- ?(\d{1,2})pm Overnight Saver Rate " + pence
+        + r"Every night (\d{1,2})pm ?- ?(\d{1,2})am\. Only in Osprey App or Go", t)
+    one("(Prices include VAT)", t)
+    one("(No overstay fees or idle fees)", t)
+    if (start, end) != (morning, evening):
+        raise ValueError("the day and the night do not meet")
+    clock, pound = lambda hour, noon=0: f"{int(hour) + noon:02d}:00", lambda pence: price(f"0.{pence}")
+    return {"contactless": {"ultraRapid": pound(ultra), "rapid": pound(rapid)},
+            "app": [{"from": clock(start), "to": clock(end, 12), "kwh": pound(app)}, {"from": clock(evening, 12), "to": clock(morning), "kwh": pound(saver)}]}
+
+
 def bppulse_fr(t):
     tier = lambda name, power: price(one(name + r" • \(" + power + r"kW\) € ?/ ?kWh (0,\d\d)", t)[0])
     one(r"(comprennent toutes taxes comprises \(TTC\) et ne comprennent pas la facturation à l.heure)", t)
@@ -335,6 +350,7 @@ CARDS = {
     "aral_de": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_de),
     "deer_de": ("https://www.deer-mobility.de/laden-unterwegs/", deer_de),
     "shell_fr": ("https://www.shell.fr/recharge-electrique/tarifs-de-shell-recharge.model.json", shell_fr),
+    "osprey_gb": ("https://www.ospreycharging.co.uk/pricing-and-payment", osprey_gb),
     "fastned_fr": ("https://www.fastnedcharging.com/fr/recharge/tarifs", fastned_fr),
     "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
     "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),

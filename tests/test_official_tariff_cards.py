@@ -46,6 +46,9 @@ class Cards(unittest.TestCase):
         self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
         self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
 
+    def test_british_pages(self):
+        self.assertEqual(parse("osprey_gb"), {"contactless": {"ultraRapid": .84, "rapid": .79}, "app": [{"from": "07:00", "to": "20:00", "kwh": .75}, {"from": "20:00", "to": "07:00", "kwh": .69}]})
+
     def test_qwello_exact_points(self):
         prices = [(p["prices"]["direct"], p["evses"]) for p in parse("qwello_fr")["points"]]
         self.assertIn({"kwh": .3, "late": [{"afterMinutes": 0, "eurPerMinute": .02, "nightCap": {"eur": 3.6, "from": "21:00", "to": "07:00"}}]}, [p for p, _ in prices])
@@ -100,6 +103,7 @@ class Cards(unittest.TestCase):
                               ("move_ch", "DC ab", "AC + CHF 0.25 / Min. DC ab"), ("lidl_ch", "0.62 CHF", "sofort"), ("enbw_de", "77 ct/kWh", "7 ct/kWh"),
                               ("aral_de", "Neue Ladepreise ab", "Neue Preise ab"), ("aldisued_de", "bis 50 kW", "bis 100 kW"), ("sachsenenergie_de", "ohne Vertrag", "mit Vertrag"),
                               ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
+                              ("osprey_gb", "8pm-7am", "9pm-7am"), ("osprey_gb", "include VAT", "exclude VAT"),
                               ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
                               ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("mobive_fr", "2h30", "2h"), ("mobisdec_fr", "depuis 15min", "depuis 5min"), ("echarge50_fr", "De 8h à 20h", "De 7h à 20h"),
                               ("ouestcharge_fr", "les premières 45 min", "les premières 30 min"), ("morbihan_fr", "plus de 8h", "plus de 6h"), ("te80_fr", "19h et 9h", "20h et 8h"), ("rouen_fr", "30 min gratuites", "15 min gratuites"),
