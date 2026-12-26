@@ -58,7 +58,7 @@ def shape(value):
 
 def station(at, evses, read=fetch, trace=None):
     """{exact point: (tariff, plug)} for the points of one place."""
-    near = rows(read(API + "/stationsNear", {**APP, "latitude": at[0], "longitude": at[1], "limit": 20, "includeHighway": 1, "includeNextcharge": 1, "favorites": 0, "tokenAppSessionForStations": ""}))
+    near = rows(read(API + "/stationsNear", {**APP, "latitude": at[0], "longitude": at[1], "limit": 20, "favorites": 0, "tokenAppSessionForStations": ""}))
     number = lambda text: (m := re.search(r"(\d+)$", text)) and int(m.group(1))
     by_ref, by_number = {plain(e): e for e in evses}, {number(e): e for e in evses if number(e) is not None}
     found = {}
