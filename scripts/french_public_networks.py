@@ -186,7 +186,8 @@ def ardenne_fr(t):
 
 def aube_fr(t):
     """Sold by started unit of 6 kWh. The subscribers' own price needs a subscription the page does not price."""
-    [unit] = fill("Utilisateur occasionnel Lancement de charge via smartphone sans compte {} € l'unité (quelle que soit la borne utilisée) Une unité permet d'obtenir 6kWh de charge", t)
+    [unit] = fill("Utilisateur occasionnel Lancement de charge via smartphone sans compte {} € l'unité (quelle que soit la borne utilisée)", t)
+    say(t, "Une unité permet d'obtenir 6kWh de charge")
     return network([tier(kind, 0, 60, direct=terms(round(unit / 6, 6), unitWh=6000)) for kind in ("AC", "DC")])
 
 
@@ -323,7 +324,7 @@ def reveo_fr(t):
     return network({"09 11 48 65": bes, "66": po, "34": herault, "46": lot, "12": aveyron}, abonnement={"monthlyEur": 1.5})
 
 
-SOREGIES, SEY = "0" * 64, ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
+SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 CARDS = {
     "mobive_fr": ("https://mobive.fr/nos-offres-et-tarifs/", mobive_fr),

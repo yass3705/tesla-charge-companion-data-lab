@@ -46,6 +46,11 @@ class Cards(unittest.TestCase):
         self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
         self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
 
+    def test_every_public_network_page_is_read(self):
+        for key in cards.networks.CARDS:
+            with self.subTest(key):
+                parse(key)
+
     def test_french_public_networks(self):
         price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
         self.assertEqual(price("mobive_fr", "AC", 22, zone="64"), {"kwh": .55, "startedKwh": True, "late": [{"afterMinutes": 180, "eurPerMinute": .09, "from": "07:00", "to": "23:00"}], "maximum": 50})
