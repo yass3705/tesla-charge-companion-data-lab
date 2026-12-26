@@ -24,7 +24,9 @@ const engineFile=readFileSync('pricing-engine.js');
 // hour only, where the previous ones applied it to the whole stay: 49,131 points served then carry such a limit, and an
 // independent minute-by-minute reading gives the same totals. Tariffs without a limit give the same result in all three.
 assert(['fb08ae28be4a897a1585f9e7a6a46bec4ab158f94b1370eec42c9136c8848e2c','4b38aa875397a41fafe4f1c384734c529a0d7f797bc02e4d626729a0bfe77c58',
-  'b9d4a4fb8486d892392697cc48b3f35868bf46e176edf3c8f2a060b4aaaa9662'].includes(sha(engineFile)),'unreviewed pricing engine');
+  'b9d4a4fb8486d892392697cc48b3f35868bf46e176edf3c8f2a060b4aaaa9662',
+  // The same file with a ceiling for a time fee due between two hours.
+  'a61570bb390e23f8b5169ed55e20fecfe30323d64266f9e0d3cd1dfe64d38624'].includes(sha(engineFile)),'unreviewed pricing engine');
 const engine=fileRequire('./pricing-engine.js');
 const establishedSource=readFileSync('price-compiler-source.mjs','utf8');
 assert.equal(execFileSync('git',['hash-object','--no-filters','price-compiler-source.mjs'],{encoding:'utf8'}).trim(),'8fe74fa21e109faa69db98392bfeab8cb2ef8ef1');
