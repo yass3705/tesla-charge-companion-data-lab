@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Même tarif, deux prix dans une carte
+
+- Signalé par Yassine : Levallois, parking So Ouest, 13,15 € et 13,26 € pour deux bornes au même tarif Electra.
+- **Cause** : un trajet routier par fiche de la base nationale (coordonnées à une quarantaine de mètres), donc une heure d'arrivée et une batterie consommée différentes ; et 80 trajets au plus par recherche, donc parfois une fiche sans trajet.
+- **Correctif** ([Production #352](https://github.com/yass3705/tesla-charge-companion-production/pull/352)) : un trajet partagé par carte. Trois recherches rejouées avec trajets simulés, 478 cartes : 10 avec un écart avant, 0 après.
+- **Vérification** : publication en cours au moment de cette note.
+
 ## 2026-12-26 — Stations inaccessibles au grand public
 
 - Demande de Yassine : retirer les bornes belges « STOCK » et toute station dont le nom ou l'emplacement montre un lieu fermé au public (société, usine…).
@@ -12,7 +19,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Méthode** : relecture des noms par pays et des plus gros parkings par coordonnées identiques, puis règle générale. 105 prises masquées font 50 kW ou plus.
 - **Remis visibles** : 29 prises françaises cachées à tort (centre commercial Usine Mode et Maison, parking Usine à Gaz, parkings ouverts à la clientèle).
 - **Limite** : une société dont le nom seul ne dit rien (« Zwijndrecht », « Parking Dacar ») reste visible ; aucune carte des zones industrielles n'est lisible d'ici.
-- **Vérification** : fusion et publication en cours au moment de cette note ; contrôle du vrai site à consigner ici.
+- **Vérification** : en ligne par la reconstruction globale 51985991115 ; contrôle du vrai site 51986725694 réussi.
 
 ## 2026-12-26 — Prix manquants, second passage
 
