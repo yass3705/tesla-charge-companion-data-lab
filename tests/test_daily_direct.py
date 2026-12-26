@@ -107,6 +107,32 @@ class Daily(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.stations_e_grid(page.replace(*change))
 
+    def test_allego_one_question_per_charger(self):
+        rows = [{"id_pdc_itinerance": f"FR*EVC*E{n}", "id_station_itinerance": "FR*EVC*P1", "nom_station": "S", "adresse_station": "A", "puissance_nominale": "150"} for n in (90000011, 90000012)]
+        rows += [{"id_pdc_itinerance": f"FRALLEGO{n:06d}1", "id_station_itinerance": f"FRALLP{n}", "nom_station": "S", "adresse_station": "A", "puissance_nominale": "22"} for n in range(3000)]
+        rows += [{"id_pdc_itinerance": "FRIONE1"}]
+        asked, body = [], {"isOwnNetwork": True, "maxPowerKw": 300, "prices": {"priceInfoDirectPayment": "0.59 EUR/kWh, 0.248 EUR/min"}}
+
+        class Web:
+            Chrome = None
+        for name in ("selenium", "selenium.webdriver", "selenium.webdriver.chrome", "selenium.webdriver.chrome.options"):
+            sys.modules.setdefault(name, mock.MagicMock(webdriver=Web))
+        import allego_dxp_national as dxp
+
+        def call(name, secret):
+            asked.append(name)
+            return (404, "") if name == "FRALLEGO000001" else (200, json.dumps(body))
+        with mock.patch.object(d, "register", return_value=rows), mock.patch.object(dxp, "capture_public_client_key", return_value="k"), mock.patch.object(dxp, "candidate_ids"), mock.patch.object(dxp, "call_dxp", call):
+            files, primary, report = d.allego(None, None)
+        self.assertEqual((asked.count("FREVCE9000001"), asked.count("FREVCE90000011"), len(asked)), (1, 0, 3002))
+        self.assertEqual(report["families"]["FREVCE"], {"priced": 2, "DC 0.59 + 0.248/min": 2})
+        doc = json.loads(d.gzip.decompress(files[primary]))
+        self.assertEqual(sum(len(s["evses"]) for s in doc["stations"]), 3002)
+        self.assertEqual(d.allego_names("FRALLEGO800040P1"), ["FRALLEGO800040", "FRALLEGO800040P1"])
+        with mock.patch.object(d, "register", return_value=rows), mock.patch.object(dxp, "capture_public_client_key", return_value="k"), mock.patch.object(dxp, "candidate_ids"), mock.patch.object(dxp, "call_dxp", return_value=(403, "")):
+            with self.assertRaises(d.Stop):
+                d.allego(None, None)
+
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
         with self.assertRaises(ValueError):

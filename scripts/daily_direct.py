@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot and three published price pages.
+"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot, Allego and three published price pages.
 
 One command per source. It reads the operator with its reviewed method, then writes the usual
 collection package (manifest.json + objects/) that Production already knows how to verify.
@@ -7,6 +7,7 @@ A refusal (401/403) holds the source until someone relaunches it by hand; a rate
 """
 import argparse, csv, gzip, hashlib, html, io, json, math, os, re, subprocess, sys, tempfile, time, urllib.request, zipfile
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -216,6 +217,68 @@ def powerdot(legacy, work):
     return {"powerdot-france.json.gz": packed(document)}, "powerdot-france.json.gz", report
 
 
+def allego_names(code):
+    """Names a charging point may bear in the operator's public price application, the charger before its plug."""
+    return list(dict.fromkeys([re.sub(r"(P\d|\d)$", "", code), code]))
+
+
+def allego(legacy, work):
+    """Every French point under Allego's codes, one question per charger, in the operator's public price application."""
+    import allego_dxp_national as dxp
+    import allego_normalize_v8 as rules
+    points = {}
+    for row in register(work):
+        code = key(row.get("id_pdc_itinerance"))
+        if not re.fullmatch(r"FRALLEGO\d+(P\d)?|FREVCE\d+", code):
+            continue
+        power = dxp._float(row.get("puissance_nominale"))
+        points[code] = {"evseId": code, "stationId": key(row.get("id_station_itinerance")) or None, "stationName": row.get("nom_station"), "address": row.get("adresse_station"),
+                        "powerKwPublished": power, "powerKw": power, "kind": "DC" if power and power > 22.5 else "AC", "source": "irve-national"}
+    if len(points) < 3000:
+        raise ValueError(f"Allego register scope: {len(points)} points")
+    secret, halt, asked = dxp.capture_public_client_key(), [], Counter()
+
+    def ask(charger):
+        for name in charger:
+            if halt:
+                raise halt[0]
+            status, body = dxp.call_dxp(name, secret)
+            asked[status] += 1
+            if status in (401, 403, 429):
+                halt.append(Stop(status))
+                raise halt[0]
+            if status == 200:
+                return name, status, body
+            time.sleep(.05)
+        return None, status, ""
+
+    chargers = {}
+    for code in points:
+        chargers.setdefault(tuple(allego_names(code))[:1], []).append(code)
+    order = sorted(chargers.values())
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        answers = list(pool.map(lambda codes: ask(list(dict.fromkeys(n for c in codes for n in allego_names(c)))), order))
+    evses, families = [], {}
+    for codes, (name, status, body) in zip(order, answers):
+        dxp.candidate_ids, dxp.call_dxp = (lambda _: [name]), (lambda *_: (status, body))
+        for code in codes:
+            evse = rules.normalize_evse(dxp.resolve_evse(points[code], secret))
+            evses.append(evse)
+            family = families.setdefault(re.match(r"FR[A-Z]+", code)[0], Counter())
+            family["priced" if evse["rankableDirect"] else evse["blockingReason"]] += 1
+            if evse["rankableDirect"]:
+                family[f"{evse['kind']} {evse['directEurPerKwh']} + {(evse['feePolicy'] or {}).get('ratePerMinuteEur', 0)}/min"] += 1
+    odd = Counter(json.dumps([e["blockingReason"], e["allDirectRateCandidatesEurPerKwh"], e["feeCandidates"], e["maxPowerKw"]]) for e in evses if not e["rankableDirect"] and e["dxpStatus"] == 200)
+    report = {"registerPoints": len(points), "chargers": len(chargers), "answers": dict(asked), "families": families, "notUsed": odd.most_common(25)}
+    print(json.dumps(report))
+    if sum(e["rankableDirect"] for e in evses) < 1000:
+        raise ValueError("Allego: too few points with a price")
+    stations = dxp.build_stations(evses)
+    document = {"schemaVersion": "3.1.0", "dataset": "allego-direct-operated-evse-france", "generatedAt": iso(), "operator": "Allego", "country": "FR",
+                "matchPolicy": {"exactEvseIdFirst": True, "operatorMustBeAllego": True}, "counts": report, "stations": stations}
+    return {"allego_direct_stations_france.json.gz": packed(document)}, "allego_direct_stations_france.json.gz", report
+
+
 def pages(legacy, work):
     """Published price pages of Interparking, Indigo and AlterBase: each operator stands alone, a new price is news."""
     module = legacy_module(legacy, "france_fixed_secondary")
@@ -284,7 +347,7 @@ def stations_e(legacy, work):
 
 
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
-           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot)}
+           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego)}
 
 
 def github(path, binary=False):
