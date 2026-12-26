@@ -507,18 +507,19 @@ def metropolis_fr(t):
     slow, slow_stay, normal, stay, express, express_stay, town_day, town_night, beside = fill(
         "Tarification post charge Après 10min sans charge 3,7kW {}€/kWh {}€/min¹² 3,7 à 22–25kW {}€/kWh {}€/min¹²³ 180kW (Express) {}€/kWh {}€/min ¹ {} € / min sur la commune de Neuilly-sur-Seine en journée de 8h à 20h "
         "² {} € / min sur la commune de Neuilly-sur-Seine la nuit de 20h à 8h ³ {} € / min sur les bornes 22 kW situées sur les stations ultra-rapides Express", dots(t))
-    monthly = fill("Tarif € TTC Tarifs publics 10 € par an {} € par mois Facturation de la recharge", dots(t))[0]
-    member, public = fill("Recharges Express < 180 kW à {} € TTC / kWh (au lieu de {} €)", dots(t))
-    if public != express:
+    # The subscriber's price is drawn apart from the grid, not on every reading.
+    offer = [[float(v.replace(",", ".")) for v in found] for found in set(re.findall(r"Recharges Express < 180 kW à (\d[.,]\d\d) € TTC / kWh \(au lieu de (\d[.,]\d\d) €\)", t))]
+    if len(offer) > 1 or offer and offer[0][1] != express:
         raise ValueError("Métropolis: two prices for the fast stations")
+    member = {"abonnement": terms(offer[0][0], idle={"graceMinutes": 10, "eurPerMinute": express_stay})} if offer else {}
     idle = lambda rate: {"graceMinutes": 10, "eurPerMinute": rate}
     base = lambda a, b: [tier("AC", 0, 3.7, direct=terms(slow, idle=idle(a))), tier("AC", 3.7, 22.2, direct=terms(normal, idle=idle(b))), tier("DC", 20, 25.5, direct=terms(normal, idle=idle(b)))]
     # In Neuilly the fee after charging changes with the hour, after a grace the engine counts at one rate only.
     away = {"kwh": normal, "afterUnknown": True}
     return network({"all": base(slow_stay, stay),
-                    "Express": [tier("AC", 3.7, 22.2, direct=terms(normal, idle=idle(beside))), tier("DC", 99, 180, direct=terms(express, idle=idle(express_stay)), abonnement=terms(member, idle=idle(express_stay)))],
+                    "Express": [tier("AC", 3.7, 22.2, direct=terms(normal, idle=idle(beside))), tier("DC", 99, 180, direct=terms(express, idle=idle(express_stay)), **member)],
                     "Neuilly": [tier("AC", 0, 3.7, direct=terms(slow, afterUnknown=True)), tier("AC", 3.7, 22.2, direct=terms(**away)), tier("DC", 20, 25.5, direct=terms(**away))]},
-                   abonnement={"monthlyEur": monthly})
+                   **({"abonnement": {"monthlyEur": fill("Tarif € TTC Tarifs publics 10 € par an {} € par mois Facturation de la recharge", dots(t))[0]}} if offer else {}))
 
 
 def labornebleue_fr(t, today=None):
