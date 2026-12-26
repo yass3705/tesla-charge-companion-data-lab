@@ -1,6 +1,6 @@
-# Anciennes PR ouvertes : liste à valider avant fermeture
+# Anciennes PR : 91 fermées, 10 gardées ouvertes
 
-Relevé du 26 décembre 2026 : 101 PR ouvertes (55 dans Production, 46 dans Data Lab), hors PR du jour. **Aucune n'a été fermée** : Yassine valide la liste d'abord. Le classement vient du titre et de la date ; le contenu de chaque PR n'a pas été relu ligne à ligne. Fermer une PR ne supprime ni sa branche ni son code.
+Relevé du 26 décembre 2026 : 101 PR ouvertes (55 dans Production, 46 dans Data Lab), hors PR du jour. **91 fermées le 26 décembre 2026 avec l'accord de Yassine** ; les 10 petites améliorations d'affichage restent ouvertes. Aucune branche supprimée. Le classement vient du titre et de la date ; le contenu de chaque PR n'a pas été relu ligne à ligne. Fermer une PR ne supprime ni sa branche ni son code.
 
 ## Petites améliorations d'affichage jamais livrées (10)
 
@@ -21,7 +21,7 @@ Relevé du 26 décembre 2026 : 101 PR ouvertes (55 dans Production, 46 dans Data
 
 ## Recettes et audits d'octobre à décembre (France, Electra, Electroverse) (41)
 
-À fermer : remplacées par les collectes, les rattachements et les contrôles en ligne depuis le 24 décembre.
+Fermées : remplacées par les collectes, les rattachements et les contrôles en ligne depuis le 24 décembre.
 
 | Dépôt | PR | Ouverte le | Titre |
 | --- | --- | --- | --- |
@@ -69,7 +69,7 @@ Relevé du 26 décembre 2026 : 101 PR ouvertes (55 dans Production, 46 dans Data
 
 ## Recettes et audits des autres pays (33)
 
-À fermer : Allemagne, Italie, Suisse et Espagne sont servies par de nouvelles collectes ; les notes marocaines gardent une valeur de documentation seulement.
+Fermées : Allemagne, Italie, Suisse et Espagne sont servies par de nouvelles collectes ; les notes marocaines gardent une valeur de documentation seulement.
 
 | Dépôt | PR | Ouverte le | Titre |
 | --- | --- | --- | --- |
@@ -109,7 +109,7 @@ Relevé du 26 décembre 2026 : 101 PR ouvertes (55 dans Production, 46 dans Data
 
 ## Ancien chantier tarifaire « #133 » et premières fondations V9 (17)
 
-À fermer : le moteur en ligne a pris un autre chemin.
+Fermées : le moteur en ligne a pris un autre chemin.
 
 | Dépôt | PR | Ouverte le | Titre |
 | --- | --- | --- | --- |

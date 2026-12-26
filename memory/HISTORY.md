@@ -18,7 +18,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Publication finale** : reconstruction complète 51876537871 (prix allemands conservés), puis grilles officielles 51877148171 à 01:25 UTC. Contrôle du site : visite réelle et comparaison avec les dernières extractions réussies (51877353256).
 - **Contrôle de 07:10 UTC** : 29 collectes et passages planifiés réussis depuis 01:25 UTC, aucun échec parmi eux ; tous les prix toujours en ligne, contrôle du site réussi (51913860130). Pas encore partis chez GitHub à cette heure : collectes quotidiennes de 01:13 et 04:08/04:19, reconstruction de 02:23.
 - **Relais Electroverse arrêté de 03:49 à 06:47 UTC** (run 51892244086) : le lot était publié, mais GitHub listait encore cette étape comme en cours huit secondes après sa fin. Reprise par le passage planifié, aucun prix perdu. [Production #341](https://github.com/yass3705/tesla-charge-companion-production/pull/341) relit la liste pendant une minute au plus avant de décider.
-- **Issues** Data Lab #303, #304, #305 et #333 closes. 101 anciennes PR classées dans [une liste](../docs/anciennes-pr-a-fermer-2026-12-26.md), aucune fermée.
+- **Issues** Data Lab #303, #304, #305 et #333 closes. 101 anciennes PR classées dans [une liste](../docs/anciennes-pr-a-fermer-2026-12-26.md) ; 91 fermées avec l'accord de Yassine, 10 gardées, aucune branche supprimée.
 
 ## 2026-12-25 — Collectes quotidiennes France, IONITY, Allemagne élargie, Electra par rapprochement
 
