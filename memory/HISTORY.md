@@ -5,6 +5,17 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-26 — Tarifs incalculables et stations en double
+
+- Demandes de Yassine : vérifier tous les « tarif incalculable » et les résoudre quand c'est possible ; puis corriger partout les stations non groupées (exemple : Bump « SAGS – Paris – Lobau », 215 fiches IRVE).
+- **Recensement** dans les neuf pays, de jour, le soir, la nuit et en restant branché. France de jour : 7 039 → 888 cas (recompté sur les données publiées). Royaume-Uni : 2 313 → 4 ; Allemagne IONITY 1 251 → 0 ; Pays-Bas 306 → 0 ; Italie 43 le soir → 0. L'ambiguïté Osprey et Fastned venait de #337, posée la veille par nous.
+- **Erreur trouvée au passage** : 1 710 prix rapides Osprey étaient calculés avec une puissance lue 1 000 fois trop petite ; corrigé.
+- **Groupement** ([Production #342](https://github.com/yass3705/tesla-charge-companion-production/pull/342)) : cartes avant → après : France 44 775 → 40 087, Allemagne 77 914 → 74 140, Italie 30 692 → 27 441, Espagne 13 876 → 12 413, Pays-Bas 73 541 → 69 273, Royaume-Uni 23 180 → 20 860, Suisse 11 829 → 6 929, Belgique 18 600 → 18 441, Maroc 182 → 169.
+- **Mise en ligne** : affichage 51938528585, moteur 6 51940271493. Un premier essai (51939025154) a été interrompu : GitHub Pages a mis plus d'une minute à servir les nouveaux fichiers, puis un lot Electroverse est passé avant la dernière étape. De 11:10 à 11:21 UTC le site a servi ses données embarquées de 11:06. Correctif : reprise prévue et attente plus longue ([#343](https://github.com/yass3705/tesla-charge-companion-production/pull/343)).
+- **Données** : Electra eMSP (+1 162 prix, 8 retirés, 51940612128), Electra direct avec le prix complet du dernier relevé (3 055 prises, 51940901592), Zunder, grilles officielles.
+- **Contrôle du vrai site** (51941080673) : une seule carte Lobau, aucun tarif incalculable dans les premières cartes de sept villes, aucune extraction en retard.
+- **Grilles allemandes ajoutées** ([Data Lab #532](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/532)) : EWE Go, Berliner Stadtwerke, SWB Bonn, N-ERGIE, REWAG, pour connaître leurs frais après charge.
+
 ## 2026-12-26 — Fermeture de tous les points ouverts
 
 - Demande de Yassine : modifier le calcul (oui), ne pas aller au-delà de l'inventaire IRVE (non), travailler jusqu'au bout sur chaque point ouvert, ne laisser que des points à surveiller.
