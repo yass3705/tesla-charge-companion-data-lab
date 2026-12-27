@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, io, json, re, ssl, subprocess, time, urllib.parse, urllib.request, zipfile
+import argparse, datetime, hashlib, html, io, json, re, ssl, subprocess, time, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 import french_public_networks as networks
 
@@ -549,6 +549,41 @@ def leipzig_de(t):
     return {**tiers(0), "next": {"from": "2027-01-01", **tiers(1)}}
 
 
+# Car parks of the operator with chargers in the federal register, each with its own page and price.
+CONTIPARK = """schwerin/parkhaus-am-schloss zwickau/parkhaus-arcaden giessen/parkhaus-bahnhof-lahnstrasse-p1 giessen/parkhaus-bahnhof-lahnstrasse-p2 ludwigshafen/parkhaus-buergerhof berlin/parkhaus-charite-campus-virchow-klinikum
+aachen/parkhaus-grosskoelnstrasse hamburg/parkhaus-hamburger-meile duisburg/parkhaus-hauptbahnhof-duisburger-freiheit-p3 wuppertal/parkhaus-islandufer-sparkasse dortmund/parkhaus-kuckelke aachen/parkhaus-lothringerstrasse
+koeln/parkhaus-lungengasse kaiserslautern/parkhaus-lutrinastrasse bielefeld/parkhaus-ritterstrasse wedel/parkhaus-rosengarten-p2-p3 giessen/parkhaus-selters-tor oldenburg/parkhaus-staulinie
+berlin/parkhaus-uhland-kant-fasanenstrasse-ukf berlin/parkhaus-wilma berchtesgaden/parkplatz-salzbergwerk celle/parkplatz-zentrum-links duesseldorf/tiefgarage-altstadt-rheinufer hamburg/tiefgarage-am-sandtorkai
+solingen/tiefgarage-bachtor-center berlin/tiefgarage-center-am-potsdamer-platz remscheid/tiefgarage-engelspassage frankfurt-am-main/tiefgarage-hauptbahnhof-sued-karlsruher-strasse-p6 koeln/tiefgarage-heumarkt
+zwickau/tiefgarage-kornmarkt berlin/tiefgarage-los-angeles-platz muenchen/tiefgarage-marienplatz duesseldorf/tiefgarage-momentum hamburg/tiefgarage-neues-forum-altona muenchen/tiefgarage-oberanger
+speyer/tiefgarage-postgalerie koeln/tiefgarage-schildergasse augsburg/parkhaus-ludwigstrasse wuerzburg/parkhaus-neubaustrasse berlin/parkhaus-rathaus-spandau berlin/parkhaus-spandau-altstaedter-ring
+potsdam/tiefgarage-luisenplatz hamburg/tiefgarage-radisson-blu hamburg/tiefgarage-elbarkaden hamburg/tiefgarage-wandsbek-quarree-p1 hamburg/parkhaus-w1-wandsbek hamburg/parkhaus-mercado-altona-bahnhof
+wiesbaden/tiefgarage-kurhaus stralsund/parkhaus-neuer-markt braunschweig/parkhaus-wallstrasse oldenburg/parkhaus-am-waffenplatz wesel/tiefgarage-groer-markt duisburg/parkhaus-city-duisburg essen/tiefgarage-philharmonie
+koeln/parkhaus-am-friesenplatz-alte-wallgasse solingen/tiefgarage-shopping-center-hofgarten solingen/parkhaus-keldersplatz wuppertal/parkhaus-hofaue-city ludwigshafen/tiefgarage-pfalzbau speyer/parkhaus-zentrum-speyer
+saarbruecken/parkhaus-hauptbahnhof-bahnhofstrasse-p7 saarbruecken/parkhaus-hauptbahnhof-city-p9 zwickau/parkhaus-centrum halberstadt/parkhaus-zentrum-halberstadt jena/tiefgarage-krautgasse jena/parkhaus-universitaetsklinikum""".split()
+
+
+def contipark_de(t):
+    """Price paid at the charger, car park by car park. Parking is billed apart. A car park whose page prints no single price has none."""
+    parks, silent = [], []
+    for page, street, code, words in re.findall(r"\[page (\S+)\] \[place (.*?) \| (\d{5})\] (.*?)(?=\[page |$)", t):
+        found = {price(x) for x in re.findall(r"je kWh\)? ?(\d,\d\d) ?€", words)}
+        power = re.search(r"Maximale Leistung ?(\d+) ?kW", words)
+        if len(found) != 1 or not power or "Ladestrom" not in words or "Direkte Zahlung an der Ladestation" not in words or not re.search(r"inklusive Mehrwertsteuer", words):
+            silent.append(page)
+            continue
+        parks.append({"page": page, "street": street, "postcode": code, "pricePerKwh": found.pop(), "upToKw": int(power[1])})
+    if not parks:
+        raise ValueError(f"Contipark: no car park with a price, {len(silent)} pages read")
+    return {"parks": parks, "withoutPrice": silent}
+
+
+def antwerp_be(t):
+    """Fast chargers of the city's concession. The usual ones have two prices, by a concession their register does not name."""
+    [kwh, stay, wait] = one(r"SNEL\W* Energietarief € ?(\d,\d\d) ?/ ?kWh \(incl\. BTW\) Rotatietarief € ?(\d,\d\d) ?/ ?min\. \(incl\. BTW\) Het rotatietarief treedt automatisch in werking (\d+) minuten nadat uw laadsessie is afgelopen", t)
+    return {"zones": {"all": [{"kind": "DC", "over": 50, "upTo": 150, "prices": {"direct": {"kwh": price(kwh), "idle": {"graceMinutes": int(wait), "eurPerMinute": price(stay, .01, 1)}}}}]}, "plans": {}}
+
+
 CARDS = {
     "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
     "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
@@ -603,8 +638,11 @@ CARDS = {
     "entega_de": ("https://www.entega.de/elektromobilitaet/ladekarte/", entega_de),
     "aldinord_de": ("https://www.aldi-nord.de/unternehmen/presse/aldi-antwort/aldi-antwort-preissenkung-ladesaeule.html", aldinord_de),
     "leipzig_de": ("https://www.l.de/stadtwerke/privatkunden/e-mobilitaet/unterwegs-laden/", leipzig_de),
+    "contipark_de": ("https://www.contipark.de/de/parken/", contipark_de),
+    "antwerp_be": ("https://www.antwerpenlaadt.be/tarieven", antwerp_be),
     **networks.CARDS,
 }
+SITES = {**networks.SITES, "contipark_de": {slug: f"https://www.contipark.de/de/parken/{slug}/" for slug in CONTIPARK}}
 
 
 # The page itself holds no text: (script of the page that draws it, or None, how its words are read).
@@ -617,7 +655,27 @@ LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\
           **{key: (pattern, sha) for key, pattern in networks.LINKED.items()}}
 
 
+def site_words(key, read):
+    """The pages of the car parks, one after the other. A page taken down is left out; any other failure stops the card."""
+    out = []
+    for name, url in SITES[key].items():
+        try:
+            page = read(url, key[-2:]).decode("utf-8")
+        except urllib.error.HTTPError as error:
+            if error.code not in (404, 410):
+                raise
+            continue
+        place = next((x["address"] for block in re.findall(r'(?is)<script[^>]*application/ld\+json[^>]*>(.*?)</script>', page) for x in as_list(json.loads(block)) if x.get("@type") == "ParkingFacility" and "address" in x), None)
+        out.append(f"[page {name}] " + (f"[place {place['streetAddress']} | {place['postalCode']}] " if place else "") + text(page))
+    return " ".join(out)
+
+
+as_list = lambda value: [x for x in (value if isinstance(value, list) else [value]) if isinstance(x, dict)]
+
+
 def words_of(key, url, raw, read):
+    if key in SITES:
+        return site_words(key, read)
     if raw.startswith(b"%PDF-"):
         done = subprocess.run(["pdftotext", "-layout", "-", "-"], input=raw, capture_output=True, timeout=60)
         if done.returncode:
@@ -665,6 +723,7 @@ def chain(host):
 
 def fetch(url, language, pause=6):
     host = urllib.parse.urlsplit(url).netloc
+    pause = 2 if host == "www.contipark.de" else pause  # One page per car park.
     for wait in (3, 45, None):
         time.sleep(max(0, min(pause, LAST.get(host, -pause) + pause - time.monotonic())))
         LAST[host] = time.monotonic()
