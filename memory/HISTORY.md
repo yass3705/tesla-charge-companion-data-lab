@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Repsol sans tarif direct, ACCIONA sans prix Electra
+
+- **Question de Yassine** (captures de Mérida). Repsol 50 kW : 1 130 prises sur 1 144 sans prix direct, alors que le registre espagnol le donne. Cause et correctif général : voir CURRENT, « Espagne, prix du registre jamais affichés » ([Production #374](https://github.com/yass3705/tesla-charge-companion-production/pull/374)).
+- **Preuves** : chez les autres opérateurs, les grilles ajoutées sont presque toutes déjà servies sur d'autres bornes du même opérateur ; Repsol prend le prix TTC de sa page (0,48 €/kWh en rapide), égal à celui d'Electra sur la station de la capture.
+- **Lecture utilisée** : dernière lecture du cycle précédent (run 51915139517, toutes les pages de prix), complétée par le cycle en cours. Une journée « 00:00 à 00:00 » vaut la journée entière (PAVAPARK, 79 prises).
+- **ACCIONA** : absent des lieux espagnols d'Electra ; rien à rattacher.
+- **Publié** à 18:43 UTC ([run 52154182332](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52154182332), révision `a630a2c8`). Relu avec le code de la page sur un quart des stations espagnoles : prises avec un prix direct 7 255 → 8 275, aucun « Tarif incalculable » de plus.
+
 ## 2026-12-27 — Electroverse hors de France : lecture lancée, premiers prix suisses
 
 - **Accès** : Yassine a ajouté `main` à l'environnement `electroverse-private-restore`. Workflow réactivé. Le premier lancement (52148660384), envoyé une seconde après la réactivation, est resté en attente sans aucune étape et GitHub refuse de l'annuler ; sans effet sur les suivants.
