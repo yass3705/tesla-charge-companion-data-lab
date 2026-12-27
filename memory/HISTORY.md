@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Règles tarifaires encore incomplètes
+
+- **Demande de Yassine** : traiter les neuf points restants (Grand Lyon, Nice, WiiiZ, SDED52, Belib', DRIVECO, Electra eMSP, Electroverse, Belgique).
+- **Moteur version 7 et page** ([Production #362](https://github.com/yass3705/tesla-charge-companion-production/pull/362), [#363](https://github.com/yass3705/tesla-charge-companion-production/pull/363)) : grilles de temps de branchement, forfaits de nuit, frais par quarts d'heure ; fourchette quand plusieurs prix sont publiés sans dire lequel s'applique. Trois mises en ligne vérifiées sur le vrai site : page 52095925614, moteur 52097849451, page 52099548836.
+- **Lecture** ([Data Lab #546](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/546), [#547](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/547)) : Nice (document PDF, certificat incomplet du site complété puis vérifié), SDED52, Lyon lent, WiiiZ lent. EVzen répond 503 : sa lecture du 26/12 est servie avec sa date.
+- **Electra eMSP** : 8 631 prises de plus avec une fourchette (19 899 offres), aucun prix perdu. **Publié** à 11:16 UTC, run 52099809167.
+- **Electroverse** ([Data Lab #548](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/548)) : les lots acceptent le nouveau moteur ; 1 382 grilles et 27 640 calculs identiques à l'ancien.
+- **Comptage avant et après, données réelles** : France direct 89 331 → 92 443 prises avec prix, abonnements 38 030 → 41 740 ; sans total en restant branché 4 h 3 392 → 1 725. Belgique direct 57 367 → 61 119.
+
 ## 2026-12-27 — Prix par puissance, station en double à Rome, IECharge
 
 - **Prix Electroverse par puissance** ([Production #358](https://github.com/yass3705/tesla-charge-companion-production/pull/358), accord de Yassine) : les stations à deux tarifs, un par puissance, n'avaient aucun prix. Sur 1 629 prises déjà servies par une autre preuve, la règle retrouve le même prix 1 571 fois ; les 58 autres gardent leur preuve. **Publié** le 26/12 à 23:09 UTC, [run 52022508197](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52022508197) : 1 344 prises relues dans les données servies.
