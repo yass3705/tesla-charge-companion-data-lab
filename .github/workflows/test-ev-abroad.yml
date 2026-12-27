@@ -1,0 +1,21 @@
+name: Electroverse outside France, tests without supplier
+on:
+  pull_request:
+    paths:
+      - .github/workflows/ev-abroad.yml
+      - .github/workflows/test-ev-abroad.yml
+      - config/ev-abroad.json
+      - scripts/ev_abroad.mjs
+      - scripts/ev_abroad_positions.cjs
+      - scripts/ev_fr_diagnostics.mjs
+      - scripts/ev_fr_profiles/historical.mjs
+      - tests/ev-abroad.test.mjs
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: node --test tests/ev-abroad.test.mjs

@@ -1,0 +1,94 @@
+name: Electroverse outside France
+# One country at a time, in fifty-minute runs that hand over to each other. France keeps the access on its days: a run
+# leaves after its current lot as soon as a French one is waiting, and nothing starts while France has work.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  decide:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/main' && (github.actor == 'yass3705' || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, actions: read}
+    outputs:
+      kind: ${{ steps.decide.outputs.kind }}
+      country: ${{ steps.decide.outputs.country }}
+      reading: ${{ steps.decide.outputs.reading }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            config
+      - id: decide
+        run: node scripts/ev_abroad.mjs decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+  collect:
+    needs: decide
+    if: needs.decide.outputs.kind == 'start' || needs.decide.outputs.kind == 'continue'
+    environment: electroverse-private-restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions: {contents: write, actions: read}
+    # The same group as France: never two readers at once.
+    concurrency:
+      group: v9-verified-electroverse
+      cancel-in-progress: false
+    outputs:
+      next: ${{ steps.lots.outputs.next }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            config
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: b9a620d2510b77088d507e34518e44027da2397a
+          path: historical
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Stations shown by TCC in this country
+        env:
+          COUNTRY: ${{ needs.decide.outputs.country }}
+        run: |
+          set -euo pipefail
+          site=https://github.com/yass3705/tesla-charge-companion-production.git
+          git init -q "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site"
+          git fetch -q --depth 1 "$site" refs/heads/v9-public-data
+          revision=$(git show FETCH_HEAD:current.json | jq -er .revision)
+          [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+          git fetch -q --depth 1 "$site" "$revision"
+          mkdir "$RUNNER_TEMP/tcc" && git archive FETCH_HEAD runtime snapshot-inputs | tar -xf - -C "$RUNNER_TEMP/tcc"
+          git fetch -q --depth 1 "$site" refs/heads/main
+          for part in runtime-owned runtime-overrides; do git archive "FETCH_HEAD:$part" assets/v9 | tar -xf - -C "$RUNNER_TEMP/tcc/runtime"; done
+          node --max-old-space-size=6000 "$GITHUB_WORKSPACE/scripts/ev_abroad_positions.cjs" "$RUNNER_TEMP/tcc/runtime" "$COUNTRY" "$RUNNER_TEMP/stations.json"
+          rm -rf "$RUNNER_TEMP/site" "$RUNNER_TEMP/tcc"
+      - id: lots
+        run: |
+          umask 077
+          node scripts/ev_abroad.mjs collect "$RUNNER_TEMP/stations.json"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COUNTRY: ${{ needs.decide.outputs.country }}
+          READING: ${{ needs.decide.outputs.reading }}
+          ELECTROVERSE_API_KEY: ${{ secrets.ELECTROVERSE_API_KEY }}
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!gh auth git-credential'
+  relay:
+    needs: collect
+    if: needs.collect.outputs.next == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {actions: write}
+    steps:
+      # The usual pause between two lots.
+      - run: sleep 120 && gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ev-abroad.yml/dispatches" -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
