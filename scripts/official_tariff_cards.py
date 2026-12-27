@@ -560,22 +560,24 @@ speyer/tiefgarage-postgalerie koeln/tiefgarage-schildergasse augsburg/parkhaus-l
 potsdam/tiefgarage-luisenplatz hamburg/tiefgarage-radisson-blu hamburg/tiefgarage-elbarkaden hamburg/tiefgarage-wandsbek-quarree-p1 hamburg/parkhaus-w1-wandsbek hamburg/parkhaus-mercado-altona-bahnhof
 wiesbaden/tiefgarage-kurhaus stralsund/parkhaus-neuer-markt braunschweig/parkhaus-wallstrasse oldenburg/parkhaus-am-waffenplatz wesel/tiefgarage-groer-markt duisburg/parkhaus-city-duisburg essen/tiefgarage-philharmonie
 koeln/parkhaus-am-friesenplatz-alte-wallgasse solingen/tiefgarage-shopping-center-hofgarten solingen/parkhaus-keldersplatz wuppertal/parkhaus-hofaue-city ludwigshafen/tiefgarage-pfalzbau speyer/parkhaus-zentrum-speyer
-saarbruecken/parkhaus-hauptbahnhof-bahnhofstrasse-p7 saarbruecken/parkhaus-hauptbahnhof-city-p9 zwickau/parkhaus-centrum halberstadt/parkhaus-zentrum-halberstadt jena/tiefgarage-krautgasse jena/parkhaus-universitaetsklinikum""".split()
+saarbruecken/parkhaus-hauptbahnhof-bahnhofstrasse-p7 saarbruecken/parkhaus-hauptbahnhof-city-p9 zwickau/parkhaus-centrum halberstadt/parkhaus-zentrum-halberstadt jena/tiefgarage-krautgasse jena/parkhaus-universitaetsklinikum
+dueren/parkhaus-stadtcenter dueren/parkhaus-arnoldsweilerstrasse giessen/parkhaus-am-bahnhof-p4""".split()
 
 
 def contipark_de(t):
-    """Price paid at the charger, car park by car park. Parking is billed apart. A car park whose page prints no single price has none."""
-    parks, silent = [], []
+    """Price paid at the charger, car park by car park. Parking is billed apart. Some pages print one price per way to pay, then
+    the ways in the same order: as many prices as ways, or no price for that car park."""
+    parks, silent, ways = [], [], r"Flextarif via E\.ON Drive-App bzw\. Ladekarte|Flextarif via E\.ON Drive-App \(ohne Registrierung\)|Direkte Zahlung an der Ladestation"
     for page, street, code, words in re.findall(r"\[page (\S+)\] \[place (.*?) \| (\d{5})\] (.*?)(?=\[page |$)", t):
-        found = {price(x) for x in re.findall(r"je kWh\)? ?(\d,\d\d) ?€", words)}
+        found, paid = [price(x) for x in re.findall(r"je kWh\)? ?(\d,\d\d) ?€", words)], re.findall(ways, words)
         power = re.search(r"Maximale Leistung ?(\d+) ?kW", words)
-        if len(found) != 1 or not power or "Ladestrom" not in words or "Direkte Zahlung an der Ladestation" not in words or not re.search(r"inklusive Mehrwertsteuer", words):
+        if not found or len(found) != len(paid) or paid.count("Direkte Zahlung an der Ladestation") != 1 or not power or "Ladestrom" not in words or "inklusive Mehrwertsteuer" not in words:
             silent.append(page)
             continue
-        parks.append({"page": page, "street": street, "postcode": code, "pricePerKwh": found.pop(), "upToKw": int(power[1])})
+        parks.append({"page": page, "street": street, "postcode": code, "pricePerKwh": found[paid.index("Direkte Zahlung an der Ladestation")], "upToKw": int(power[1])})
     if not parks:
         raise ValueError(f"Contipark: no car park with a price, {len(silent)} pages read")
-    return {"parks": parks, "withoutPrice": silent}
+    return {"withoutPrice": silent, "parks": parks}
 
 
 def antwerp_be(t):

@@ -174,6 +174,9 @@ class Cards(unittest.TestCase):
         # Two prices on one page: which charger has which is not said.
         two = parse("contipark_de", PAGES["contipark_de"].replace("je kWh 0,55", "je kWh 0,55 € je kWh 0,65", 1))
         self.assertEqual((len(two["parks"]), two["withoutPrice"]), (1, ["muenchen/tiefgarage-oberanger", "koeln/tiefgarage-heumarkt"]))
+        # Three prices, then the three ways to pay in the same order.
+        three = PAGES["contipark_de"].replace("je kWh 0,55 €", "je kWh 0,54 € je kWh 0,66 € je kWh 0,67 €", 1).replace("Direkte Zahlung", "Flextarif via E.ON Drive-App bzw. Ladekarte (für registrierte Nutzer) Flextarif via E.ON Drive-App (ohne Registrierung) Direkte Zahlung", 1)
+        self.assertEqual(parse("contipark_de", three)["parks"][0]["pricePerKwh"], .67)
         lyon = parse("lyonairport_fr")
         day = lambda eur: {"kwh": .38, "late": [{"afterMinutes": 1440, "eurPerMinute": round(eur / 1440, 6), "stepMinutes": 1440}]}
         self.assertEqual([t["prices"]["direct"] for t in lyon["zones"]["P2"]], [day(5), {"kwh": .47, "late": [{"afterMinutes": 45, "eurPerMinute": .2}]}, {"kwh": .59, "late": [{"afterMinutes": 45, "eurPerMinute": .2}]}])

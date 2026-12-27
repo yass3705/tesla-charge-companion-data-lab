@@ -713,16 +713,16 @@ def epinal_fr(t):
 
 def passpass_fr(t):
     """Prices printed in a picture, by class of charging station; the class of each station is only shown on the station.
-    Every started minute and kilowatt-hour is due. The account of the "abonné" column is free."""
+    Every started minute and kilowatt-hour is due. The card of the "abonné" column is free. Its price at the normal stations
+    is left out: two late fees, one of them capped by night, which the engine cannot total."""
     say(t, "Tarifs à partir du 1er avril 2025", "Tout palier temporel ou de puissance (kWh) entamé est dû")
     picture(t, PASSPASS)
     whole = lambda kwh, *fees: terms(kwh, startedKwh=True, late=list(fees))
-    normal = {"direct": whole(.38, late(180, .08, "07:00", "21:00"), late(180, .02, "21:00", "07:00")),
-              "abonne": whole(.32, late(180, .04, "07:00", "21:00"), {**late(180, .01, "21:00", "07:00"), "maximumEur": 1.2})}
+    normal = {"direct": whole(.38, late(180, .08, "07:00", "21:00"), late(180, .02, "21:00", "07:00"))}
     fast = lambda minutes: {"direct": whole(.51, late(minutes, .4)), "abonne": whole(.44, late(minutes, .2))}
     long = {"direct": whole(.38, {**late(840, hourly(.2)), "stepMinutes": 60}), "abonne": whole(.32, {**late(840, hourly(.1)), "stepMinutes": 60})}
     ac, dc = (lambda prices: tier("AC", 0, 44, **prices)), (lambda prices: tier("DC", 20, 200, **prices))
-    return network({"normal": [ac(normal), dc(normal)], "normal and rapid": [ac(normal), dc(fast(90))], "normal and ultra-rapid": [ac(normal), dc(fast(45))], "long stay": [ac(long)]})
+    return network({"normal": [ac(normal), dc(normal)], "normal and rapid": [ac(normal), dc(fast(90))], "normal and ultra-rapid": [ac(normal), dc(fast(45))], "long stay": [ac(long)]}, abonne={"monthlyEur": 0})
 
 
 def gmob_fr(t):
@@ -775,7 +775,7 @@ def lyonairport_fr(t):
     return {"zones": zones, "plans": {}, "declared": points}
 
 
-PASSPASS, GMOB = "0" * 64, "0" * 64
+PASSPASS, GMOB = "d6728c1c9ee8822226713deac485a31eb816f9b150f5fa3b3675246ef900e98b", "bcd30cd003bd174557124d607a5353890d170eed794ca2c49e3142e1c6895b4b"
 SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 QWELLO = "https://tariff-locations-file-production.s3.eu-central-1.amazonaws.com/tariff-view.json"

@@ -496,7 +496,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":"","ref":"8586cde008d0577ddf9ca3350d916340cf2f8f1f"}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -515,6 +515,20 @@ jobs:
       - name: Restore exact EnergyVision dependency
         if: matrix.package == 'defusedxml==0.7.1'
         run: python -m pip install --disable-pip-version-check -q defusedxml==0.7.1
+      # The register is built by the current file of main: the one frozen with this job kept places declared the wrong way round.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.source == 'FR:irve_national'
+        with:
+          ref: ${{ github.sha }}
+          path: current-main
+          sparse-checkout: scripts/france
+          persist-credentials: false
+      - name: Take the current builder of the French register
+        if: matrix.source == 'FR:irve_national'
+        run: |
+          python3 -m py_compile current-main/scripts/france/build_france_irve_static_v9.py
+          cp current-main/scripts/france/build_france_irve_static_v9.py scripts/france/build_france_irve_static_v9.py
+          rm -rf current-main
       - name: Renew one reviewed source once
         id: collect
         env:
