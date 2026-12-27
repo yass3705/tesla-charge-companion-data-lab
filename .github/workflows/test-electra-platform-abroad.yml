@@ -1,0 +1,17 @@
+name: Electra outside France, same weekly reading
+on:
+  pull_request:
+    paths:
+      - .github/workflows/test-electra-platform-abroad.yml
+      - .github/workflows/v9-scheduled.yml
+      - scripts/electra_platform_abroad.mjs
+      - tests/electra-platform-abroad.test.mjs
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: node --test tests/electra-platform-abroad.test.mjs
