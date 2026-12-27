@@ -17,4 +17,9 @@ assert get({"prisetypecomboccs": "true", "prisetypechademo": "true"}) == ["CCS"]
 assert get({"prisetypeef": "1", "prisetype2": "Oui"}) == ["EF", "Type 2"], "domestic and Type2 retained"
 assert get({"prisetypeef": "true", "prisetype2": "true", "prisetypecomboccs": "true", "prisetypechademo": "true"}) == ["EF", "Type 2", "CCS"], "only supported plugs retained"
 assert get({"prisetype2": "non", "prisetypechademo": "true"}) == [], "unsupported-only row must disappear"
+place = lambda lat, lon: mod.coordinates({"latitude": str(lat), "longitude": str(lon)})
+assert place(-61.29056, 16.29719) == (16.29719, -61.29056), "Guadeloupe declared the wrong way round"
+assert place(55.65939, -20.96342) == (-20.96342, 55.65939), "Réunion declared the wrong way round"
+assert place(48.8, 2.3) == (48.8, 2.3) and place(16.3, -61.3) == (16.3, -61.3), "right places are kept"
+assert place(40.02566, -4.42512) == (40.02566, -4.42512) and place(4.64961, 3.8419) == (4.64961, 3.8419), "abroad or unknown: as declared"
 print("PASS TCC national IRVE connector scope: EF, Type2, CCS only")

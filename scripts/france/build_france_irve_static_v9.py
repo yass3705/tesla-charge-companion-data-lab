@@ -65,7 +65,19 @@ def enabled(value):
     return str(value or "").strip().lower() in YES
 
 
+# Metropolitan France, Antilles, Guyane, Réunion, Mayotte, Saint-Pierre-et-Miquelon, New Caledonia, Polynesia: latitudes, then longitudes.
+FRENCH_AREAS = ((41, 51.6, -5.6, 9.8), (14.3, 18.2, -63.2, -60.7), (2, 6, -55, -51), (-21.5, -20.8, 55.1, 55.9), (-13.1, -12.5, 44.9, 45.4),
+                (46.6, 47.2, -56.6, -56.1), (-23, -19, 163, 168.5), (-28, -7, -155, -134))
+
+
 def coordinates(row):
+    """Some operators declare the latitude in place of the longitude: turned round only when that alone gives a place in France."""
+    found = declared_coordinates(row)
+    french = lambda lat, lon: any(a <= lat <= b and c <= lon <= d for a, b, c, d in FRENCH_AREAS)
+    return found[::-1] if found and not french(*found) and french(*found[::-1]) else found
+
+
+def declared_coordinates(row):
     lat = number(get(row, "latitude"))
     lon = number(get(row, "longitude"))
     if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
