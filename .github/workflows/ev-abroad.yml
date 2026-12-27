@@ -60,6 +60,8 @@ jobs:
           set -euo pipefail
           site=https://github.com/yass3705/tesla-charge-companion-production.git
           git init -q "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site"
+          # No clean-up in the background: it changes the list of shallow commits while the next fetch reads it.
+          git config gc.auto 0 && git config maintenance.auto false
           git fetch -q --depth 1 "$site" refs/heads/v9-public-data
           revision=$(git show FETCH_HEAD:current.json | jq -er .revision)
           [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
