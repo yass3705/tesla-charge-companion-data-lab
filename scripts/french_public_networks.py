@@ -608,8 +608,8 @@ def wiiiz_fr(t):
     hills = fill("Zone de montagne - Parkings relais Aires de covoiturage - Stations de ski Abonnés" + day + more + half + night + "Non abonnés" + day + more + half + night, t)
     dark = lambda flat: {"from": "23:00", "to": "07:00", "flat": flat}
     urban = lambda first, step, flat: terms(stay=[{"from": "07:00", "to": "23:00", "tiers": [[0, first, 60], [60, step, 30]]}, dark(flat)])
-    # "3h suivantes : 3 €" may be the price of the three hours or of each: the same up to two hours, open after.
-    other = lambda first, next_hours, step, flat: terms(stay=[{"from": "07:00", "to": "23:00", "tiers": [[0, first, 60], [60, next_hours, 60], [120, None, 60]]}, dark(flat)])
+    # "3h suivantes : 3 €" is the price of each of the three hours: an intermediary bills 3 € an hour there, its margin aside (2026-12-27).
+    other = lambda first, next_hours, step, flat: terms(stay=[{"from": "07:00", "to": "23:00", "tiers": [[0, first, 60], [60, next_hours, 60], [240, step, 30]]}, dark(flat)])
     member, stay, usual, usual_stay, monthly = fill("Recharge rapide - DC (50 kW) Toutes les zones Abonnés Coût au kWh : {} €/kWh Coût après charge (facturé à la minute) : {} €/min Non abonnés Coût au kWh : {} €/kWh "
                                                     "Coût après charge (facturé à la minute) : {} €/min Abonnez-vous pour {}€ TTC par mois", t)
     idle = lambda rate: {"graceMinutes": 0, "eurPerMinute": rate}

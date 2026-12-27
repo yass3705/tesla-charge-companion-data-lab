@@ -103,7 +103,7 @@ class Cards(unittest.TestCase):
         self.assertEqual([price("grandlyon_fr", *p, "standard")["stay"] for p in (("AC", 7.4), ("DC", 24))], [[{"from": "08:00", "to": "20:00", "tiers": [[0, r, 1]]}, night] for r in (.041667, .083333)])
         dark = lambda flat: {"from": "23:00", "to": "07:00", "flat": flat}
         self.assertEqual(price("wiiiz_fr", "AC", 22, zone="urban")["stay"], [{"from": "07:00", "to": "23:00", "tiers": [[0, 3, 60], [60, 2, 30]]}, dark(3)])
-        self.assertEqual(price("wiiiz_fr", "AC", 22, "abonnement", "other")["stay"], [{"from": "07:00", "to": "23:00", "tiers": [[0, 2, 60], [60, 2, 60], [120, None, 60]]}, dark(2)])
+        self.assertEqual(price("wiiiz_fr", "AC", 22, "abonnement", "other")["stay"], [{"from": "07:00", "to": "23:00", "tiers": [[0, 2, 60], [60, 2, 60], [240, 1, 30]]}, dark(2)])
         self.assertEqual(price("nice_fr", "AC", 22), {"stay": [{"from": "08:00", "to": "20:00", "tiers": [[0, 3.5, 60], [60, 4, 60], [180, 5, 60], [300, 7, 60]]},
                                                               {"from": "20:00", "to": "08:00", "tiers": [[0, 2, 60]], "cap": 12}], "stayFromPlugIn": True})
         self.assertEqual([price("nice_fr", "DC", p, who)["stay"][0]["tiers"] for p, who in ((50, "direct"), (360, "abonnement"))], [[[0, 5, 15], [45, 10, 15]], [[0, 5, 15], [45, 15, 15]]])
