@@ -682,6 +682,10 @@ def fetch(url, language, pause=6):
             time.sleep(wait)
 
 
+# Pages of an operator whose website is often down: the last wording read there, with its date. Any later reading replaces it.
+READINGS = json.loads((Path(__file__).parent / "public_network_readings.json").read_text(encoding="utf-8"))
+
+
 def collect(out, now, read=fetch):
     cards, failures, pages = {}, {}, {}
     for key, (url, parse) in CARDS.items():
@@ -695,7 +699,10 @@ def collect(out, now, read=fetch):
                 failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 160):at + 700]!r}"
         except (OSError, ValueError, TypeError, LookupError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
-    if not cards:
+            if key in READINGS and isinstance(error, OSError):
+                kept = READINGS[key]
+                cards[key] = {"url": url, "fetchedAt": kept["readAt"], "pageSha256": sha(kept["text"].encode()), "tariff": parse(kept["text"])}
+    if not set(cards) - set(failures):
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
     body = (json.dumps({"schemaVersion": 1, "checkedAt": now(), "cards": cards, "failures": failures}, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode()
     digest, folder = sha(body), "objects/" + SOURCE.replace(":", "_") + "/"
