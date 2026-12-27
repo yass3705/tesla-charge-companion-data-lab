@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Pistes de prix vérifiées sur les sites officiels
+
+- **Demande de Yassine** : vérifier un fichier de pistes et ajouter les prix confirmés. Chaque piste a été relue sur la page officielle ; seules les preuves complètes sont entrées.
+- **Ajouté** ([Data Lab #550](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/550), [Production #366](https://github.com/yass3705/tesla-charge-companion-production/pull/366)) : Contipark, Pass Pass Électrique, île-watt, METPARK, aéroport de Lyon, Mont-Saint-Michel, G-MOB, Interparking `FRIPK`, Anvers rapide. Chiffres et refus dans [CURRENT.md](CURRENT.md).
+- **Erreurs du fichier** : les parkings Contipark dits absents de TCC y sont, au nom de Servipark ; prix Wirelane dépassés ; WiiiZ et SDED52 déjà en ligne.
+- **Registre national** : 113 stations ont latitude et longitude inversées ; le constructeur courant de `main` les corrige, l'ancien, figé avec la collecte, ne le faisait pas.
+- **Publié** entre 12:54 et 13:13 UTC, runs [52110948199](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52110948199), [52113486906](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52113486906), [52113489540](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52113489540), révision `352a842b`.
+- **Vérification** : données servies recalculées avec le moteur de l'application. Allemagne 144 020 → 145 392 prises avec prix ; France, Belgique et Italie sans aucun prix perdu ni changé (60 prises d'Anvers changent seulement de nom et de règle après charge). Contrôle du vrai site : [52113988064](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52113988064) en échec (base allemande non chargée), puis [52114544469](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52114544469) réussi, même révision.
+
 ## 2026-12-27 — Règles tarifaires encore incomplètes
 
 - **Demande de Yassine** : traiter les neuf points restants (Grand Lyon, Nice, WiiiZ, SDED52, Belib', DRIVECO, Electra eMSP, Electroverse, Belgique).
