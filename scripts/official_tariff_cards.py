@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, io, json, re, time, urllib.parse, urllib.request, zipfile
+import argparse, datetime, hashlib, html, io, json, re, ssl, subprocess, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 import french_public_networks as networks
 
@@ -618,6 +618,11 @@ LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\
 
 
 def words_of(key, url, raw, read):
+    if raw.startswith(b"%PDF-"):
+        done = subprocess.run(["pdftotext", "-layout", "-", "-"], input=raw, capture_output=True, timeout=60)
+        if done.returncode:
+            raise ValueError("unreadable document")
+        return re.sub(r"\s+", " ", done.stdout.decode("utf-8")).strip()
     body = raw.decode("utf-8")
     if key in DRAWN:
         script, shape = DRAWN[key]
@@ -639,20 +644,41 @@ def words_of(key, url, raw, read):
 LAST = {}  # host: when it was last asked. Several networks share one website, which answers 503 to a burst.
 
 
+CHAINS = {}  # host: how its certificate is verified, when the server forgets to send the whole chain.
+
+
+def chain(host):
+    """The usual full verification, up to a root already trusted here, with the intermediate certificate that the server leaves out.
+    Browsers do the same: they read it at the address written in the server's own certificate."""
+    leaf = ssl.get_server_certificate((host, 443), timeout=45)
+    shown = subprocess.run(["openssl", "x509", "-noout", "-ext", "authorityInfoAccess"], input=leaf, capture_output=True, text=True, timeout=60).stdout
+    where = re.search(r"CA Issuers - URI:(http://\S+)", shown)
+    if not where:
+        raise ValueError(f"{host}: incomplete certificate chain")
+    with urllib.request.urlopen(urllib.request.Request(where[1], headers=UA), timeout=45) as stream:
+        raw = stream.read(CAP)
+    context = ssl.create_default_context()
+    context.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN  # The certificate added is a link, never a root.
+    context.load_verify_locations(cadata=raw.decode() if raw.startswith(b"-----BEGIN") else ssl.DER_cert_to_PEM_cert(raw))
+    return context
+
+
 def fetch(url, language, pause=6):
     host = urllib.parse.urlsplit(url).netloc
     for wait in (3, 45, None):
         time.sleep(max(0, min(pause, LAST.get(host, -pause) + pause - time.monotonic())))
         LAST[host] = time.monotonic()
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45) as stream:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45, context=CHAINS.get(host)) as stream:
                 raw = stream.read(CAP + 1)
             if len(raw) > CAP:
                 raise ValueError("page too large")
             return raw
-        except OSError:
+        except OSError as error:
             if wait is None:
                 raise
+            if getattr(getattr(error, "reason", None), "verify_code", 0) in (20, 21) and host not in CHAINS:
+                CHAINS[host] = chain(host)
             time.sleep(wait)
 
 

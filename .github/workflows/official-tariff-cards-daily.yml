@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/test_official_tariff_cards.py -v
+      # One card is a document of its own.
+      - run: command -v pdftotext >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
       # One plain request per public page. An unreadable card is reported and never blocks the others.
       - run: python3 scripts/official_tariff_cards.py --out collection
       - uses: actions/upload-artifact@v4
