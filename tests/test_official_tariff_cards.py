@@ -1,4 +1,4 @@
-import html, io, json, re, sys, tempfile, types, unittest, unittest.mock, zipfile
+import html, io, json, re, sys, tempfile, types, unittest, unittest.mock, urllib.parse, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -246,6 +246,19 @@ class Cards(unittest.TestCase):
             self.assertEqual((cards.sha(raw), len(raw)), (row["sha256"], row["files"][0]["bytes"]))
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(SystemExit):
             cards.collect(Path(folder), lambda: "x", lambda *a: (_ for _ in ()).throw(OSError("down")))
+
+    def test_a_website_often_down_keeps_its_last_reading_and_its_date(self):
+        self.assertEqual({urllib.parse.urlsplit(cards.CARDS[k][0]).netloc for k in cards.READINGS}, {"www.evzen.com"})
+        def read(url, language):
+            if "evzen.com" in url:
+                raise OSError("HTTP Error 503")
+            return b"other page"
+        only = {k: v for k, v in cards.CARDS.items() if k in cards.READINGS} | {"seen": ("https://example.org/", lambda t: {"kwh": 1})}
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(cards, "CARDS", only):
+            found, failures = cards.collect(Path(folder), lambda: "2027-01-05T00:00:00Z", read)
+        self.assertEqual((set(failures), set(found)), (set(cards.READINGS), {*cards.READINGS, "seen"}))
+        for key, kept in cards.READINGS.items():
+            self.assertEqual((found[key]["fetchedAt"], found[key]["tariff"]), (kept["readAt"], only[key][1](kept["text"])))
 
 
 if __name__ == "__main__":
