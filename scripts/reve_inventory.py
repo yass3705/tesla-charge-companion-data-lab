@@ -14,12 +14,10 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 import zipfile
 
-BASE = "https://www.mapareve.es/api/external/v1/locations"
+from reve_es_stream_collect import api_get
+
 REPO = "yass3705/tesla-charge-companion-data-lab"
 NAME = "tcc-reve-inventory"
 HOURLY = 5
@@ -67,19 +65,13 @@ def advance(state, places, fetch, now):
 
 
 def fetch(party, page):
-    query = {"page": page, "limit": 100, **({"party_id": party} if party else {})}
-    request = urllib.request.Request(BASE + "?" + urllib.parse.urlencode(query),
-                                     headers={"x-api-key": os.environ["REVE_API_KEY"], "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(request, timeout=120) as answer:
-            total = answer.headers.get("total-pages", "")
-            body = json.loads(answer.read())
-            rows = body if isinstance(body, list) else body.get("data")
-            return answer.status, int(total) if total.isdigit() else None, rows
-    except urllib.error.HTTPError as error:
-        return error.code, None, None
-    except (OSError, ValueError) as error:
-        return type(error).__name__, None, None
+    answer = api_get(os.environ["REVE_API_KEY"].strip(), "/locations", page, **({"party_id": party} if party else {}))
+    body = answer["payload"]
+    total = answer["headers"].get("total-pages", "")
+    if answer["status"] != 200:
+        print("refused", answer["status"], str(body or answer["bodyPreview"] or answer["stderrPreview"])[:200])
+    rows = body if isinstance(body, list) else (body or {}).get("data")
+    return answer["status"], int(total) if total.isdigit() else None, rows
 
 
 def previous():

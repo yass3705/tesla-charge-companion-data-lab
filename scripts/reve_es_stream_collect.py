@@ -134,8 +134,8 @@ def retry_after_seconds(value: str | None) -> int:
             return 3600
 
 
-def api_get(api_key: str, endpoint: str, page: int) -> dict[str, Any]:
-    url = BASE_URL + endpoint + "?" + urllib.parse.urlencode({"page": page, "limit": 100})
+def api_get(api_key: str, endpoint: str, page: int, **query: str) -> dict[str, Any]:
+    url = BASE_URL + endpoint + "?" + urllib.parse.urlencode({"page": page, "limit": 100, **query})
     with tempfile.TemporaryDirectory(prefix="reve-stream-") as tmp:
         hp = Path(tmp) / "headers"
         bp = Path(tmp) / "body"
