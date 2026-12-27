@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, io, json, re, time, urllib.parse, urllib.request, zipfile
+import argparse, datetime, hashlib, html, io, json, re, subprocess, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 import french_public_networks as networks
 
@@ -618,6 +618,11 @@ LINKED = {"totalenergies_promo_fr": (r'href="(https://chargeplus\.totalenergies\
 
 
 def words_of(key, url, raw, read):
+    if raw.startswith(b"%PDF-"):
+        done = subprocess.run(["pdftotext", "-layout", "-", "-"], input=raw, capture_output=True, timeout=60)
+        if done.returncode:
+            raise ValueError("unreadable document")
+        return re.sub(r"\s+", " ", done.stdout.decode("utf-8")).strip()
     body = raw.decode("utf-8")
     if key in DRAWN:
         script, shape = DRAWN[key]

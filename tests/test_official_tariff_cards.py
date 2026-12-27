@@ -1,4 +1,4 @@
-import html, io, json, re, sys, tempfile, unittest, zipfile
+import html, io, json, re, sys, tempfile, types, unittest, unittest.mock, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -97,6 +97,23 @@ class Cards(unittest.TestCase):
         self.assertEqual([round(f["eurPerMinute"] * 60, 4) for f in price("larecharge_fr", "AC", 22, "abonnement")["late"]], [5.7, 1.425])
         self.assertEqual([price("grandlyon_fr", "DC", 100, who)["kwh"] for who in ("direct", "standard", "frequence")], [.55, .5, .4])
 
+    def test_prices_of_the_time_plugged_in(self):
+        price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
+        night = {"from": "20:00", "to": "08:00", "flat": 5, "extraKwh": {"over": 20, "eurPerKwh": .38}}
+        self.assertEqual([price("grandlyon_fr", *p, "standard")["stay"] for p in (("AC", 7.4), ("DC", 24))], [[{"from": "08:00", "to": "20:00", "tiers": [[0, r, 1]]}, night] for r in (.041667, .083333)])
+        dark = lambda flat: {"from": "23:00", "to": "07:00", "flat": flat}
+        self.assertEqual(price("wiiiz_fr", "AC", 22, zone="urban")["stay"], [{"from": "07:00", "to": "23:00", "tiers": [[0, 3, 60], [60, 2, 30]]}, dark(3)])
+        self.assertEqual(price("wiiiz_fr", "AC", 22, "abonnement", "other")["stay"], [{"from": "07:00", "to": "23:00", "tiers": [[0, 2, 60], [60, 2, 60], [120, None, 60]]}, dark(2)])
+        self.assertEqual(price("nice_fr", "AC", 22), {"stay": [{"from": "08:00", "to": "20:00", "tiers": [[0, 3.5, 60], [60, 4, 60], [180, 5, 60], [300, 7, 60]]},
+                                                              {"from": "20:00", "to": "08:00", "tiers": [[0, 2, 60]], "cap": 12}], "stayFromPlugIn": True})
+        self.assertEqual([price("nice_fr", "DC", p, who)["stay"][0]["tiers"] for p, who in ((50, "direct"), (360, "abonnement"))], [[[0, 5, 15], [45, 10, 15]], [[0, 5, 15], [45, 15, 15]]])
+        self.assertEqual(price("sded52_fr", "DC", 50), {"kwh": .59, "startedKwh": True, "idle": {"graceMinutes": 0, "connectedMinutes": 60, "blockMinutes": 15, "blockEur": 2, "exempt": ["21:00", "08:00"]}})
+
+    def test_a_card_that_is_a_document(self):
+        with unittest.mock.patch.object(cards.subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout="Première\n  heure   3,50 €".encode())) as run:
+            self.assertEqual(cards.words_of("nice_fr", "https://example.org/a", b"%PDF-1.7", None), "Première heure 3,50 €")
+        self.assertEqual(run.call_args.kwargs["input"], b"%PDF-1.7")
+
     def test_more_french_networks(self):
         price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
         self.assertEqual([price("lidl_fr", *x)["kwh"] for x in (("AC", 22), ("DC", 150))], [.29, .39])
@@ -113,7 +130,7 @@ class Cards(unittest.TestCase):
         self.assertEqual((price("metropolis_fr", "DC", 150, "abonnement", "Express")["kwh"], price("metropolis_fr", "AC", 3.7)["kwh"], price("metropolis_fr", "AC", 7.4, zone="Neuilly")), (.53, .44, {"kwh": .53, "afterUnknown": True}))
         self.assertEqual(price("simone_fr", "DC", 50)["idle"]["hours"][0], {"from": "07:00", "to": "23:00", "eurPerMinute": .12})
         self.assertEqual((price("ccvba_fr", "AC", 22)["maximum"], [h["kwh"] for h in price("ccvba_fr", "AC", 22, "abonnement")["hours"]]), (30, [.5, .35]))
-        self.assertEqual((price("wiiiz_fr", "DC", 50, "abonnement")["kwh"], price("leplein_fr", "DC", 300)["kwh"], price("dream_fr", "DC", 50)["kwh"], price("adp_fr", "AC", 3.7)), (.24, .58, .59, {"kwh": .42, "sessionFee": 1}))
+        self.assertEqual((price("wiiiz_fr", "DC", 50, "abonnement", "other")["kwh"], price("leplein_fr", "DC", 300)["kwh"], price("dream_fr", "DC", 50)["kwh"], price("adp_fr", "AC", 3.7)), (.24, .58, .59, {"kwh": .42, "sessionFee": 1}))
         self.assertEqual(price("moduloepinal_fr", "AC", 22)["hours"][1], {"from": "22:00", "to": "08:00", "kwh": .33})
         self.assertEqual([h["kwh"] for h in price("modulomarne_fr", "AC", 22)["hours"]], [.29, .39, .29, .39])
         metz = price("cagmetz_fr", "AC", 22)
@@ -175,7 +192,7 @@ class Cards(unittest.TestCase):
                               ("ouestcharge_fr", "les premières 45 min", "les premières 30 min"), ("morbihan_fr", "plus de 8h", "plus de 6h"), ("te80_fr", "19h et 9h", "20h et 8h"), ("rouen_fr", "30 min gratuites", "15 min gratuites"),
                               ("ardenne_fr", "/ heure", "/ minute"), ("aube_fr", "6kWh", "5kWh"), ("sdehg_fr", "4 h de", "3 h de"), ("ecocharge77_fr", "4a41", "5a41"), ("volti_fr", "e823", "f823"),
                               ("evadea_fr", "268f", "368f"), ("syder_fr", "64c9", "74c9"), ("sey_fr", "01 mars 2026", "01 mars 2027"), ("soregies_fr", "linked document", "document"), ("reveo_fr", "Au-delà de 2 h", "Au-delà de 3 h"), ("reveo_fr", "[region 48 tarifs-bes]", "[region 48 tarifs-po]"), ("tarnais_fr", "de 4h", "de 5h"), ("aqui_fr", "Entre 7h", "Entre 8h"), ("te53_fr", "50 kW", "43 kW"), ("regard_fr", "de 2h", "de 3h"),
-                              ("modulo_fr", "entre 20h", "entre 21h"), ("alterbase_fr", "Pour chaque session", "Par kWh"), ("te61_fr", "la minute", "l’heure"), ("larecharge_fr", "De 7h00", "De 8h00"), ("grandlyon_fr", "45 min", "60 min"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
+                              ("modulo_fr", "entre 20h", "entre 21h"), ("alterbase_fr", "Pour chaque session", "Par kWh"), ("te61_fr", "la minute", "l’heure"), ("larecharge_fr", "De 7h00", "De 8h00"), ("grandlyon_fr", "45 min", "60 min"), ("nice_fr", "à partir de la 3è heure", "à partir de la 4è heure"), ("sded52_fr", "Pour tout autre opérateur", "Pour les autres opérateurs"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
                               ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix"),
                               ("lidl_fr", "carte de mobilité*, QR code", "QR code"), ("ilewatt_fr", "23h - 8h", "22h - 8h"), ("saemes_fr", "TTC par KWH", "par KWH"), ("easycharge_fr", "au bout de 2h", "au bout de 3h"), ("sydev_fr", "par acte", "par heure"),
                               ("metropolis_fr", "Après 10min", "Après 20min"), ("labornebleue_fr", "Supérieur à 22", "Supérieur à 24"), ("simone_fr", "23h00 à 7h00", "22h00 à 7h00"), ("ccvba_fr", "7h – 21h", "7h – 22h"), ("wiiiz_fr", "Toutes les zones", "Zone 1"),
