@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — EDP et Iberdrola | bp pulse : recherche de prix
+
+- **EDP** : le registre a bien des prix, mais sous de nouveaux codes que TCC ne connaît pas (inventaire du 27/09). Lecture de la liste des lieux lancée (run 52157752150, 300 lieux, aucun refus). Premier essai refusé (401) : la clé était envoyée sans être nettoyée, corrigé par le même appel que la lecture des prix.
+- **Iberdrola | bp pulse** : aucune source officielle ne publie de prix ; voir CURRENT.
+
 ## 2026-12-27 — Repsol sans tarif direct, ACCIONA sans prix Electra
 
 - **Question de Yassine** (captures de Mérida). Repsol 50 kW : 1 130 prises sur 1 144 sans prix direct, alors que le registre espagnol le donne. Cause et correctif général : voir CURRENT, « Espagne, prix du registre jamais affichés » ([Production #374](https://github.com/yass3705/tesla-charge-companion-production/pull/374)).
