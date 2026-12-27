@@ -1,4 +1,4 @@
-import html, io, json, re, sys, tempfile, types, unittest, unittest.mock, urllib.parse, zipfile
+import html, io, json, re, sys, tempfile, types, unittest, unittest.mock, urllib.error, urllib.parse, zipfile
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -167,6 +167,43 @@ class Cards(unittest.TestCase):
         self.assertEqual((parse("eze_de")["flat"]["startHours"][0], parse("entega_de")["dcOver50"], parse("aldinord_de")["from150"]), ({"start": "04:00", "end": "20:00", "eurPerMinute": .02}, {"pricePerKwh": .55, "eurPerMinute": .1, "afterMinutes": 120}, .45))
         self.assertEqual((parse("leipzig_de")["ac"], parse("leipzig_de")["next"]), (.54, {"from": "2027-01-01", "ac": .517, "dcUpTo50": .617, "dcOver50": .617}))
 
+    def test_one_page_per_car_park(self):
+        parks = parse("contipark_de")
+        self.assertEqual(parks["parks"], [{"page": "muenchen/tiefgarage-oberanger", "street": "Oberanger 27", "postcode": "80331", "pricePerKwh": .55, "upToKw": 11}, {"page": "aachen/parkhaus-grosskoelnstrasse", "street": "Seilgraben 45", "postcode": "52062", "pricePerKwh": .55, "upToKw": 11}])
+        self.assertEqual(parks["withoutPrice"], ["koeln/tiefgarage-heumarkt"])
+        # Two prices on one page: which charger has which is not said.
+        two = parse("contipark_de", PAGES["contipark_de"].replace("je kWh 0,55", "je kWh 0,55 € je kWh 0,65", 1))
+        self.assertEqual((len(two["parks"]), two["withoutPrice"]), (1, ["muenchen/tiefgarage-oberanger", "koeln/tiefgarage-heumarkt"]))
+        # Three prices, then the three ways to pay in the same order.
+        three = PAGES["contipark_de"].replace("je kWh 0,55 €", "je kWh 0,54 € je kWh 0,66 € je kWh 0,67 €", 1).replace("Direkte Zahlung", "Flextarif via E.ON Drive-App bzw. Ladekarte (für registrierte Nutzer) Flextarif via E.ON Drive-App (ohne Registrierung) Direkte Zahlung", 1)
+        self.assertEqual(parse("contipark_de", three)["parks"][0]["pricePerKwh"], .67)
+        lyon = parse("lyonairport_fr")
+        day = lambda eur: {"kwh": .38, "late": [{"afterMinutes": 1440, "eurPerMinute": round(eur / 1440, 6), "stepMinutes": 1440}]}
+        self.assertEqual([t["prices"]["direct"] for t in lyon["zones"]["P2"]], [day(5), {"kwh": .47, "late": [{"afterMinutes": 45, "eurPerMinute": .2}]}, {"kwh": .59, "late": [{"afterMinutes": 45, "eurPerMinute": .2}]}])
+        self.assertEqual((lyon["zones"]["P5"][0]["prices"]["direct"], lyon["declared"], "P0" in lyon["zones"]), (day(1), {"P2": 40, "P5": 164}, False))
+
+        def read(url, language):
+            if url.endswith("arcaden/"):
+                raise urllib.error.HTTPError(url, 404, "gone", {}, None)
+            address = {"@type": "ParkingFacility", "address": {"streetAddress": "Oberanger 27", "postalCode": "80331"}}
+            return ('<script type="application/ld+json">' + json.dumps([{"@type": "WebSite"}, address]) + "</script><p>Tiefgarage</p>").encode()
+        words = cards.words_of("contipark_de", "", b"", read)
+        self.assertTrue(words.startswith("[page schwerin/parkhaus-am-schloss] [place Oberanger 27 | 80331] Tiefgarage [page ") and "arcaden" not in words)
+        self.assertEqual(words.count("[page "), len(cards.CONTIPARK) - 1)
+        with self.assertRaises(OSError):
+            cards.words_of("contipark_de", "", b"", lambda *a: (_ for _ in ()).throw(OSError("down")))
+
+    def test_the_last_french_and_belgian_networks(self):
+        def price(key, zone, kind, kw, who="direct"):
+            [t] = [t for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < kw <= t["upTo"]]
+            return t["prices"][who]
+        self.assertEqual(price("passpass_fr", "normal", "AC", 22.1), {"kwh": .38, "startedKwh": True, "late": [{"afterMinutes": 180, "eurPerMinute": .08, "from": "07:00", "to": "21:00"}, {"afterMinutes": 180, "eurPerMinute": .02, "from": "21:00", "to": "07:00"}]})
+        self.assertEqual([price("passpass_fr", z, "DC", 50, w)["late"][0]["eurPerMinute"] for z, w in (("normal and rapid", "direct"), ("normal and ultra-rapid", "abonne"))], [.4, .2])
+        self.assertEqual(price("gmob_fr", "all", "DC", 24), {"kwh": .58, "late": [{"afterMinutes": 120, "eurPerMinute": .1}]})
+        self.assertEqual([price("montsaintmichel_fr", "all", *x) for x in (("AC", 22), ("DC", 150))], [{"kwh": .45, "afterUnknown": True}, {"kwh": .5, "afterUnknown": True}])
+        self.assertEqual(price("metpark_fr", "all", "AC", 7, "abonnement"), {"hours": [{"from": "08:00", "to": "20:00", "kwh": .4}, {"from": "20:00", "to": "08:00", "kwh": .35}], "idle": {"graceMinutes": 30, "eurPerMinute": .04, "exempt": ["20:00", "08:00"]}})
+        self.assertEqual(price("antwerp_be", "all", "DC", 150), {"kwh": .73, "idle": {"graceMinutes": 10, "eurPerMinute": .25}})
+
     def test_linked_documents_are_read_with_the_page(self):
         url, _ = cards.CARDS["totalenergies_promo_fr"]
         base = "https://chargeplus.totalenergies.com/wp-inside/uploads/2026/09/"
@@ -201,7 +238,8 @@ class Cards(unittest.TestCase):
                               ("allego_de", "Pay as you go", "Guest"), ("interparking_be", "¹ Sauf", "¹ Avec"), ("totalenergies_nl", "geen blokkeertarieven", "blokkeertarieven"), ("totalenergies_gb", "7AM–8PM", "7AM–9PM"), ("pogo_gb", "per kWh", "from"), ("totalenergies_gb", "Rapid (DC 50kW)", "Rapid (DC 75kW)"),
                               ("chargebrussels_be", "après 6 heures", "après 4 heures"), ("iplanet_it", "Qualsiasi potenza", "Fino a 150 kW"), ("fastway_it", "60 minuti", "30 minuti"), ("acciona_es", "de más de 22 kW", "de más de 43 kW"), ("emotum_fr", "36 RUE FRIANT", "RUE FRIANT"),
                               ("electrip_it", "tutta la rete italiana", "alcune stazioni"), ("eranovum_es", "16:00 - 09:00", "17:00 - 09:00"), ("eranovum_fr", "DC 60 kW", "DC 50 kW"), ("eze_de", "inclusive of VAT", "exclusive of VAT"), ("entega_de", "brutto pro kWh AC", "netto pro kWh AC"),
-                              ("aldinord_de", "neue Adhoc-Ladetarife", "neue Ladetarife"), ("leipzig_de", "inkl. 19", "zzgl. 19")):
+                              ("aldinord_de", "neue Adhoc-Ladetarife", "neue Ladetarife"), ("contipark_de", "Direkte Zahlung an", "Zahlung per Karte an"), ("antwerp_be", "10 minuten", "enkele minuten"), ("passpass_fr", "1er avril 2025", "1er avril 2027"),
+                              ("gmob_fr", "carte bancaire", "badge"), ("montsaintmichel_fr", "0,30€/kWh", "0,32€/kWh"), ("metpark_fr", "45 min après", "60 min après"), ("lyonairport_fr", "après 45min", "après 60min"), ("leipzig_de", "inkl. 19", "zzgl. 19")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))
@@ -229,9 +267,15 @@ class Cards(unittest.TestCase):
             drawn[home] = '<script type="module" src="/assets/index-0a1b2c3d.js"></script>'
             drawn[home + "assets/index-0a1b2c3d.js"] = "a('<p>" + html.unescape(PAGES[key]).replace("'", "\\'").replace("€", "\\u20ac") + "</p>',2)"
 
+        site = lambda key: {url: ("<p>" + html.escape(m[1]) + "</p>").encode() for (name, url) in cards.SITES[key].items() for m in [re.search(rf"\[page {re.escape(name)}\] (?:\[place [^\]]*\] )?(.*?)(?=\[page |$)", html.unescape(PAGES[key]))] if m}
+        sites = {**site("contipark_de"), **site("lyonairport_fr")}
+        home = '<script type="application/ld+json">{"@type": "ParkingFacility", "address": {"streetAddress": "Oberanger 27", "postalCode": "80331"}}</script>'
+
         def read(url, language):
-            if "enel.it" in url:
-                raise OSError("refused")
+            if url in sites:
+                return (home.encode() if "contipark" in url else b"") + sites[url]
+            if "enel.it" in url or any(url in pages.values() for pages in cards.SITES.values()):
+                raise OSError("refused") if "enel.it" in url else urllib.error.HTTPError(url, 404, "gone", {}, None)
             if url == cards.networks.QWELLO:
                 return html.unescape(PAGES["qwello_fr"]).encode()
             if url in drawn:
@@ -248,9 +292,9 @@ class Cards(unittest.TestCase):
             cards.collect(Path(folder), lambda: "x", lambda *a: (_ for _ in ()).throw(OSError("down")))
 
     def test_a_website_often_down_keeps_its_last_reading_and_its_date(self):
-        self.assertEqual({urllib.parse.urlsplit(cards.CARDS[k][0]).netloc for k in cards.READINGS}, {"www.evzen.com"})
+        self.assertEqual({urllib.parse.urlsplit(cards.CARDS[k][0]).netloc for k in cards.READINGS}, {"www.evzen.com", "ilewatt.fr"})
         def read(url, language):
-            if "evzen.com" in url:
+            if "evzen.com" in url or "ilewatt.fr" in url:
                 raise OSError("HTTP Error 503")
             return b"other page"
         only = {k: v for k, v in cards.CARDS.items() if k in cards.READINGS} | {"seen": ("https://example.org/", lambda t: {"kwh": 1})}

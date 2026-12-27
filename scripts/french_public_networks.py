@@ -711,6 +711,71 @@ def epinal_fr(t):
     return network([tier("AC", 0, 22.2, direct=terms(hours=[{"from": "08:00", "to": "22:00", "kwh": day}, {"from": "22:00", "to": "08:00", "kwh": dark}], afterUnknown=True))])
 
 
+def passpass_fr(t):
+    """Prices printed in a picture, by class of charging station; the class of each station is only shown on the station.
+    Every started minute and kilowatt-hour is due. The card of the "abonné" column is free. Its price at the normal stations
+    is left out: two late fees, one of them capped by night, which the engine cannot total."""
+    say(t, "Tarifs à partir du 1er avril 2025", "Tout palier temporel ou de puissance (kWh) entamé est dû")
+    picture(t, PASSPASS)
+    whole = lambda kwh, *fees: terms(kwh, startedKwh=True, late=list(fees))
+    normal = {"direct": whole(.38, late(180, .08, "07:00", "21:00"), late(180, .02, "21:00", "07:00"))}
+    fast = lambda minutes: {"direct": whole(.51, late(minutes, .4)), "abonne": whole(.44, late(minutes, .2))}
+    long = {"direct": whole(.38, {**late(840, hourly(.2)), "stepMinutes": 60}), "abonne": whole(.32, {**late(840, hourly(.1)), "stepMinutes": 60})}
+    ac, dc = (lambda prices: tier("AC", 0, 44, **prices)), (lambda prices: tier("DC", 20, 200, **prices))
+    return network({"normal": [ac(normal), dc(normal)], "normal and rapid": [ac(normal), dc(fast(90))], "normal and ultra-rapid": [ac(normal), dc(fast(45))], "long stay": [ac(long)]}, abonne={"monthlyEur": 0})
+
+
+def gmob_fr(t):
+    """Public chargers of Guadeloupe. The prices are printed in a picture."""
+    say(t, "Tarifs applicables", "s'appliquent aux utilisateurs ayant sélectionné une carte bancaire sur l'application mobile gmob comme mode de paiement")
+    picture(t, GMOB)
+    return network([tier("AC", 0, 22.2, direct=terms(.58, late=[late(240, .1)])), tier("DC", 20, 30, direct=terms(.58, late=[late(120, .1)]))])
+
+
+def montsaintmichel_fr(t):
+    """The driver chooses the mode at the charger: the usual one is kept, not the slow "Éco". A fee after charging exists without its amount."""
+    kwh, fast = fill("Parking P7bis : Borne de recharge standard (aussi appelée E Smart, prise Type 2) : Mode Éco avec une puissance de 3,7 kW : 0,30€/kWh "
+                     "Mode Normal et Boost avec une puissance allant de 7,4 à 22 kW : {}€/kWh Borne de recharge rapide (aussi appelée E Fast, prise Type 2 CCS) : "
+                     "Recharge rapide avec une puissance allant de 0 à 150kW : {}€ kWh", t)
+    say(t, "à laquelle peut s'ajouter une surtaxe en cas de stationnement prolongé après la fin de la charge")
+    return network([tier("AC", 7, 22.2, direct=terms(kwh, afterUnknown=True)), tier("DC", 20, 150, direct=terms(fast, afterUnknown=True))])
+
+
+def metpark_fr(t):
+    """Subscription for the car parks of Bordeaux. The price without it is only shown at the car park."""
+    say(t, "Proposé à 5 € par mois, cet abonnement donne accès à des tarifs préférentiels", "se déclenchent si le véhicule est toujours connecté au chargeur 30 minutes après la fin de la recharge",
+        "se déclenchent si le véhicule est toujours connecté au chargeur 45 min après le début de la session")
+    day, idle, night, slow, slow_late, fast, fast_late = fill(
+        "uniquement dans les parkings METPARK - Bordeaux Bornes 7 kW - Jour (8h-20h) : {} €/kWh + {} €/min. de frais d'inactivité* Bornes 7 kW - Nuit (20h-8h) : {} €/kWh "
+        "Bornes 50 kW : {} €/kWh + {} €/min. de frais de rotation** Bornes 200 kW : {} €/kWh + {} €/min. de frais de rotation**", t)
+    hours = [{"from": "08:00", "to": "20:00", "kwh": day}, {"from": "20:00", "to": "08:00", "kwh": night}]
+    return network([tier("AC", 0, 7.5, abonnement=terms(hours=hours, idle={"graceMinutes": 30, "eurPerMinute": idle, "exempt": ["20:00", "08:00"]})),
+                    tier("DC", 20, 50, abonnement=terms(slow, late=[late(45, slow_late)])), tier("DC", 150, 200, abonnement=terms(fast, late=[late(45, fast_late)]))], abonnement={"monthlyEur": 5})
+
+
+def lyonairport_fr(t):
+    """One page per car park: bank card at the charger or by QR code. A car park whose page prints no price has none."""
+    zones, points, kinds = {}, {}, {"Lente": ("AC", 0, 7.5), "Rapide": ("DC", 20, 50), "Ultra-rapide": ("DC", 50, 200)}
+    for page, words in re.findall(r"\[page (\S+)\] (.*?)(?=\[page |$)", t):
+        found = re.search(r"Bornes disponibles (\d+) Bornes Recharge (.*?) Prix (.*?) Attention : le tarif affiché concerne uniquement les paiements CB \(QR code ou TPE selon la borne\)", words)
+        if not found:
+            continue
+        row = r"(Lente|Rapide|Ultra-rapide) (\d,\d\d) €/kWh(?: \+(\d,\d\d) €/(jour|min) après (24h|45min))?"
+        if re.sub(row, "", found[3]).strip():
+            raise ValueError(f"Lyon airport: wording changed: {found[3][:200]}")
+        rows = []
+        for name, kwh, fee, unit, after in re.findall(row, found[3]):
+            if fee and (unit, after) not in (("jour", "24h"), ("min", "45min")):
+                raise ValueError(f"Lyon airport: fee not understood: {fee} {unit} {after}")
+            fees = [] if not fee else [{**late(1440, round(number(fee) / 1440, 6)), "stepMinutes": 1440}] if unit == "jour" else [late(45, number(fee))]
+            rows.append(tier(*kinds[name], direct=terms(number(kwh), late=fees or None)))
+        zones[page], points[page] = rows, int(found[1])
+    if not zones:
+        raise ValueError("Lyon airport: no car park with a price")
+    return {"zones": zones, "plans": {}, "declared": points}
+
+
+PASSPASS, GMOB = "d6728c1c9ee8822226713deac485a31eb816f9b150f5fa3b3675246ef900e98b", "bcd30cd003bd174557124d607a5353890d170eed794ca2c49e3142e1c6895b4b"
 SOREGIES, SEY = "e7cc74274b4947c95c5ef39b3f3262094a04697d67eca4329381bf6e46207e84", ("6342918380037d6411c394fe469a7deff3ebbe33c97e543723ea93a012994e84", "09278990ddd2b0e5389f06cab0842b23a49593e00db0122d761c43b06a11890b")
 alize = r'"(https://alizecharge\.com/app/uploads/sites/\d+/[^"\s]+?%s[^"\s]*?\.(?:png|jpe?g))"'
 QWELLO = "https://tariff-locations-file-production.s3.eu-central-1.amazonaws.com/tariff-view.json"
@@ -756,6 +821,11 @@ CARDS = {
     "indigo_fr": ("https://www.indigoneo.fr/fr/recharge-electrique", indigo_fr),
     "effia_fr": ("https://www.effia.com/electrique", effia_fr),
     "emotum_fr": ("https://e-motum.net/hub-e-motum-parix-xiv/", emotum_fr),
+    "passpass_fr": ("https://passpasselectrique.fr/fr/tarifs/", passpass_fr),
+    "gmob_fr": ("https://www.gmob.fr/le-reseau-symeg", gmob_fr),
+    "montsaintmichel_fr": ("https://montsaintmichel.gouv.fr/acceder-au-mont-saint-michel/horaires-et-tarifs", montsaintmichel_fr),
+    "metpark_fr": ("https://direction-france.totalenergies.fr/nos-communiques-de-presse/metpark-totalenergies-franchissent-le-cap-des-1-000-places-de-recharge", metpark_fr),
+    "lyonairport_fr": ("https://store.lyonaeroports.com/", lyonairport_fr),
     "sowatt_fr": ("https://www.sowattsolutions.com/carte-de-recharge-sowatt/", sowatt_fr),
     "leplein_fr": ("https://leplein.fr/", leplein_fr),
     "dream_fr": ("https://www.dream-energy.fr/support-faq/", dream_fr),
@@ -771,11 +841,18 @@ CARDS = {
 }
 # Pictures and documents that hold the prices, read by their digest.
 LINKED = {
+    "passpass_fr": r'"(https://passpasselectrique\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*?\d\.png)"', "gmob_fr": r'"((?:https://www\.gmob\.fr)?/web/image/[^"\s]*Symeg[^"\s]*?\.(?:png|webp|jpe?g)[^"\s]*)"',
     "effia_fr": r'href="(https://www\.effia\.com/sites/default/files/[^"]*Parkings[^"]*IRVE[^"]*\.pdf)"',
     "ecocharge77_fr": alize % "[Tt]arif", "volti_fr": alize % "tarif-volti",
     "evadea_fr": r'((?:https?://www\.e-vadea\.fr)?/storage/text_images/[^"\'\s]+\.(?:png|jpe?g))', "syder_fr": r'"(https://www\.syder\.fr/wp-content/uploads/[^"\s]*tarif[^"\s]*\.png)"',
     "sey_fr": r'"((?:https://www\.sey78\.fr)?/images/2_ACTIVITES_DU_SEY/3_Les-bornes-de-recharge/Tarifs_\d\d_kw[^"\s]*\.png)', "soregies_fr": r'(https:(?:\\?/){2}www\.soregies\.fr(?:\\?/)wp-content[^"\s&]*?mobilites[^"\s&]*?\.pdf)',
 }
+
+# Cards whose prices are printed car park by car park: the pages read after the first one, named in the text by "[page …]".
+AIRPORT = "https://store.lyonaeroports.com/"
+SITES = {"lyonairport_fr": {"P0": AIRPORT + "informations-parking-zero", "P2": AIRPORT + "informations-parking-deux", "P3": AIRPORT + "informations-parking-trois", "P4": AIRPORT + "informations-parking-quatre",
+                            "P5": AIRPORT + "informations-parking-cinq", "P3-electrique": AIRPORT + "offres-parkings/parking-trois-bornes-electriques",
+                            "P4-electrique": AIRPORT + "offres-parkings/parking-bornes-electriques", "P5-electrique": AIRPORT + "offres-parkings/parking-cinq-bornes-electriques"}}
 
 
 def quoted(script):
