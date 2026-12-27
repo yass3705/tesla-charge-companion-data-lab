@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Lectures arrêtées en silence, réveil horaire
+
+- **Constat à 22:21 UTC** : Electroverse Suisse arrêté depuis 19:14 (pause normale de 15 minutes après une coupure, sans refus) et liste des bornes espagnoles arrêtée à la page 4. Cause et correctif : voir CURRENT, « Déclenchements horaires GitHub peu fiables ».
+- **Reprise à 22:25** : 800 lieux espagnols lus (page 9 sur 148) ; Suisse à 1 701 sites sur 5 500, 4 435 prises publiées avec un prix Electroverse ([run 52180905675](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52180905675)).
+
 ## 2026-12-27 — EDP et Iberdrola | bp pulse : recherche de prix
 
 - **EDP** : le registre a bien des prix, mais sous de nouveaux codes que TCC ne connaît pas (inventaire du 27/09). Lecture de la liste des lieux lancée (run 52157752150, 300 lieux, aucun refus). Premier essai refusé (401) : la clé était envoyée sans être nettoyée, corrigé par le même appel que la lecture des prix.
