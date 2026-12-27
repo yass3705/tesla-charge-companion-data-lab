@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Page : fichier en échec redemandé, message quand une base manque
+
+- **Accord de Yassine**, après le raté allemand de 13:15 UTC. Deux nouveaux essais, puis un message et un bouton « Réessayer » ([Production #367](https://github.com/yass3705/tesla-charge-companion-production/pull/367)).
+- **Publié** à 15:51 UTC (préparation 52132889068, déploiement 52133089622). **Vérifié** sur le vrai site, run [52133248255](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52133248255), avec une panne courte et une panne longue simulées.
+
 ## 2026-12-27 — Pistes de prix vérifiées sur les sites officiels
 
 - **Demande de Yassine** : vérifier un fichier de pistes et ajouter les prix confirmés. Chaque piste a été relue sur la page officielle ; seules les preuves complètes sont entrées.

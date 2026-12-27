@@ -317,6 +317,22 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check -q playwright==1.55.0
           python -m playwright install --with-deps chromium
+      # The reading of Electra already goes through every country: the places outside France are kept too, same requests.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.source == 'FR:electra_platform'
+        with:
+          ref: ${{ github.sha }}
+          path: current-main
+          sparse-checkout: scripts/electra_platform_abroad.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Keep the other countries read by Electra
+        if: matrix.source == 'FR:electra_platform'
+        continue-on-error: true
+        run: |
+          mv current-main/scripts/electra_platform_abroad.mjs "$RUNNER_TEMP/abroad.mjs"
+          rm -rf current-main
+          node "$RUNNER_TEMP/abroad.mjs" scripts/electra_france_platform_snapshot.mjs
       - name: Collect wave 5 verified methods
         if: matrix.wave5 == 'yes'
         env:
@@ -357,6 +373,14 @@ jobs:
           name: tcc-v9-electra-partial-review
           path: ${{ runner.temp }}/v9/failures/FR_electra_platform/attempt-*/partial-source-locations.json.gz
           if-no-files-found: ignore
+          retention-days: 30
+      - name: Retain the other countries read by Electra
+        if: ${{ !cancelled() && matrix.source == 'FR:electra_platform' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-v9-electra-abroad
+          path: /tmp/tcc-electra-abroad
+          if-no-files-found: warn
           retention-days: 30
       - name: Show the recorded failure cause
         if: ${{ !cancelled() }}

@@ -25,6 +25,8 @@
 
 **Distance estimée (26/12, #356)** : 80 stations au plus par recherche ont un vrai trajet routier ; les autres prennent la ligne droite × le rapport médian de leurs 5 voisines (1,3 si aucune), énergie et durée comprises (`estimatedRoutes`). Sans cela elles paraissaient moins chères. Les tris « Prix uniquement » et « Distance uniquement » ne regardent que ce critère ; « Équilibré » reste à 50/50.
 
+**Fichier qui ne charge pas (en ligne depuis le 27/12 à 15:51 UTC, [#367](https://github.com/yass3705/tesla-charge-companion-production/pull/367))** : la page le redemande deux fois (`steadyFetch` dans `bridge.js`), puis annonce ce qui manque (« des bornes manquent (Allemagne) ») avec un bouton « Réessayer ». Une recherche incomplète n'est jamais gardée en mémoire. `live-site-prices.yml` simule chaque jour une panne courte et une panne longue sur le vrai site ; sur une PR, il joue avec le `bridge.js` proposé.
+
 **Version affichée (26/12, #354)** : TCC compare la page et les prix avec ce qui est publié, à l'ouverture, au retour sur l'onglet et toutes les 10 minutes ; ligne « TCC est à jour » en bas de page, bandeau « Actualiser » sinon (`installVersionWatch`).
 
 **Batterie au départ de la borne (26/12, #353)** : affichée à côté des km récupérés (meilleure option, `departureBatteryLabel`) et sur la ligne de chaque puissance (`powerBatteryLabel`).
@@ -169,7 +171,8 @@ Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis 
 
 8. **28/12, G-MOB** : l'opérateur déclare latitude et longitude inversées (113 stations au total, cinq réseaux). Le constructeur du registre les remet à l'endroit ; `v9-scheduled.yml` prend désormais ce fichier dans `main`. Vérifier après la collecte de 02:17 UTC et la reconstruction globale que les 178 prises paraissent en Guadeloupe.
 9. **04/01/2027** : le parking Contipark Aachen Großkölnstraße ferme 24 mois.
-10. **Chargement d'un pays** : le 27/12 à 13:15 UTC, une minute et demie après une publication, le vrai site n'a pas chargé la base allemande (seulement Tesla) ; contrôle suivant réussi. L'application ne réessaie pas un fichier en échec et n'affiche pas d'avertissement (`fetchData` dans `bridge.js`). Correction proposée à Yassine, pas encore faite.
+
+10. **Fausses prises AC** ([Production #368](https://github.com/yass3705/tesla-charge-companion-production/pull/368), prête, **pas encore en ligne**, attend l'accord de Yassine) : le registre donne une seule puissance par point ; un point Type 2 + CCS à 300 kW devenait une prise « 300 kW AC » facturée plusieurs heures. Environ 1 320 lignes en France, 39 au Maroc.
 
 **Anciennes PR** : 91 fermées le 26/12 avec l'accord de Yassine, branches conservées. Restent ouvertes 10 petites améliorations d'affichage en Production (#28, #134, #178, #179, #180, #182, #183, #184, #188, #202), à refaire sur le code actuel si elles sont voulues. Voir [la liste](../docs/anciennes-pr-a-fermer-2026-12-26.md).
 
