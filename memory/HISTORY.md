@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-27 — Electroverse hors de France : lecture lancée, premiers prix suisses
+
+- **Accès** : Yassine a ajouté `main` à l'environnement `electroverse-private-restore`. Workflow réactivé. Le premier lancement (52148660384), envoyé une seconde après la réactivation, est resté en attente sans aucune étape et GitHub refuse de l'annuler ; sans effet sur les suivants.
+- **Défaut corrigé** ([Data Lab #555](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/555)) : « shallow file has changed since we read it » (run 52149758961), le nettoyage automatique de git tournait pendant le téléchargement suivant. Aucun appel au fournisseur n'avait eu lieu.
+- **Lecture** : run 52150234952, inventaire suisse complet (27 tuiles, 5 500 sites), premier lot de 178 sites en 4 min, aucun refus.
+- **Rattachement** ([Production #372](https://github.com/yass3705/tesla-charge-companion-production/pull/372)) : sur ce lot, 487 codes sur 685 sont dans l'inventaire suisse ; 16 grilles, toutes calculables ; 513 prises avec un prix unique. Publication [52150969569](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52150969569) à 18:17 UTC ; relecture des données servies avec le code de la page : aucun prix Electroverse incalculable sur la moitié des prises suisses contrôlée. Pas encore vu à l'écran sur le vrai site : aucun des sites lus n'est dans la zone visitée de Zurich.
+- **Contrôle quotidien du site** ([Production #373](https://github.com/yass3705/tesla-charge-companion-production/pull/373)) : Londres ajoutée ; un prix Electroverse est exigé en France et dans chaque pays dont la première lecture est finie.
+
 ## 2026-12-27 — Electra eMSP et Electroverse hors de France
 
 - **Demande de Yassine** : les deux services dans les sept autres pays, sans le Maroc.
