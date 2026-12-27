@@ -157,7 +157,7 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis en ligne, ou fermés comme limites connues avec leur cause (section suivante). **Il ne reste qu'à surveiller :**
 
 1. **26/12** : premier passage planifié des collectes quotidiennes (opérateurs français, Allemagne, Zunder, grilles officielles ; GitHub démarre souvent plusieurs heures après l'heure prévue). Vers 16 h 17 UTC, correction de 14 anciens prix Electroverse, dont 12 Lidl.
-2. **27/12** : lecture hebdomadaire de la Belgique. Les pages EVzen (WiiiZ, Simone, Alpilles) répondent 503 : tant que cela dure, la lecture du 26/12 est servie avec sa date (`scripts/public_network_readings.json`, [Data Lab #547](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/547)).
+2. **27/12** : lecture hebdomadaire de la Belgique. Les pages EVzen (WiiiZ, Simone, Alpilles) répondent souvent 503, mais ont été lues en direct le 27/12 vers 11:20 UTC ; en cas de panne, la lecture du 26/12 sert de secours avec sa date (`scripts/public_network_readings.json`, [Data Lab #547](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/547)).
 3. **28/12** : départ automatique de la génération Electroverse `fr-live-national-20261228-01` ; première intégration hebdomadaire d'Electra après la collecte de 04:47 UTC.
 4. **29/12** : première lecture hebdomadaire planifiée de Go Electric (Italie).
 5. **31/12** : génération Electroverse du jeudi ; fin des promotions Atlante Go, Vianeo « super heures creuses » et du prix de semaine Plug Inn. **01/01/2027** : Ewiva passe chez Enel (Italie). **31/01/2027** : fin de l'abonnement Fastned Gold à moitié prix.
