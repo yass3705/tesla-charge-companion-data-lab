@@ -12,7 +12,8 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Lecture** ([Data Lab #546](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/546), [#547](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/547)) : Nice (document PDF, certificat incomplet du site complété puis vérifié), SDED52, Lyon lent, WiiiZ lent. EVzen, souvent en 503, a répondu à 11:20 UTC ; sa lecture du 26/12 reste en secours, avec sa date.
 - **Electra eMSP** : 8 631 prises de plus avec une fourchette (19 899 offres), aucun prix perdu. **Publié** à 11:16 UTC, run 52099809167.
 - **Electroverse** ([Data Lab #548](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/548)) : les lots acceptent le nouveau moteur ; 1 382 grilles et 27 640 calculs identiques à l'ancien.
-- **Comptage avant et après, données réelles** : France direct 89 331 → 92 443 prises avec prix, abonnements 38 030 → 41 740 ; sans total en restant branché 4 h 3 392 → 1 725. Belgique direct 57 367 → 61 119.
+- **Reconstruction globale** : en échec à 11:32 UTC (ancien test appliqué à la nouvelle page), corrigée par [Production #365](https://github.com/yass3705/tesla-charge-companion-production/pull/365) et réussie à 11:51 UTC, run 52102858462 ; elle publie les frais après charge de DRIVECO.
+- **Comptage avant et après, données réelles** : France direct 89 331 → 92 561 prises avec prix, abonnements 38 030 → 41 853 ; sans total en restant branché 4 h 3 392 → 1 727. Belgique direct 57 367 → 61 119.
 
 ## 2026-12-27 — Prix par puissance, station en double à Rome, IECharge
 
