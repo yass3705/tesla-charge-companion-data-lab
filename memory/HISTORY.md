@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Sources publiques pour les opérateurs sans prix
+
+- **Demande de Yassine** : chercher des API publiques donnant le prix des opérateurs sans prix. Constat : le fichier de l'État (QualiCharge) contient les tarifs déclarés par les opérateurs, prise par prise ; 6 848 prises gagnent un prix direct, DRIVECO et SOWATT sont corrigés.
+- 449 prises de plus par les prix « TTC » écrits dans la base nationale. Total : 69 661 → 62 364 prises sans prix direct. Contrôlé sur le vrai site (run 52305578584).
+- **Écartés** : fichier « Monta CPO » (prix d'itinérance), Powerdot (0,49 € déclaré partout, contredit par ses propres prix), Qovoltis (tarif « le plus courant » seulement). Rien de public par prise pour 50five, ALDI, Bouygues, EVzen, Virta, ChargePoint, Yes55 et une partie de TotalEnergies.
+- La carte IZIVIA a répondu HTTP 429 après une heure : attente respectée, collecte ralentie et étalée.
+- La version 3 du schéma IRVE rendra les tarifs obligatoires (remplacement prévu en juin 2027).
+
 ## 2026-12-28 — Prix directs E.Leclerc et Freshmile, prises en double
 
 - **Demande de Yassine** : trouver les tarifs directs E.Leclerc, et expliquer la prise affichée deux fois à Carrefour Fécamp.
