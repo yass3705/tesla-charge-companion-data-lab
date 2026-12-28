@@ -5,6 +5,22 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Electroverse : une seule file de pays
+
+- **Demande de Yassine** : maintenant que presque tous les pays sont couverts, enchaîner les extractions pays par pays, sans planning fixe pour la France.
+- **Fait** : la France prend son tour comme les autres ; le Luxembourg et le Portugal entrent dans la file. Le collecteur France, son accès et son rythme ne changent pas : seul le planificateur change.
+- **Conséquence** : la France est relue environ tous les 8 à 9 jours au lieu de deux fois par semaine.
+- **Corrigé au passage** : un pays arrêté pour une panne bloquait tous les suivants ; il est mis de côté jusqu'à son prochain tour.
+
+## 2026-12-28 — Luxembourg et Portugal en ligne
+
+- **Demande de Yassine** : intégrer les deux pays, absents de TCC hors Tesla. Accord donné pour les deux mises en ligne de la page.
+- **Luxembourg** visible à 20:13 UTC, prix Electra eMSP et Chargy ajoutés ensuite. Autour de Luxembourg-ville : 116 stations sur 117 avec un prix.
+- **Portugal** visible à 21:24 UTC. Autour de Lisbonne : 83 stations sur 297 avec un prix.
+- **Corrigé avant la mise en ligne** : aucune adresse portugaise n'était lue (nom d'extension différent) ; une liste sans adresses est maintenant refusée. Lieux sans opérateur rattachés par le code du point.
+- **Leçon** : les contrôles étaient verts alors qu'aucun prix portugais ne sortait, car un pays n'est calculé que si une de ses fiches a été lue. Toujours lire les compteurs, pas seulement la couleur.
+- Certificat incomplet du site Atlante : le lecteur suit jusqu'à trois maillons, sans ajouter de racine (Data Lab #580).
+
 ## 2026-12-28 — Code postal limité aux 9 pays, étude Portugal et Luxembourg
 
 - **Défaut signalé par Yassine** : un code postal français seul (78210) plaçait la recherche en Finlande. Un code seul est maintenant cherché dans les pays couverts ; s'il existe dans plusieurs, la page demande lequel.

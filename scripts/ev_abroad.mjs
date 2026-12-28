@@ -11,7 +11,7 @@ import {gzipSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {business} from './ev_fr_diagnostics.mjs';
 export const SCHEMA='ev-abroad/v1',PREFIX='ev-abroad-v1/';
-const REPO='yass3705/tesla-charge-companion-data-lab',REMOTE='https://github.com/'+REPO+'.git',DAY=864e5,LIMIT=3;
+const REPO='yass3705/tesla-charge-companion-data-lab',REMOTE='https://github.com/'+REPO+'.git',LIMIT=3;
 const PAUSES=[9e5,36e5,144e5],Z=9;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const day=now=>new Date(now).toISOString().slice(0,10).replaceAll('-','');
@@ -90,17 +90,27 @@ export function settle(s,asked,{result,refused,until},now){
   else Object.assign(after,{stops:0,broken:0});
   return after;
 }
-// The country to work on: an unfinished reading first, then a country never read, then the oldest one past its week.
+// The country to work on: an unfinished reading first, then a country never read, then the one read longest ago.
+// A reading stopped for another reason than the access is set aside: its country takes its next turn, the chain goes on.
 export function choose(readings,config,now){
   const last=new Map();for(const s of readings)if((last.get(s.country)?.startedAt??0)<=s.startedAt)last.set(s.country,s);
-  const open=config.countries.map(c=>last.get(c)).filter(s=>s&&!s.finishedAt);
+  const refused=config.countries.map(c=>last.get(c)).find(s=>s?.stop==='access');
+  if(refused)return{kind:'hold',reason:'access',reading:refused.reading};
+  const open=config.countries.map(c=>last.get(c)).filter(s=>s&&!s.finishedAt&&!s.stop);
   const ready=open.find(s=>['inventory','collect','finish'].includes(plan(s,now,config).kind));
   if(ready)return{kind:'continue',reading:ready.reading,country:ready.country};
-  // One refusal of the access, or a pause asked by the supplier, holds every country.
+  // A pause asked by the supplier holds every country.
   if(open.length)return{...plan(open[0],now,config),kind:'hold',reading:open[0].reading};
-  const next=config.countries.filter(c=>!last.has(c)||now-last.get(c).startedAt>=config.renewDays*DAY).sort((a,b)=>(last.get(a)?.startedAt??0)-(last.get(b)?.startedAt??0))[0];
-  return next?{kind:'start',country:next}:{kind:'rest'};
+  const age=c=>last.get(c)?.startedAt??0,country=[...config.countries].sort((a,b)=>age(a)-age(b))[0];
+  return{kind:'start',country,since:age(country)};
 }
+// France takes its place in the same line: its turn comes when no reading is open and none is older than its own.
+// What France does decides first: its work, a refusal of its access or a pause asked during it holds the others.
+export const besideFrance=(france,other)=>['busy','start','collect'].includes(france.kind)?{kind:'france',france:france.kind}:
+  france.kind==='wait'||france.kind==='hold'&&france.reason==='access'?{...france,kind:'hold',reading:france.generation}:other;
+export const franceIsNext=(other,startedAt)=>other.kind==='start'&&other.since>=startedAt;
+export const readings=gh=>execFileSync('git',['ls-remote','--refs',REMOTE,'refs/heads/'+PREFIX+'*'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).map(x=>x.split('/').at(-1))
+  .map(r=>JSON.parse(gh(`repos/${REPO}/contents/state.json?ref=${PREFIX}${r}`,'-H','Accept: application/vnd.github.raw')));
 // Calls through the reviewed transport, paced and counted here; nothing is asked after a refusal or during a pause.
 export function guarded(client,config,clock=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms))){
   let calls=0,last=-Infinity,until=0,refused=false;
@@ -167,7 +177,8 @@ export async function work({state,book,stations,ask,collectMixed,config,run,unti
         state=paused(state,[401,403].includes(found.status)?'access':'inventory',ask.state().until,at);
         book.write(state,`${state.reading} inventory stopped: status ${found.status} after ${found.read} tiles`);return{kind:'stopped',state};
       }
-      const selected=selectSites(found.tiles,stations,config.radiusMetres);assert(selected.length>=config.minSites,'TOO_FEW_SITES');
+      const selected=selectSites(found.tiles,stations,config.radiusMetres);
+      if(selected.length<config.minSites){state={...state,stop:'too_few_sites'};book.write(state,`${state.reading} inventory refused: ${selected.length} sites`);return{kind:'stopped',state};}
       state=listed({...state,files:{...state.files}},found.tiles,selected);
       book.write(state,`${state.reading} inventory: ${selected.length} sites`,{'positions.json.gz':gzipSync(JSON.stringify(found.tiles.flatMap(t=>t.pointFeatures)))});
       continue;
@@ -189,11 +200,11 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const FRENCH=`repos/${REPO}/actions/workflows/ev-fr-national-v2-inactive.yml/runs?per_page=1&status=`;
   const french=()=>['in_progress','queued','waiting','pending','requested'].some(x=>JSON.parse(gh(FRENCH+x)).total_count>0);
   if(mode==='decide'){
-    // France first: on its days, or while one of its lots remains, nothing is started here.
+    // Its turn of the line, or one of its lots that remains: France keeps the access and nothing is started here.
     const action=JSON.parse(execFileSync(process.execPath,['scripts/ev_fr_national_cycle.mjs'],{encoding:'utf8',maxBuffer:1e8,stdio:['ignore','pipe','inherit']}).split('\n').find(x=>x.startsWith('{')));
-    const readings=execFileSync('git',['ls-remote','--refs',REMOTE,'refs/heads/'+PREFIX+'*'],{encoding:'utf8'}).trim().split('\n').filter(Boolean).map(x=>x.split('/').at(-1))
-      .map(r=>JSON.parse(gh(`repos/${REPO}/contents/state.json?ref=${PREFIX}${r}`,'-H','Accept: application/vnd.github.raw')));
-    const out=['busy','start','collect'].includes(action.kind)?{kind:'france',france:action.kind}:choose(readings,config,now);
+    const all=readings(gh);
+    const out=besideFrance(action,choose(all,config,now));
+    for(const s of all)if(s.stop&&s.stop!=='access'&&!all.some(x=>x.country===s.country&&x.startedAt>s.startedAt))console.log(`::warning::Electroverse ${s.reading} is set aside until its next turn: ${s.stop}`);
     console.log(JSON.stringify(out));
     if(out.kind==='hold'&&out.reason)console.log(`::warning::Electroverse ${out.reading} needs a review: ${out.reason}`);
     if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,`kind=${out.kind}\ncountry=${out.country??''}\nreading=${out.reading??''}\n`);

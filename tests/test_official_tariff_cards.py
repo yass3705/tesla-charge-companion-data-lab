@@ -314,9 +314,9 @@ class Cards(unittest.TestCase):
             cards.collect(Path(folder), lambda: "x", lambda *a: (_ for _ in ()).throw(OSError("down")))
 
     def test_a_website_often_down_keeps_its_last_reading_and_its_date(self):
-        self.assertEqual({urllib.parse.urlsplit(cards.CARDS[k][0]).netloc for k in cards.READINGS}, {"www.evzen.com", "ilewatt.fr", "www.enodrive.lu"})
+        self.assertEqual({urllib.parse.urlsplit(cards.CARDS[k][0]).netloc for k in cards.READINGS}, {"www.evzen.com", "ilewatt.fr", "www.enodrive.lu", "atlante.energy"})
         def read(url, language):
-            if any(host in url for host in ("evzen.com", "ilewatt.fr", "enodrive.lu")):
+            if any(host in url for host in ("evzen.com", "ilewatt.fr", "enodrive.lu", "atlante.energy")):
                 raise OSError("HTTP Error 503")
             return b"other page"
         only = {k: v for k, v in cards.CARDS.items() if k in cards.READINGS} | {"seen": ("https://example.org/", lambda t: {"kwh": 1})}
@@ -327,7 +327,7 @@ class Cards(unittest.TestCase):
             self.assertEqual((found[key]["fetchedAt"], found[key]["tariff"]), (kept["readAt"], only[key][1](kept["text"])))
         with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(cards, "CARDS", only):
             late, _ = cards.collect(Path(folder), lambda: "2027-04-01T00:00:00Z", read)  # The next grid of Chargy is not known: no old price.
-        self.assertEqual(set(cards.READINGS) - set(late), {"chargy_lu"})
+        self.assertEqual(set(cards.READINGS) - set(late), {"chargy_lu", "atlante_pt"})
 
     def test_missing_links_are_followed_and_a_root_is_never_added(self):
         from unittest import mock

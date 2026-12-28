@@ -1,5 +1,6 @@
-name: Electroverse France national, Monday and Thursday
-# Starts the generation of the day and resumes an interrupted relay. The collector re-checks every condition itself.
+name: Electroverse France national, its turn in the line
+# Starts the next generation when France is the country read longest ago, resumes an interrupted relay, or wakes the
+# other countries when France has nothing left. The collector re-checks every condition itself.
 on:
   schedule:
     - cron: "23 * * * *"
@@ -8,6 +9,7 @@ on:
   workflow_run:
     workflows:
       - Electroverse France national v2 (inactive until reviewed admission)
+      - Electroverse outside France
       - V9 scheduled collections
     types: [completed]
   workflow_dispatch:
@@ -33,3 +35,4 @@ jobs:
       - run: node scripts/ev_fr_national_cycle.mjs dispatch
         env:
           GH_TOKEN: ${{ github.token }}
+          AFTER: ${{ github.event.workflow_run.name }}

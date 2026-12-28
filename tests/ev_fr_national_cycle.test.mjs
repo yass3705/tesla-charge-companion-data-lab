@@ -81,11 +81,13 @@ test('inventory attempts are bounded and obey refusals and pauses',()=>{
   assert.equal(inventoryDecision([a('stopped',{halt:'provider_access'})],t+99*hour).reason,'access');
   assert.equal(inventoryDecision([a('stopped'),a('stopped'),a('stopped')],t+99*hour).reason,'inventory_attempts');
 });
-test('the watch starts the day, resumes a broken relay and never doubles a run',()=>{
-  const generation='fr-live-national-20261222-01',base={renewal,generation,now:t,active:false},state=failed(1),done=lot(state,t-hour).s;
+test('the watch starts France at its turn on any day, resumes a broken relay and never doubles a run',()=>{
+  const generation='fr-live-national-20261222-01',base={renewal,generation,now:t,active:false,startedAt:t-99*hour,other:{kind:'start',country:'CH',since:t-hour}},state=failed(1),done=lot(state,t-hour).s;
   assert.equal(decide({...base,active:true}).kind,'busy');
   assert.deepEqual(decide({...base,state:done}),{kind:'start',generation:'fr-live-national-20261228-01',prior:generation,closed:'terminal'});
   assert.deepEqual(decide({...base,state}),{kind:'collect',generation,work:'complement'}); // the pass ends before the next generation
+  for(const other of [{kind:'start',country:'LU',since:0},{kind:'continue',country:'CH'},{kind:'hold'}])assert.equal(decide({...base,other,state:done}).kind,'queued'); // others first
+  assert.equal(decide({...base,state:done,now:Date.parse('2027-01-06T15:00:00Z')}).generation,'fr-live-national-20270104-01'); // a Wednesday
   assert.equal(decide({...base,state:done,attempts:[{startedAt:t,status:'stopped',halt:'provider_access'}]}).kind,'hold');
   assert.equal(decide({...base,state:done,generation:'fr-live-national-20261228-01'}).kind,'terminal');
   assert.deepEqual(decide({...base,state:{...state,stop:'access'}}),{kind:'hold',generation,reason:'access',waiting:'fr-live-national-20261228-01'});
