@@ -223,6 +223,12 @@ def freshmile(legacy, work):
     return {"freshmile-stations-france.json.gz": packed(document)}, "freshmile-stations-france.json.gz", report
 
 
+def qualicharge(legacy, work):
+    from qualicharge_tariffs_daily import collect
+    document, report = collect(Stop, iso)
+    return {"qualicharge-tariffs-france.json.gz": packed(document)}, "qualicharge-tariffs-france.json.gz", report
+
+
 def allego_names(code):
     """Names a charging point may bear in the operator's public price application, the charger before its plug."""
     return list(dict.fromkeys([re.sub(r"(P\d|\d)$", "", code), code]))
@@ -357,7 +363,8 @@ def stations_e(legacy, work):
 
 
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
-           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile)}
+           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile),
+           "qualicharge": ("FR:qualicharge_tariffs", qualicharge)}
 
 
 def github(path, binary=False):
