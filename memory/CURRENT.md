@@ -169,6 +169,7 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 
 - **Tesla via Mac** : l'acquisition reste dans Updater Test, ne pas la migrer ni la supprimer. Présenter à Yassine la liste des fichiers avant toute suppression de workflow historique.
 - **Destination** : Data Lab pour la collecte et les preuves, Production pour la construction et la publication ; Stable sert de référence et de retour arrière.
+- **Ajouter un pays à TCC** (consigne de Yassine du 28/12) : la recherche par code postal seul est limitée aux 9 pays couverts (France, Allemagne, Italie, Espagne, Suisse, Belgique, Pays-Bas, Royaume-Uni, Maroc). Compléter en même temps `POSTAL_COUNTRIES` (et la forme des codes dans `postalCode()`) dans `v9-production-shell/bridge.js` et `engineScopeCountries` dans `scripts/build_snapshot.py` de Production. `tests/v9-postal-code.test.mjs` échoue tant que les deux listes diffèrent. Les textes de la page suivent la liste.
 - **Libellés** : « Tarif incalculable » pour une offre identifiée non calculable, « Prix non disponible » sans offre exploitable ; aucun total incomplet au classement. Voir [la politique](../docs/v9-pricing-result-labels-policy-2026-10-10.md).
 - **Direct et eMSP** restent séparés. Exception propre à E55C : grille `ROAMING_EMPS` attribuée à E55C et seule famille observée = source Direct de ce CPO, sans extension à d'autres CPO.
 - **Groupe eMSP** : à défaut d'ID exact, même GPS, même type/puissance et prix homogène autorisent un prix de groupe, sans alias EVSE individuel.
