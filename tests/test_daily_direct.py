@@ -6,6 +6,7 @@ import daily_direct as d
 import powerdot_direct_daily as p
 import freshmile_stations_daily as f
 import qualicharge_tariffs_daily as q
+import izivia_map_weekly as z
 
 
 def box(number, payload):
@@ -178,6 +179,27 @@ class Daily(unittest.TestCase):
         self.assertEqual((seen["versions"], seen["ended"], seen["not in force"], seen["without a charging point"], seen["not for a payment on the spot"]), (7, 2, 1, 1, 1))
         with mock.patch.object(q, "download", return_value=text.getvalue().encode()), self.assertRaises(ValueError):
             q.collect(d.Stop, d.iso)
+
+    def test_izivia_map_asks_only_for_places_of_the_register_and_stops_when_refused(self):
+        price = [{"itemType": "charging_location", "rawPricingInfos": ["1€/charge  + 0,3€/kWh"]}, {"itemType": "subscription", "rawPricingInfos": ["0,1€/kWh"]}]
+        details = {"m1": {"name": "HYPER U", "legacyId": "FR*SOD*P*OTHR*100*_*_*_"}, "m2": {"name": "Another", "legacyId": "FR*SOD*P*FAST*3*_*_*_"}}
+        asked = []
+
+        def request(path, method="GET", body=None):
+            asked.append(path)
+            if path == "map/markers":
+                return 200, [{"id": "m1", "pos": [2.0, 47.0]}, {"id": "m2", "pos": [2.001, 47.0]}, {"id": "far", "pos": [2.5, 47.5]}]
+            return (200, price) if "pricing-info-items" in path else (200, details[path.split("/")[1]])
+        rows = [{"id_pdc_itinerance": f"FR*OTH*E*OTHR*{n}*1", "coordonneesXY": f"[{2 + (n - 100) / 50}, 47.0]"} for n in range(100, 1200)]
+        with mock.patch.object(z, "request", request), self.assertRaisesRegex(ValueError, "incomplete"):
+            z.collect(d.Stop, d.iso, rows, d.spot, d.key)
+        with mock.patch.object(z, "request", request):
+            self.assertEqual(z.place(d.Stop, "m1", (47.0, 2.0)), ("priced", {"family": "OTHR", "number": "100", "name": "HYPER U", "lat": 47.0, "lon": 2.0, "texts": ["1€/charge + 0,3€/kWh"]}))
+            self.assertEqual(z.place(d.Stop, "m2", (47.0, 2.0)), ("another network", None))
+        self.assertFalse([p for p in asked if "far" in p])
+        self.assertFalse(z.CODE.fullmatch("FROTHEIZIG10911") or z.CODE.fullmatch("FRIZFEFAST11"))
+        with mock.patch.object(z, "request", lambda *a, **k: (403, "")), self.assertRaises(d.Stop):
+            z.collect(d.Stop, d.iso, rows, d.spot, d.key)
 
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
