@@ -12,7 +12,7 @@ def get(url, limit=400_000_000):
 
 
 def show(*parts):
-    print("P|" + "|".join(str(p).replace("\n", " ")[:300] for p in parts))
+    print("P|" + "|".join(str(p).replace("\n", " ")[:900] for p in parts))
 
 
 def irve():
@@ -43,15 +43,60 @@ def irve():
 def monta():
     _, _, raw = get("https://monta.imgix.net/roaming-data/monta-as-a-cpo-pricing.json")
     data = json.loads(raw)
-    show("monta", len(raw), type(data).__name__, len(data), list(data)[:5] if isinstance(data, dict) else "")
-    rows = data if isinstance(data, list) else next((v for v in data.values() if isinstance(v, list)), [])
-    show("row", json.dumps(rows[0])[:290] if rows else "none")
-    codes = collections.Counter()
-    for row in rows:
-        for v in row.values() if isinstance(row, dict) else ():
-            if isinstance(v, str) and v.upper().replace("*", "").startswith("FR") and len(v) > 7:
-                codes[v.upper().replace("*", "")[:5]] += 1
-    show("fr", codes.most_common(40))
+    rows = data["data"]
+    fr = [r for r in rows if (r.get("country") or "") == "France"]
+    show("monta", data["stored_at"], len(rows), len(fr), json.dumps(fr[0])[:900])
+    groups, keys = collections.defaultdict(collections.Counter), collections.Counter()
+    for r in fr:
+        keys.update(k for k, v in r.items() if v not in (None, "", []))
+        code = next((str(v).upper().replace("*", "") for k, v in r.items() if "evse" in k.lower() and v), "?")
+        groups[code[:5]][(r.get("operator"), "DC" if (r.get("max_kw") or 0) > 43 else "AC", r.get("price_kw"), r.get("price_min"), r.get("price_start"), r.get("price_idle"), r.get("currency"))] += 1
+    show("keys", dict(keys))
+    for g, c in sorted(groups.items(), key=lambda x: -sum(x[1].values()))[:70]:
+        show("fr", g, sum(c.values()), len(c), g in PREFIXES, c.most_common(5))
+
+
+def road():
+    base = "https://roaming.road.io/files/9ef09c78-2666-418a-aa45-4f2261e2e305/"
+    _, _, raw = get(base + "locations.json")
+    locs = json.loads(raw)
+    locs = locs if isinstance(locs, list) else locs.get("data") or []
+    show("road", len(locs), collections.Counter(l.get("country_code") or l.get("country") for l in locs).most_common(9))
+
+
+def catalog():
+    import urllib.parse
+    seen = set()
+    for q in ("tarifs recharge véhicules électriques", "irve tarifs", "ocpi tariffs", "ocpi", "AFIR", "irve v3", "tarification bornes de recharge", "Road e-flux", "Virta", "50five", "ChargePoint", "recharge ad hoc"):
+        try:
+            _, _, raw = get("https://www.data.gouv.fr/api/2/datasets/search/?page_size=30&q=" + urllib.parse.quote(q))
+        except Exception as error:
+            show("search", q, error)
+            continue
+        found = json.loads(raw)
+        show("search", q, found.get("total"))
+        for d in found["data"]:
+            if d["id"] in seen:
+                continue
+            seen.add(d["id"])
+            res = d.get("resources")
+            if isinstance(res, dict):
+                try:
+                    res = json.loads(get(f"https://www.data.gouv.fr/api/1/datasets/{d['id']}/")[2])["resources"]
+                except Exception:
+                    res = []
+            hits = [r["url"] for r in res or [] if any(w in (r["title"] + r["url"] + str(r.get("description"))).lower() for w in ("tarif", "tariff", "ocpi", "price", "prix"))]
+            if hits:
+                show("dataset", d["id"], (d.get("organization") or {}).get("name"), d["title"], hits[:3])
+
+
+def lms():
+    _, url, raw = get("https://roaming.lastmilesolutions.com/hubfs/roaming/evses-roaming-list.xlsx")
+    import re, zipfile
+    z = zipfile.ZipFile(io.BytesIO(raw))
+    show("lms", len(raw), z.namelist()[:12])
+    words = re.findall(r"<t[^>]*>([^<]*)</t>", z.read("xl/sharedStrings.xml").decode("utf-8", "replace")) if "xl/sharedStrings.xml" in z.namelist() else []
+    show("words", words[:40])
 
 
 def izivia():
@@ -86,4 +131,4 @@ def izivia():
         show("family", f, n, texts[f].most_common(3))
 
 
-{"irve": irve, "monta": monta, "izivia": izivia}[sys.argv[1]]()
+globals()[sys.argv[1]]()
