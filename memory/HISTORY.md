@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Recherche, fiches et carte refaites pour le téléphone
+
+- **Demandes de Yassine** : affichage et filtres plus ergonomiques, adresse au lieu de coordonnées GPS, carte pilotable aux doigts, puis publication pour y jeter un coup d'œil.
+- **Carte** : la cause n'était pas OpenStreetMap mais notre code (zoom par paliers, images rechargées à chaque mouvement, doigt posé sur un prix ignoré). Moteur réécrit sans dépendance.
+- **Vu grâce au parcours sur la page réelle** : l'en-tête collé en haut cachait 100 px de ce vers quoi la page défile ; corrigé partout.
+- **Publié** : Production #377, déploiement 52192130933, contrôle du site réussi (52192285386). Voir CURRENT, « Interface refaite ».
+
 ## 2026-12-27 — Lectures arrêtées en silence, réveil horaire
 
 - **Constat à 22:21 UTC** : Electroverse Suisse arrêté depuis 19:14 (pause normale de 15 minutes après une coupure, sans refus) et liste des bornes espagnoles arrêtée à la page 4. Cause et correctif : voir CURRENT, « Déclenchements horaires GitHub peu fiables ».

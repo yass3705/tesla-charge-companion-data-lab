@@ -1,6 +1,6 @@
 # État courant TCC V9
 
-**Relevé du 27 décembre 2026.** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
+**Relevé du 28 décembre 2026.** Ce fichier ne contient que l'état en vigueur : le remplacer à chaque transition utile, sans empiler les anciens relevés. Le journal daté est dans [HISTORY.md](HISTORY.md) ; les relevés détaillés d'octobre sont dans [l'archive](archive/CURRENT-2026-10.md). Les preuves complètes restent dans les PR, runs et reçus GitHub.
 
 ## Priorités et règles de travail
 
@@ -26,6 +26,8 @@
 **Distance estimée (26/12, #356)** : 80 stations au plus par recherche ont un vrai trajet routier ; les autres prennent la ligne droite × le rapport médian de leurs 5 voisines (1,3 si aucune), énergie et durée comprises (`estimatedRoutes`). Sans cela elles paraissaient moins chères. Les tris « Prix uniquement » et « Distance uniquement » ne regardent que ce critère ; « Équilibré » reste à 50/50.
 
 **Fichier qui ne charge pas (en ligne depuis le 27/12 à 15:51 UTC, [#367](https://github.com/yass3705/tesla-charge-companion-production/pull/367))** : la page le redemande deux fois (`steadyFetch` dans `bridge.js`), puis annonce ce qui manque (« des bornes manquent (Allemagne) ») avec un bouton « Réessayer ». Une recherche incomplète n'est jamais gardée en mémoire. `live-site-prices.yml` simule chaque jour une panne courte et une panne longue sur le vrai site ; sur une PR, il joue avec le `bridge.js` proposé.
+
+**Interface refaite pour le téléphone (en ligne depuis le 28/12 à 00:05 UTC, déploiement [52192130933](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52192130933), [#377](https://github.com/yass3705/tesla-charge-companion-production/pull/377))**, tout dans `v9-production-shell/bridge.js` : recherche (`SEARCH_CSS`, `installProgressiveSearchForm`), fiches (`amountHtml`), carte (`MAP_CSS`, `createMapView`, `mapGroups`, `renderMapSummary`). « Position actuelle » affiche une adresse, la recherche garde les coordonnées exactes (`gpsOrigin`). L'en-tête du site reste collé en haut : `clearStickyTop` évite d'arriver dessous. Essais : `v9-search-panel-browser.mjs`, `v9-map-browser.mjs` et le parcours global sur la page réelle ; jamais essayé sur un vrai iPhone, retour de Yassine attendu. L'ancien parcours `smoke-v9-rc1-journey.yml` échoue toujours : son paquet de septembre a expiré.
 
 **Version affichée (26/12, #354)** : TCC compare la page et les prix avec ce qui est publié, à l'ouverture, au retour sur l'onglet et toutes les 10 minutes ; ligne « TCC est à jour » en bas de page, bandeau « Actualiser » sinon (`installVersionWatch`).
 
