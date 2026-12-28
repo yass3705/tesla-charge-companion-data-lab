@@ -6,7 +6,7 @@ import official_tariff_cards as cards
 
 PAGES = {k: html.escape(v) for k, v in json.loads((ROOT / "tests/fixtures/official_tariff_cards.json").read_text()).items()}
 # Several cards are read on one page.
-SAME = {"ccvba_fr": "simone_fr", "eranovum_fr": "eranovum_es", **{f"allego_{c}": "allego_fr" for c in ("be", "nl", "de", "it", "es")}}
+SAME = {"aral_lu": "aral_de", "ccvba_fr": "simone_fr", "eranovum_fr": "eranovum_es", **{f"allego_{c}": "allego_fr" for c in ("be", "nl", "de", "it", "es")}}
 PAGES.update({card: PAGES[page] for card, page in SAME.items()})
 parse = lambda key, page=None: cards.CARDS[key][1](cards.text(page or PAGES[key]))
 
@@ -54,6 +54,18 @@ class Cards(unittest.TestCase):
         r = parse("totalenergies_promo_fr")
         self.assertEqual((r["usual"], r["always"], r["afternoon"]["pricePerKwh"], r["night"]["pricePerKwh"], len(r["stationLists"])), (.65, .49, .49, .39, 3))
         self.assertEqual(parse("totalenergies_zen_fr"), {"monthlyEur": 3.9, "discountPercent": 15, "fromKw": 50})
+
+    def test_luxembourg_pages(self):
+        now = parse("chargy_lu")
+        prices = lambda card: [(t["kind"], {who: p["kwh"] for who, p in t["prices"].items()}) for t in card["zones"]["all"]]
+        self.assertEqual((now["from"], prices(now)), ("2026-10-01", [("AC", {"direct": .568, "app": .528}), ("DC", {"direct": .62, "app": .6185})]))
+        self.assertEqual((now["next"]["from"], prices(now["next"])), ("2027-01-01", [("AC", {"direct": .59, "app": .564}), ("DC", {"direct": .6, "app": .596})]))
+        # Once the first period is over, the page may keep one column only.
+        alone = html.unescape(PAGES["chargy_lu"]).replace("Prix du 1 er octobre 2026 au 31 décembre 2026 ", "")
+        for old in ("52,80", "61,85", "56,80", "62,00"):
+            alone = alone.replace(old + " c€/kWh TTC ", "")
+        self.assertEqual((parse("chargy_lu", html.escape(alone))["from"], prices(parse("chargy_lu", html.escape(alone)))), ("2027-01-01", prices(now["next"])))
+        self.assertEqual([prices(parse(k)) for k in ("lidl_lu", "q8_lu", "aral_lu")], [[("AC", {"direct": .5, "app": .45}), ("DC", {"direct": .68, "app": .55})], [("DC", {"direct": .68})], [("DC", {"app": .65})]])
 
     def test_spanish_page(self):
         self.assertEqual(parse("repsol_es"), {"normal": .36, "rapid": .48, "ultraRapid": .62})
@@ -239,7 +251,8 @@ class Cards(unittest.TestCase):
                               ("chargebrussels_be", "après 6 heures", "après 4 heures"), ("iplanet_it", "Qualsiasi potenza", "Fino a 150 kW"), ("fastway_it", "60 minuti", "30 minuti"), ("acciona_es", "de más de 22 kW", "de más de 43 kW"), ("emotum_fr", "36 RUE FRIANT", "RUE FRIANT"),
                               ("electrip_it", "tutta la rete italiana", "alcune stazioni"), ("eranovum_es", "16:00 - 09:00", "17:00 - 09:00"), ("eranovum_fr", "DC 60 kW", "DC 50 kW"), ("eze_de", "inclusive of VAT", "exclusive of VAT"), ("entega_de", "brutto pro kWh AC", "netto pro kWh AC"),
                               ("aldinord_de", "neue Adhoc-Ladetarife", "neue Ladetarife"), ("contipark_de", "Direkte Zahlung an", "Zahlung per Karte an"), ("antwerp_be", "10 minuten", "enkele minuten"), ("passpass_fr", "1er avril 2025", "1er avril 2027"),
-                              ("gmob_fr", "carte bancaire", "badge"), ("montsaintmichel_fr", "0,30€/kWh", "0,32€/kWh"), ("metpark_fr", "45 min après", "60 min après"), ("lyonairport_fr", "après 45min", "après 60min"), ("leipzig_de", "inkl. 19", "zzgl. 19")):
+                              ("gmob_fr", "carte bancaire", "badge"), ("montsaintmichel_fr", "0,30€/kWh", "0,32€/kWh"), ("metpark_fr", "45 min après", "60 min après"), ("lyonairport_fr", "après 45min", "après 60min"), ("leipzig_de", "inkl. 19", "zzgl. 19"),
+                              ("chargy_lu", "1 er janvier 2027 Chargy", "1 er août 2026 Chargy"), ("chargy_lu", "56,80 c€/kWh TTC", ""), ("lidl_lu", "Tarif via Lidl.lu", "Tarif"), ("q8_lu", "Chez nos partenaires", "Partout"), ("q8_lu", "au Luxembourg", "en Belgique"), ("aral_lu", "Luxemburg - 0,65", "Luxemburg 0,65")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))
