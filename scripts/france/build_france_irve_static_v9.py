@@ -8,7 +8,7 @@ import json
 import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -112,19 +112,64 @@ def power_label(value):
     return str(int(value)) if float(value).is_integer() else str(value).rstrip("0").rstrip(".")
 
 
+DAYS = {name: day for day, names in enumerate(("su sun di dim dimanche", "mo mon lu lun lundi", "tu tue ma mar mardi", "we wed me mer mercredi",
+                                               "th thu je jeu jeudi", "fr fri ve ven vendredi", "sa sat sam samedi")) for name in names.split()}
+DAY = r"(?:" + "|".join(sorted(DAYS, key=len, reverse=True)) + r")\b\.?"
+SPAN = re.compile(r"(\d{1,2})[:h](\d{2})\s*-\s*(\d{1,2})[:h](\d{2})")
+WHOLE_WEEK = [[day, "00:00", "24:00"] for day in range(7)]
+
+
 def hours_value(raw):
-    text = str(raw or "").strip().lower()
+    """Opening hours as [[day, from, to], ...], Sunday = 0. 0: not said, or not said clearly; nothing is guessed."""
+    text = re.sub(r"\s+", " ", str(raw or "")).strip().lower()
     if not text:
         return 0
     if any(token in text for token in ("24/7", "24h/24", "24 h/24", "24/24")):
-        return [[day, "00:00", "24:00"] for day in range(7)]
-    try:
-        parsed = json.loads(text)
-        if isinstance(parsed, list):
-            return parsed
-    except Exception:
-        pass
-    return 0
+        return [list(x) for x in WHOLE_WEEK]
+    week, current, waiting = {day: [] for day in range(7)}, None, []
+    for part in re.split(r"\s*[,;]\s*", text.strip(" ,;")):
+        if re.fullmatch(r"ph(?: off)?", part):
+            continue  # Public holidays: no day of the week says anything about them.
+        named = re.match(rf"({DAY})(?:\s*-\s*({DAY}))?\s*", part)
+        if named:
+            first, last = (DAYS[d.rstrip(".")] if d else None for d in named.groups())
+            days = [first] if last is None else [(first + n) % 7 for n in range((last - first) % 7 + 1)]
+            current, part = waiting + days, part[named.end():]
+            if not part:
+                waiting = current  # "Mo, Tu 08:00-12:00"
+                continue
+            waiting = []
+        elif waiting:
+            return 0
+        if part in ("off", "closed", "fermé") and named:
+            continue
+        span = SPAN.fullmatch(part)
+        if not span:
+            return 0
+        a, b, c, d = map(int, span.groups())
+        start, end = a * 60 + b, c * 60 + d
+        # "00:00-00:00" is written for closed days as well as for whole ones.
+        if start == end or start >= 1440 or end > 1440 or b > 59 or d > 59:
+            return 0
+        end = 1440 if end == 0 or end >= 1435 else end
+        for day in range(7) if current is None else current:
+            if end > start:
+                week[day].append((start, end))
+            else:
+                week[day].append((start, 1440))
+                week[(day + 1) % 7].append((0, end))
+    if waiting:
+        return 0
+    rows = []
+    for day, spans in week.items():
+        joined = []
+        for start, end in sorted(spans):
+            if joined and start <= joined[-1][1]:
+                joined[-1][1] = max(joined[-1][1], end)
+            else:
+                joined.append([start, end])
+        rows += [[day, *(f"{m // 60:02d}:{m % 60:02d}" for m in span)] for span in joined]
+    return rows or 0
 
 
 def stable_gzip(path, payload):
@@ -182,7 +227,7 @@ def main():
                 continue  # Exclude unsupported CHAdeMO/Type 3C/unknown-only rows.
             station = stations.setdefault(station_id, {
                 "id": station_id, "name": "", "address": "", "lat": pos[0], "lon": pos[1],
-                "operator": "", "amenageur": "", "hours": 0, "date": "", "declaredCount": 0,
+                "operator": "", "amenageur": "", "hours": [], "date": "", "declaredCount": 0,
                 "evses": set(), "groups": {}
             })
             station["evses"].add(evse)
@@ -194,7 +239,9 @@ def main():
             station["address"] = station["address"] or ", ".join(x for x in (address, " ".join(x for x in (postal, city) if x), insee) if x)
             station["operator"] = station["operator"] or get(row, "nom_operateur", "operateur", "nom_amenageur") or "AUTRE"
             station["amenageur"] = station["amenageur"] or get(row, "nom_amenageur", "nom_enseigne")
-            station["hours"] = station["hours"] or hours_value(get(row, "horaires", "horaires_station"))
+            opening = get(row, "horaires", "horaires_station")
+            if opening not in station["hours"]:
+                station["hours"].append(opening)
             station["date"] = max(station["date"], get(row, "date_maj", "date_mise_a_jour")[:10])
             count = number(get(row, "nbre_pdc", "nombre_pdc"))
             if count is not None:
@@ -211,6 +258,7 @@ def main():
                 group = station["groups"].setdefault(group_key, set())
                 group.add(evse)
     valid_stations = []
+    opening_counts, unread = Counter(), Counter()
     all_evse = set()
     tiled = defaultdict(list)
     for station in stations.values():
@@ -224,10 +272,16 @@ def main():
             suffix = kw_text.replace(".", "_")
             label = f"IRVE · {kind} {kw_text} kW" if plug == "INCONNU" else f"IRVE · {plug} {kw_text} kW"
             groups.append([f"irve-{ordinal}-{kind.lower()}-{suffix}", label, kind, kw, len(ids), [], sorted(ids)])
+        # Plugs of one station with different hours: the station has no hours of its own.
+        read = [hours_value(text) for text in station["hours"] if text]
+        hours = read[0] if read and all(h == read[0] for h in read) else 0
+        opening_counts["24/7" if hours == WHOLE_WEEK else "limited" if hours else "not read" if read else "not said"] += 1
+        if read and not hours:
+            unread.update(text for text in station["hours"] if text and not hours_value(text))
         # Declared total may include unsupported sockets, unlike retained PDCs.
         pdc_count = len(station["evses"])
         row = [station["id"], station["name"], station["address"], station["lat"], station["lon"],
-               station["operator"].upper(), pdc_count, station["hours"] or 0, groups,
+               station["operator"].upper(), pdc_count, hours, groups,
                station["date"], station["amenageur"] or station["operator"]]
         valid_stations.append(row)
     valid_stations.sort(key=lambda row: str(row[0]))
@@ -269,7 +323,8 @@ def main():
         "tiles": tile_meta
     }
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(json.dumps({k: manifest[k] for k in ("sourceRows", "stationCount", "pdcCount", "skippedRows", "tileCount", "sourceSha256", "allSha256")}, ensure_ascii=False))
+    print(json.dumps({k: manifest[k] for k in ("sourceRows", "stationCount", "pdcCount", "skippedRows", "tileCount", "sourceSha256", "allSha256")} | {
+        "openingHours": dict(opening_counts), "hoursNotRead": [f"{n} {text[:120]}" for text, n in unread.most_common(40)]}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
