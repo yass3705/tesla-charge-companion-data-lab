@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Monnaies en ligne ; recherche des deux côtés d'une frontière prête
+
+- **Accord de Yassine** : mettre en ligne la page des monnaies, puis préparer la recherche transfrontalière.
+- **Page en ligne** à 23:18 UTC : déploiement 52406960193, contrôle du site 52407154943 (Genève, Annemasse, Tarifa).
+- **Recherche transfrontalière** ([#399](https://github.com/yass3705/tesla-charge-companion-production/pull/399)) : chaque pays garde ses sources, règles et tarifs ; seul le classement est commun ; moteur inchangé.
+- **Mesuré avec les vraies données, première page de résultats** : depuis Genève, 140 stations françaises hors Tesla (aucune avant) ; depuis Annemasse, 14 suisses hors Tesla (aucune avant). Aussi vérifiés : Strasbourg, Bâle, Luxembourg, Monaco.
+- **Statut** : mise en ligne de #399 soumise à l'accord de Yassine.
+
 ## 2026-12-28 — Montants dans la monnaie du pays de la borne
 
 - **Signalé par Yassine** : borne française en francs suisses depuis Genève ; Tesla Tanger en euros depuis Tarifa.
@@ -12,7 +20,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Corrigé** ([#398](https://github.com/yass3705/tesla-charge-companion-production/pull/398)) : comparaison toujours dans une seule monnaie, affichage dans celle du pays de la borne, avec l'équivalent en euros.
 - **Trouvé au passage et corrigé** : bloc « Meilleur prix au km par zone » qui notait des francs avec le signe € ; route plus courte que la ligne droite (Tarifa–Tanger : 15,4 km pour 50), remplacée par la ligne droite ; bouton « Simuler » qui passait sur l'en-tête ; codes de registre affichés comme des noms.
 - **Constaté, non traité** : une recherche ne charge que le pays du point de départ, plus Tesla. Depuis Annemasse, une seule borne suisse sort (Tesla), et depuis Genève quatre bornes françaises (Tesla).
-- **Statut** : code prêt ; mise en ligne de la page soumise à l'accord de Yassine.
+- **Statut** : code prêt ; en ligne le 28/12 à 23:18 UTC (voir l'entrée suivante).
 
 ## 2026-12-28 — Electroverse : une seule file de pays
 

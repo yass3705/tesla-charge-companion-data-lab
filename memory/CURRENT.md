@@ -208,7 +208,7 @@ Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis 
    - **Electra eMSP au Portugal** : 1 271 prises connues, aucun prix donné, donc rien de publié. Si un prix apparaît, la publication est automatique.
    - **À faire** : Electroverse pour ces deux pays, à leur tour dans la file ; prix en courant alternatif de Powerdot (1 014 points retenus).
 
-13. **Recherche près d'une frontière** (constat du 28/12, non traité) : seul le pays du point de départ est chargé, plus Tesla. Depuis Annemasse, les bornes suisses des autres réseaux manquent, et inversement depuis Genève. La PR Production #202 en est une ancienne ébauche, à refaire sur le code actuel. À décider avec Yassine.
+13. **Recherche près d'une frontière** (Production [#399](https://github.com/yass3705/tesla-charge-companion-production/pull/399)) : codée et testée le 28/12, **pas encore en ligne**, accord de Yassine à demander. La recherche lit chaque pays couvert dont le cercle touche le sol. Tracés : `LAND_BORDERS` dans `bridge.js`, produits par `scripts/build_borders.mjs` (à relancer si un pays est ajouté). Un voisin en panne est annoncé, le reste s'affiche. Mesuré avec les vraies données : 2 à 3 s, 6 s autour de Luxembourg (4 pays). La PR #202 est remplacée.
 
 ## Limites connues, fermées sans action
 
