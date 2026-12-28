@@ -201,6 +201,20 @@ class Daily(unittest.TestCase):
         with mock.patch.object(z, "request", lambda *a, **k: (403, "")), self.assertRaises(d.Stop):
             z.collect(d.Stop, d.iso, rows, d.spot, d.key)
 
+    def test_izivia_map_reads_a_crowded_square_again_in_four(self):
+        from unittest.mock import patch
+        import izivia_map_weekly as w
+        def request(path, method="GET", body=None):
+            square = body["square"]
+            crowded = square["zoom"] < 10 and abs(square["centerLng"] - 2) < .7 and abs(square["centerLat"] - 48.6) < .5
+            return 200, [{"id": f"{square}-{i}" if crowded else "one", "pos": [2, 48]} for i in range(10000 if crowded else 1)]
+        with patch.object(w, "request", request):
+            found, largest, squares = w.markers(d.Stop)
+        self.assertEqual((largest, squares[8]), (1, 168))
+        self.assertTrue(squares[9] and squares[9] % 4 == 0 and squares[10] % 4 == 0)
+        with patch.object(w, "request", lambda *a: (200, [{"id": 1, "pos": [2, 48]}] * 10000)), self.assertRaises(ValueError):
+            w.markers(d.Stop)
+
     def test_register_texts_keep_the_words_and_their_dates(self):
         row = lambda n, text, day="2026-12-01": {"id_pdc_itinerance": f"FR*PVD*E{n}", "tarification": text, "nom_operateur": "P", "datagouv_dataset_id": "d", "date_maj": day}
         rows = [row(n, " 0,66 €  TTC par kWh", "2026-10-02" if n % 2 else "2026-12-01") for n in range(10001)] + [row(20000, "Payant"), row(20001, "https://a.fr/1"), row(20002, "0,1 € " * 90)]
