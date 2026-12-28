@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Montants dans la monnaie du pays de la borne
+
+- **Signalé par Yassine** : borne française en francs suisses depuis Genève ; Tesla Tanger en euros depuis Tarifa.
+- **Cause** : la page affichait tous les montants dans la monnaie du lieu recherché. Le calcul était juste.
+- **Corrigé** ([#398](https://github.com/yass3705/tesla-charge-companion-production/pull/398)) : comparaison toujours dans une seule monnaie, affichage dans celle du pays de la borne, avec l'équivalent en euros.
+- **Trouvé au passage et corrigé** : bloc « Meilleur prix au km par zone » qui notait des francs avec le signe € ; route plus courte que la ligne droite (Tarifa–Tanger : 15,4 km pour 50), remplacée par la ligne droite ; bouton « Simuler » qui passait sur l'en-tête ; codes de registre affichés comme des noms.
+- **Constaté, non traité** : une recherche ne charge que le pays du point de départ, plus Tesla. Depuis Annemasse, une seule borne suisse sort (Tesla), et depuis Genève quatre bornes françaises (Tesla).
+- **Statut** : code prêt ; mise en ligne de la page soumise à l'accord de Yassine.
+
 ## 2026-12-28 — Electroverse : une seule file de pays
 
 - **Demande de Yassine** : maintenant que presque tous les pays sont couverts, enchaîner les extractions pays par pays, sans planning fixe pour la France.
