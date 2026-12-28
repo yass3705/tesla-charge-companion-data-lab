@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Prix directs E.Leclerc et Freshmile, prises en double
+
+- **Demande de Yassine** : trouver les tarifs directs E.Leclerc, et expliquer la prise affichée deux fois à Carrefour Fécamp.
+- **E.Leclerc** : le site ne donne que des prix « à partir de » ; l'application web Charge E-Lec, fournie par Freshmile, donne le prix de chaque prise sans compte. Première lecture complète en 22 min, aucun refus (Data Lab #565).
+- **Publié** : 3 360 prises E.Leclerc et 5 233 autres prises Freshmile, aucune prise avec deux prix directs (Production #380, #381, run 52280847521).
+- **Défaut corrigé avant publication** : le motif d'une prise en attente dépendait de l'ordre d'un ensemble, la relecture trouvait un décompte différent et refusait ; l'ordre est maintenant fixe et le refus nomme la source.
+- **Doubles** : l'IRVE garde l'ancien code quand un réseau change d'exploitant. Rapprochement écrit et essayé sur quatre lieux réels, en attente d'accord pour la page.
+
 ## 2026-12-28 — Lectures de la nuit, âge des listes, chaîne Electroverse France
 
 - **Nuit sans intervention** : réveils horaires réussis, liste espagnole à la page 44 sur 148 à 05:36 UTC, aucun refus ; 28 lots Electroverse France publiés entre 03:27 et 05:49, quelques minutes après leur lecture.
