@@ -81,12 +81,38 @@ test('two runs never write the same reading',async()=>{
   const url=bare(),a=ev.journal(url,'BE-20261229'),b=ev.journal(url,'BE-20261229');
   a.write(ev.begin('BE',T0),'a');assert.throws(()=>b.write(ev.begin('BE',T0),'b'));a.close();b.close();
 });
-test('unfinished country first, then new ones, then those of last week',()=>{
+test('unfinished country first, then new ones, then the one read longest ago, without any rest',()=>{
   const at=(country,startedAt,finishedAt)=>({...ev.begin(country,startedAt),finishedAt});
-  assert.deepEqual(ev.choose([],config,T0),{kind:'start',country:'CH'});
+  assert.deepEqual(ev.choose([],config,T0),{kind:'start',country:'CH',since:0});
   assert.equal(ev.choose([at('CH',T0,T0),at('BE',T0,null)],config,T0).reading,'BE-20261229');
   const all=config.countries.map((c,i)=>at(c,T0+i,T0+i));
-  assert.equal(ev.choose(all,config,T0+1e6).kind,'rest');assert.deepEqual(ev.choose(all,config,T0+7*864e5),{kind:'start',country:'CH'});
+  assert.deepEqual(ev.choose(all,config,T0+1e6),{kind:'start',country:'CH',since:T0});
+  assert.equal(ev.choose([...all,at('CH',T0+99,T0+100)],config,T0+1e6).country,'BE');
+});
+test('a stopped reading is set aside and never blocks the line; a refusal of the access holds everyone',()=>{
+  const at=(country,startedAt,more)=>({...ev.begin(country,startedAt),...more}),all=stop=>config.countries.map((c,i)=>at(c,T0+i,c==='CH'?{stop}:{finishedAt:T0+i}));
+  assert.deepEqual(ev.choose([at('CH',T0,{stop:'lost_lots'})],config,T0),{kind:'start',country:'BE',since:0});
+  assert.equal(ev.choose(all('too_few_sites'),config,T0+99).country,'CH');
+  assert.equal(ev.choose([...all('access'),at('BE',T0+50,{})],config,T0+99).reason,'access');
+  assert.equal(ev.choose([at('CH',T0,{due:T0+99})],config,T0).kind,'hold');
+});
+test('France takes its own turn; its work, its pause or a refusal of its access holds the others',()=>{
+  // Three rounds of the line, one day per country: each one comes back in the same order, France included.
+  const all=[],order=[];let now=T0,france=T0-1;
+  for(let i=0;i<30;i++,now+=864e5){
+    const other=ev.choose(all,config,now);
+    if(ev.franceIsNext(other,france)){order.push('FR');france=now;}else{order.push(other.country);all.push({...ev.begin(other.country,now),finishedAt:now+1});}
+  }
+  const round=['CH','BE','IT','ES','GB','DE','NL','LU','PT'];
+  assert.deepEqual(order,[...round,'FR',...round,'FR',...round,'FR']);
+  const next={kind:'start',country:'BE',since:0};
+  for(const kind of ['busy','start','collect'])assert.equal(ev.besideFrance({kind},next).kind,'france');
+  assert.equal(ev.besideFrance({kind:'hold',reason:'access'},next).kind,'hold');assert.equal(ev.besideFrance({kind:'wait',until:9},next).kind,'hold');
+  for(const kind of ['review','terminal','queued','hold'])assert.equal(ev.besideFrance({kind},next),next);
+});
+test('too few sites: written, set aside, and nothing more is asked',async()=>{
+  const url=bare(),s=supplier(),end=await session(url,s,{config:{...config,minSites:99}});
+  assert.equal(end.kind,'stopped');assert.equal(end.state.stop,'too_few_sites');assert.equal(s.details,0);assert.equal((await session(url,s)).kind,'review');
 });
 test('a run that vanishes keeps its sites; three times asks for a review',()=>{
   let s={...ev.begin('BE',T0),tiles:1,queue:['1'],claim:{run:'1',at:T0}};
