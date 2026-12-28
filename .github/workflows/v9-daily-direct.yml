@@ -53,7 +53,8 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: daily-direct-${{ matrix.source }}
+      # One reading of IZIVIA's site at a time.
+      group: daily-direct-${{ startsWith(matrix.source, 'izivia') && 'izivia' || matrix.source }}
       cancel-in-progress: false
     strategy:
       fail-fast: false

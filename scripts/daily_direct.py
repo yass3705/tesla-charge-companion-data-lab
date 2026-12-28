@@ -251,7 +251,7 @@ def irvetexts(legacy, work):
 
 def iziviamap(legacy, work):
     from izivia_map_weekly import collect
-    document, report = collect(Stop, iso, register(work), spot, key)
+    document, report = collect(Stop, iso, register(work), spot, key, KEPT)
     return {"izivia-map-france.json.gz": packed(document)}, "izivia-map-france.json.gz", report
 
 
@@ -391,7 +391,18 @@ def stations_e(legacy, work):
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
            "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile),
            "qualicharge": ("FR:qualicharge_tariffs", qualicharge), "iziviamap": ("FR:izivia_map", iziviamap), "irvetexts": ("FR:irve_price_texts", irvetexts)}
-REST = {"iziviamap": 6 * 24}  # Hours between two scheduled readings; 18 for the others.
+KEPT = {}  # What this workflow last read, for a source read in several days.
+
+
+def last_reading(name, file):
+    """The last collection of this source recorded by this workflow on main."""
+    slug = next(c["slug"] for c in json.loads((HERE.parent / "config/daily_direct_sources.json").read_text()) if c["source"] == name)
+    for item in github(f"actions/artifacts?name=tcc-v9-collection-{slug}&per_page=20")["artifacts"]:
+        if item["expired"] or item["workflow_run"]["head_branch"] != "main" or github(f"actions/runs/{item['workflow_run']['id']}")["path"] != WORKFLOW:
+            continue
+        with zipfile.ZipFile(io.BytesIO(github(f"actions/artifacts/{item['id']}/zip", True))) as archive:
+            return json.loads(gzip.decompress(archive.read(next(n for n in archive.namelist() if n.endswith(file)))))
+    return {}
 
 
 def github(path, binary=False):
@@ -422,7 +433,7 @@ def held(state, at, by_hand):
 def execute(name, legacy, out, state, by_hand):
     source, method = SOURCES[name]
     prior = previous(name) if os.environ.get("GH_TOKEN") else {}
-    if not by_hand and prior.get("status") == "ok" and (now() - datetime.fromisoformat(prior["at"].replace("Z", "+00:00"))).total_seconds() < REST.get(name, 18) * 3600:
+    if not by_hand and prior.get("status") == "ok" and (now() - datetime.fromisoformat(prior["at"].replace("Z", "+00:00"))).total_seconds() < 18 * 3600:
         print(f"{source} already read at {prior['at']}")
         state.write_text(json.dumps(prior))
         return 0
@@ -431,6 +442,8 @@ def execute(name, legacy, out, state, by_hand):
         print(f"::warning::{source} not read: {reason}")
         state.write_text(json.dumps(prior))
         return 0 if prior.get("notBefore") else 1
+    if name == "iziviamap" and os.environ.get("GH_TOKEN"):
+        KEPT.update(last_reading(name, "izivia-map-france.json.gz"))
     for secret in ("GH_TOKEN", "GITHUB_TOKEN"):
         os.environ.pop(secret, None)
     record, code = {"source": source, "at": iso()}, 0

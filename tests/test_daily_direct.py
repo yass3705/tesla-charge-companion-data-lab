@@ -180,26 +180,41 @@ class Daily(unittest.TestCase):
         with mock.patch.object(q, "download", return_value=text.getvalue().encode()), self.assertRaises(ValueError):
             q.collect(d.Stop, d.iso)
 
-    def test_izivia_map_asks_only_for_places_of_the_register_and_stops_when_refused(self):
+    def test_izivia_map_is_read_in_several_days_and_kept(self):
         price = [{"itemType": "charging_location", "rawPricingInfos": ["1€/charge  + 0,3€/kWh"]}, {"itemType": "subscription", "rawPricingInfos": ["0,1€/kWh"]}]
-        details = {"m1": {"name": "HYPER U", "legacyId": "FR*SOD*P*OTHR*100*_*_*_"}, "m2": {"name": "Another", "legacyId": "FR*SOD*P*FAST*3*_*_*_"}}
+        rows = [{"id_pdc_itinerance": f"FR*OTH*E*OTHR*{n}*{plug}", "coordonneesXY": f"[{2 + (n - 1000) / 50}, 47.0]"} for n in range(1000, 2100) for plug in range(1, 3 if n == 1050 else 2)]
         asked = []
 
         def request(path, method="GET", body=None):
             asked.append(path)
             if path == "map/markers":
-                return 200, [{"id": "m1", "pos": [2.0, 47.0]}, {"id": "m2", "pos": [2.001, 47.0]}, {"id": "far", "pos": [2.5, 47.5]}]
-            return (200, price) if "pricing-info-items" in path else (200, details[path.split("/")[1]])
-        rows = [{"id_pdc_itinerance": f"FR*OTH*E*OTHR*{n}*1", "coordonneesXY": f"[{2 + (n - 100) / 50}, 47.0]"} for n in range(100, 1200)]
-        with mock.patch.object(z, "request", request), self.assertRaisesRegex(ValueError, "incomplete"):
-            z.collect(d.Stop, d.iso, rows, d.spot, d.key)
-        with mock.patch.object(z, "request", request):
-            self.assertEqual(z.place(d.Stop, "m1", (47.0, 2.0)), ("priced", {"family": "OTHR", "number": "100", "name": "HYPER U", "lat": 47.0, "lon": 2.0, "texts": ["1€/charge + 0,3€/kWh"]}))
-            self.assertEqual(z.place(d.Stop, "m2", (47.0, 2.0)), ("another network", None))
+                return 200, [{"id": f"m{n}", "pos": [2 + (n - 1000) / 50, 47.0]} for n in range(1000, 1100)] + [{"id": "other", "pos": [2.0005, 47.0]}, {"id": "far", "pos": [2.01, 47.5]}]
+            name = path.split("/")[1]
+            if "pricing-info-items" in path:
+                return 200, price
+            return 200, {"name": "HYPER U", "legacyId": "FR*SOD*P*FAST*3*_*_*_" if name == "other" else f"FR*SOD*P*OTHR*{name[1:]}*_*_*_"}
+        read = lambda before: z.collect(d.Stop, d.iso, rows, d.spot, d.key, before)
+        with mock.patch.object(z, "request", request), mock.patch.object(z, "QUESTIONS", 20):
+            first, report = read({})
+            self.assertEqual((len(first["places"]), first["places"][0]["number"], report["priced"], report["register places"]), (10, "1000", 10, 1100))
+            self.assertIn({"id": "m1050", "family": "OTHR", "number": "1050", "name": "HYPER U", "lat": 47.0, "lon": 3.0, "texts": ["1€/charge + 0,3€/kWh"], "at": first["generatedAt"]}, first["places"])
+            asked.clear()
+            second, _ = read(first)
+            self.assertEqual((len(second["places"]), "map/markers" in asked, any("m1050" in a for a in asked)), (20, False, False))
         self.assertFalse([p for p in asked if "far" in p])
+        # Asked to slow down: what was read is kept. Refused: nothing is.
+        left = [6]
+
+        def tired(path, method="GET", body=None):
+            left[0] -= 1
+            return request(path, method, body) if left[0] >= 0 else (429, "")
+        with mock.patch.object(z, "request", tired):
+            third, report = read(second)
+            self.assertEqual((len(third["places"]), report["asked to slow down"]), (23, True))
+        for status in (403, 429):
+            with mock.patch.object(z, "request", lambda *a, **k: (status, "")), self.assertRaises(d.Stop):
+                read(third)
         self.assertFalse(z.CODE.fullmatch("FROTHEIZIG10911") or z.CODE.fullmatch("FRIZFEFAST11"))
-        with mock.patch.object(z, "request", lambda *a, **k: (403, "")), self.assertRaises(d.Stop):
-            z.collect(d.Stop, d.iso, rows, d.spot, d.key)
 
     def test_izivia_map_reads_a_crowded_square_again_in_four(self):
         from unittest.mock import patch
