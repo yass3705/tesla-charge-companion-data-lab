@@ -67,6 +67,15 @@ class Cards(unittest.TestCase):
         self.assertEqual((parse("chargy_lu", html.escape(alone))["from"], prices(parse("chargy_lu", html.escape(alone)))), ("2027-01-01", prices(now["next"])))
         self.assertEqual([prices(parse(k)) for k in ("lidl_lu", "q8_lu", "aral_lu")], [[("AC", {"direct": .5, "app": .45}), ("DC", {"direct": .68, "app": .55})], [("AC", {"direct": .68}), ("DC", {"direct": .68})], [("DC", {"app": .65})]])
 
+    def test_portuguese_pages(self):
+        shop = parse("continente_pt")["zones"]["all"]
+        self.assertEqual([(t["kind"], t["over"], t["upTo"], t["prices"]["app"]["kwh"]) for t in shop], [("AC", 0, 22.2, .35), ("DC", 0, 120, .41), ("DC", 120, 350, .45)])
+        self.assertEqual(shop[0]["prices"]["app"]["idle"], {"graceMinutes": 15, "eurPerMinute": .2})
+        soon = parse("atlante_pt")
+        self.assertEqual((soon["zones"]["all"], soon["next"]["from"], soon["next"]["zones"]["all"][0]["prices"]), ([], "2027-01-01", {"app": {"kwh": .6}}))
+        now = parse("atlante_pt", PAGES["atlante_pt"].replace("Novo preço único e transparente – A partir de 1 de janeiro de 2027", ""))
+        self.assertEqual((now["zones"], "next" in now), (soon["next"]["zones"], False))
+
     def test_spanish_page(self):
         self.assertEqual(parse("repsol_es"), {"normal": .36, "rapid": .48, "ultraRapid": .62})
 
@@ -252,7 +261,7 @@ class Cards(unittest.TestCase):
                               ("electrip_it", "tutta la rete italiana", "alcune stazioni"), ("eranovum_es", "16:00 - 09:00", "17:00 - 09:00"), ("eranovum_fr", "DC 60 kW", "DC 50 kW"), ("eze_de", "inclusive of VAT", "exclusive of VAT"), ("entega_de", "brutto pro kWh AC", "netto pro kWh AC"),
                               ("aldinord_de", "neue Adhoc-Ladetarife", "neue Ladetarife"), ("contipark_de", "Direkte Zahlung an", "Zahlung per Karte an"), ("antwerp_be", "10 minuten", "enkele minuten"), ("passpass_fr", "1er avril 2025", "1er avril 2027"),
                               ("gmob_fr", "carte bancaire", "badge"), ("montsaintmichel_fr", "0,30€/kWh", "0,32€/kWh"), ("metpark_fr", "45 min après", "60 min après"), ("lyonairport_fr", "après 45min", "après 60min"), ("leipzig_de", "inkl. 19", "zzgl. 19"),
-                              ("chargy_lu", "1 er janvier 2027 Chargy", "1 er août 2026 Chargy"), ("chargy_lu", "56,80 c€/kWh TTC", ""), ("lidl_lu", "Tarif via Lidl.lu", "Tarif"), ("q8_lu", "Chez nos partenaires", "Partout"), ("q8_lu", "au Luxembourg", "en Belgique"), ("aral_lu", "Luxemburg - 0,65", "Luxemburg 0,65")):
+                              ("chargy_lu", "1 er janvier 2027 Chargy", "1 er août 2026 Chargy"), ("chargy_lu", "56,80 c€/kWh TTC", ""), ("lidl_lu", "Tarif via Lidl.lu", "Tarif"), ("q8_lu", "Chez nos partenaires", "Partout"), ("q8_lu", "au Luxembourg", "en Belgique"), ("aral_lu", "Luxemburg - 0,65", "Luxemburg 0,65"), ("continente_pt", "[Até 120 kW] – 0,41", "[Até 120 kW] – desde 0,41"), ("continente_pt", "incluem IVA", "sem IVA"), ("atlante_pt", "(50 kW ou mais)", "")):
             self.assertIn(old, PAGES[key], key)
             with self.assertRaises(ValueError, msg=key):
                 parse(key, PAGES[key].replace(old, new))

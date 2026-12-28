@@ -10,7 +10,7 @@ import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"lu": "fr-LU,fr;q=0.9,en;q=0.5", "it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5", "be": "fr-BE,fr;q=0.9,en;q=0.5", "nl": "nl-NL,nl;q=0.9,en;q=0.5"}
+LANGUAGE = {"pt": "pt-PT,pt;q=0.9,en;q=0.5", "lu": "fr-LU,fr;q=0.9,en;q=0.5", "it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5", "be": "fr-BE,fr;q=0.9,en;q=0.5", "nl": "nl-NL,nl;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -616,6 +616,27 @@ def lidl_lu(t):
     return grid(*(networks.tier(*band, direct=networks.terms(price(a)), app=networks.terms(price(b))) for band, a, b in zip((("AC", 0, 44), ("DC", 20, 400)), web, plus)))
 
 
+def continente_pt(t):
+    """Supermarkets: the price of the free application, tax included. The price without it comes from the national register."""
+    [wait, after] = one(r"taxa de inatividade \((0,\d\d) ?€/min após (\d+) ?mins? de tolerância\)", t)
+    if "Os valores apresentados incluem IVA" not in t or not re.search(r"serviço, cobrado em kWh, é reservado a clientes com App Cartão Continente|Entre na App Cartão Continente e aceda ao Continente Plug&Charge", t):
+        raise ValueError("Continente: tax or way to pay not found")
+    kwh = {name: one(rf"Continente Plug&Charge {name} \[Até {kw} ?kW\] – (0,\d\d) ?€/kWh", t)[0] for name, kw in (("Normal", 22), ("Rápido", 120), ("Ultrarrápido", 350))}
+    idle = {"graceMinutes": int(after), "eurPerMinute": fee(wait)}
+    return grid(*(networks.tier(*band, app=networks.terms(price(kwh[name]), idle=dict(idle))) for name, *band in (("Normal", "AC", 0, 22.2), ("Rápido", "DC", 0, 120), ("Ultrarrápido", "DC", 120, 350))))
+
+
+def atlante_pt(t):
+    """One price of the free application for every fast charger of the country, tax included. The page announces it before it applies."""
+    announced = re.search(r"Novo preço único e transparente – A partir de (\d+) de (\w+) de (\d{4})", t)
+    kwh, = one(r"rede rápida e ultra-rápida nacional ?\(50 ?kW ou mais\), dentro e fora da rede Atlante, têm um valor total de (0,\d\d) ?€/kWh ?, já com energia, taxa de utilização e impostos", t)
+    made = grid(networks.tier("DC", 49.9, 1000, app=networks.terms(price(kwh))))
+    if not announced:
+        return made
+    months = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+    return {**grid({"all": []}), "next": {"from": f"{announced[3]}-{months.index(announced[2]) + 1:02d}-{int(announced[1]):02d}", **made}}
+
+
 def q8_lu(t):
     kwh, = one(r"avec votre carte Q8 electric, l[’']appli Q8 et votre carte bancaire, et (\d\d) centimes par kWh \(TVA comprise\) au Luxembourg", t)
     if "Chez nos partenaires (réseau d’itinérance), le prix par borne est toujours indiqué dans l’app Q8. Par session de recharge, des frais de connexion de" not in t:
@@ -691,6 +712,8 @@ CARDS = {
     "lidl_lu": ("https://www.lidl.lu/c/bornes-de-recharge/s10023344", lidl_lu),
     "q8_lu": ("https://www.q8.lu/recharge-electrique/q8-electric-tarifs", q8_lu),
     "aral_lu": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_lu),
+    "continente_pt": ("https://feed.continente.pt/plug-charge", continente_pt),
+    "atlante_pt": ("https://atlante.energy/pt-pt/tarifas-de-energia/", atlante_pt),
     **networks.CARDS,
 }
 SITES = {**networks.SITES, "contipark_de": {slug: f"https://www.contipark.de/de/parken/{slug}/" for slug in CONTIPARK}}
