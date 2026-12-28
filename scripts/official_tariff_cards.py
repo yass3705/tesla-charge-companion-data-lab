@@ -10,7 +10,7 @@ import french_public_networks as networks
 
 SOURCE = "EU:official_tariff_cards"
 UA = {"User-Agent": "Mozilla/5.0 (compatible; tariff-card-reader/1.0)", "Accept": "text/html,application/xhtml+xml"}
-LANGUAGE = {"it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5", "be": "fr-BE,fr;q=0.9,en;q=0.5", "nl": "nl-NL,nl;q=0.9,en;q=0.5"}
+LANGUAGE = {"lu": "fr-LU,fr;q=0.9,en;q=0.5", "it": "it-IT,it;q=0.9,en;q=0.5", "de": "de-DE,de;q=0.9,en;q=0.5", "ch": "de-CH,de;q=0.9,en;q=0.5", "fr": "fr-FR,fr;q=0.9,en;q=0.5", "gb": "en-GB,en;q=0.9", "es": "es-ES,es;q=0.9,en;q=0.5", "be": "fr-BE,fr;q=0.9,en;q=0.5", "nl": "nl-NL,nl;q=0.9,en;q=0.5"}
 CAP = 8 * 1024 * 1024
 ENBW = "EnBW mobility+ AG und Co.KG"
 sha = lambda raw: hashlib.sha256(raw).hexdigest()
@@ -586,6 +586,51 @@ def antwerp_be(t):
     return {"zones": {"all": [{"kind": "DC", "over": 50, "upTo": 150, "prices": {"direct": {"kwh": price(kwh), "idle": {"graceMinutes": int(wait), "eurPerMinute": price(stay, .01, 1)}}}}]}, "plans": {}}
 
 
+def chargy_lu(t):
+    """Public network of Luxembourg, by the company its own page names for payment without a contract. One column per period."""
+    months = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
+    date = r"\d+ ?(?:er)? \w+ \d{4}"
+
+    def day(words):
+        number, month, year = re.fullmatch(r"(\d+) ?(?:er)? (\w+) (\d{4})", words).groups()
+        return f"{year}-{months.index(month) + 1:02d}-{int(number):02d}"
+
+    def table(title):
+        """[(first day, last day or None, price of Chargy, price of SuperChargy)]"""
+        period, figure = rf"(?: Prix (?:du {date} au {date}|à partir du {date}))", r"(?: \d\d,\d\d c€/kWh TTC)"
+        head, slow, fast = one(rf"{title}({period}{{1,2}}) Chargy Chargy OK({figure}{{1,2}}) SuperChargy SuperChargy OK({figure}{{1,2}})", t)
+        days = [[day(d) for d in re.findall(date, words)] for words in re.findall(period, head)]
+        rows = [[price(str(round(float(v.replace(",", ".")) / 100, 4))) for v in re.findall(r"\d\d,\d\d", words)] for words in (slow, fast)]
+        if {len(days)} != {len(r) for r in rows} or [d for pair in days for d in pair] != sorted(d for pair in days for d in pair):
+            raise ValueError("Chargy: periods and prices disagree")
+        return [(d[0], d[1] if len(d) > 1 else None, a, b) for d, a, b in zip(days, *rows)]
+    badge, direct = table(r"Les tarifs suivants sont appliqués sur les bornes publiques Chargy et SuperChargy sur le territoire national\."), table("Nos tarifs au Luxembourg en paiement ad hoc")
+    if [r[:2] for r in badge] != [r[:2] for r in direct]:
+        raise ValueError("Chargy: the periods differ")
+    found = [{"from": d[0], **grid(networks.tier("AC", 0, 50, direct=networks.terms(d[2]), app=networks.terms(b[2])), networks.tier("DC", 50, 1000, direct=networks.terms(d[3]), app=networks.terms(b[3])))} for d, b in zip(direct, badge)]
+    return {**found[0], **({"next": found[1]} if len(found) > 1 else {})}
+
+
+def lidl_lu(t):
+    plus, web = one(r"Tarif via Lidl Plus : AC: (0,\d\d)€/kWh & DC: (0,\d\d)€/kWh", t), one(r"Tarif via Lidl\.lu ?: AC: (0,\d\d)€/kWh & DC: (0,\d\d)€/kWh", t)
+    return grid(*(networks.tier(*band, direct=networks.terms(price(a)), app=networks.terms(price(b))) for band, a, b in zip((("AC", 0, 44), ("DC", 20, 400)), web, plus)))
+
+
+def q8_lu(t):
+    kwh, = one(r"avec votre carte Q8 electric, l[’']appli Q8 et votre carte bancaire, et (\d\d) centimes par kWh \(TVA comprise\) au Luxembourg", t)
+    if "Chez nos partenaires (réseau d’itinérance), le prix par borne est toujours indiqué dans l’app Q8. Par session de recharge, des frais de connexion de" not in t:
+        raise ValueError("Q8: the connection fee is no longer that of the partners alone")
+    return grid(*(networks.tier(*band, direct=networks.terms(price("0." + kwh))) for band in (("AC", 0, 44), ("DC", 20, 1000))))  # "Sur nos 350 bornes": all of them.
+
+
+def aral_lu(t):
+    """Contract without a monthly fee, abroad. The price paid by card at the charger is only printed for Germany."""
+    if "An Aral pulse und bp pulse Ladepunkten fallen bei Nutzung der Aral pulse App oder Ladekarte keine Standzeitgebühren an" not in t:
+        raise ValueError("idle fee wording changed")
+    kwh, = one(r"Klassik & Extra-Tarif – Preise im Ausland \(bp pulse\) Land AC \(22 kW oder weniger\) DC \(50 kW oder weniger\) DC \(mehr als 50 kW\) .{0,200}?Luxemburg - (0,\d\d) €/kWh", t)
+    return grid(networks.tier("DC", 20, 1000, app=networks.terms(price(kwh))))
+
+
 CARDS = {
     "plenitude_it": ("https://eniplenitude.com/mobilita-elettrica/tariffe-ricarica-auto-elettrica", plenitude_it),
     "enel_it": ("https://www.enel.it/it-it/mobilita-elettrica/tariffe-abbonamenti", enel_it),
@@ -642,6 +687,10 @@ CARDS = {
     "leipzig_de": ("https://www.l.de/stadtwerke/privatkunden/e-mobilitaet/unterwegs-laden/", leipzig_de),
     "contipark_de": ("https://www.contipark.de/de/parken/", contipark_de),
     "antwerp_be": ("https://www.antwerpenlaadt.be/tarieven", antwerp_be),
+    "chargy_lu": ("https://www.enodrive.lu/fr/tarifs/", chargy_lu),
+    "lidl_lu": ("https://www.lidl.lu/c/bornes-de-recharge/s10023344", lidl_lu),
+    "q8_lu": ("https://www.q8.lu/recharge-electrique/q8-electric-tarifs", q8_lu),
+    "aral_lu": ("https://www.aral.de/de/global/retail/pulse/tarife-bezahlmethoden.html", aral_lu),
     **networks.CARDS,
 }
 SITES = {**networks.SITES, "contipark_de": {slug: f"https://www.contipark.de/de/parken/{slug}/" for slug in CONTIPARK}}

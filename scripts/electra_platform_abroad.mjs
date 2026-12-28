@@ -2,7 +2,7 @@
 // asks: it writes to separate files the places of the other countries of TCC that are already in the pages read.
 // usage: node scripts/electra_platform_abroad.mjs <collector.mjs>   (rewrites the checked-out collector, or changes nothing)
 import fs from 'node:fs';
-export const COUNTRIES=['BE','CH','DE','ES','GB','IT','NL'],FOLDER='/tmp/tcc-electra-abroad';
+export const COUNTRIES=['BE','CH','DE','ES','GB','IT','LU','NL','PT'],FOLDER='/tmp/tcc-electra-abroad';
 const accept="if(x?.country==='FR'&&compatible(x))locations.push(x);",census="console.error('TCC_ELECTRA_COVERAGE=",start='let duplicateIds=0;';
 const store=`
 // Places outside France, one JSON line each; every page is appended as its own gzip member.
