@@ -1,10 +1,11 @@
-import json, struct, sys, tempfile, unittest
+import io, json, struct, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import daily_direct as d
 import powerdot_direct_daily as p
 import freshmile_stations_daily as f
+import qualicharge_tariffs_daily as q
 
 
 def box(number, payload):
@@ -161,6 +162,22 @@ class Daily(unittest.TestCase):
         with mock.patch.object(f, "PAUSE", 0), mock.patch.object(f.urllib.request, "urlopen", side_effect=halt) as call, self.assertRaises(d.Stop):
             f.collect(rows, d.Stop, d.bounded, d.iso)
         self.assertLessEqual(call.call_count, f.WORKERS)
+
+    def test_qualicharge_keeps_the_version_in_force_for_a_payment_on_the_spot(self):
+        def line(ident, start, codes, end="", **more):
+            tariff = {"id": ident, "party_id": "VIA", "type": "AD_HOC_PAYMENT", "currency": "EUR", "elements": [{"price_components": [{"type": "ENERGY", "price": .48}]}], **more}
+            return {"raw": json.dumps(tariff), "start": start, "end": end, "id_pdc_itinerance": json.dumps(codes)}
+        lines = [line("a", "2026-01-01 00:00:00+00:00", ["FR*VIA*E1", "FRVIAE2"]), line("a", "2026-03-01 00:00:00+00:00", ["FRVIAE1"], tax_included="YES", tariff_alt_text=[{"language": "en", "text": "x"}, {"language": "fr", "text": "y"}]),
+                 line("b", "2026-01-01 00:00:00+00:00", ["FRVIAE3"], end_date_time="2026-12-07T00:00:00Z"), line("c", "2026-01-01 00:00:00+00:00", ["FRVIAE4"], end="2026-12-07 00:00:00+00:00"),
+                 line("d", "2026-01-01 00:00:00+00:00", ["FRVIAE5"], start_date_time="2027-01-07T00:00:00Z"), line("e", "2026-01-01 00:00:00+00:00", ["FRVIAE6"], type=None), line("f", "2026-01-01 00:00:00+00:00", [])]
+        text = io.StringIO()
+        writer = q.csv.DictWriter(text, ("raw", "start", "end", "id_pdc_itinerance"))
+        writer.writeheader(), writer.writerows(lines)
+        kept, seen = q.current(text.getvalue().encode(), "2026-12-28T12:00:00Z")
+        self.assertEqual([(t["id"], t["since"], t["evses"], t["taxIncluded"], t["texts"]) for t in kept], [("a", "2026-03-01T00:00:00Z", ["FRVIAE1"], "YES", ["y"])])
+        self.assertEqual((seen["versions"], seen["ended"], seen["not in force"], seen["without a charging point"], seen["not for a payment on the spot"]), (7, 2, 1, 1, 1))
+        with mock.patch.object(q, "download", return_value=text.getvalue().encode()), self.assertRaises(ValueError):
+            q.collect(d.Stop, d.iso)
 
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
