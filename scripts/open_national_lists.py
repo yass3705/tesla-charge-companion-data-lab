@@ -114,7 +114,7 @@ def datex(raw):
                 if name_of(plug.tag) == "connector":
                     form, watts = word(plug, "connectorType"), float(word(plug, "maxPowerAtSocket") or 0)
                     plugs.append([form, "DC" if form in FAST or word(plug, "chargingMode").startswith("mode4") else "AC", round(watts / 1000, 2)])
-            points.append({"code": word(point, "externalIdentifier"), "plugs": plugs})
+            points.append({"code": word(point, "externalIdentifier"), "ref": point.get("id") or "", "plugs": plugs})
         yield {"id": word(site, "externalIdentifier") or site.get("id") or "", "name": word(site, "name/values/value"), "address": ", ".join(x for x in lines if x), "postcode": word(address, "postcode") if address is not None else "",
                "city": (word(address, "city") or word(address, "city/values/value")) if address is not None else "", "lat": float(word(at, "latitude")), "lon": float(word(at, "longitude")),
                "operator": word(site, "operator/name/values/value"), "hours": hours(site), "points": points}
@@ -184,11 +184,14 @@ def read_country(country, read=fetch):
     if country in PRICES:
         url, least = PRICES[country]
         written = prices(read(url))
-        for point in (p for place in places for p in place["points"]):
-            if point["code"] in written:
-                point["prices"] = written[point["code"]]
-        if len(written) < least:
-            raise ValueError(f"{country}: only {len(written)} points with a price")
+        points = [p for place in places for p in place["points"]]
+        for point in points:  # The prices name a point by its identity in the first file, not by its code on the road.
+            found = written.get(point["ref"]) or written.get(point["code"])
+            if found:
+                point["prices"] = found
+        priced = sum("prices" in p for p in points)
+        if priced < least:
+            raise ValueError(f"{country}: only {priced} points with a price, of {len(written)} written; {list(written)[:3]} against {[(p['code'], p['ref']) for p in points[:3]]}")
     return places
 
 
