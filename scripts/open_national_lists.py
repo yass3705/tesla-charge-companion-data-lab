@@ -3,6 +3,8 @@
 
 Luxembourg (data.public.lu, without prices): the public network Chargy, a KML file, and the list of the other operators.
 Portugal (national access point ev-nap.mobie.pt, free of licence and contract): the stations of every operator.
+Portugal also gives a price per point. The file does not say whether it is all that a driver pays or only the part of the
+operator, so it is kept as it is written, and counted per operator to be compared with their own pages.
 Nothing is guessed: a point without a power stays without one, hours that are not clear are left out. A short list is refused.
 """
 import argparse, datetime, gzip, hashlib, io, json, re, time, urllib.error, urllib.request
@@ -17,6 +19,7 @@ COUNTRIES = {
     "LU": ("data.public.lu: Chargy (CC0), Eco-Movement", {"chargy": (LU_FILES + "22f9d77a-5138-4b02-b315-15f306b77034", "chargy", 400), "others": (LU_FILES + "6ef40d69-b8f5-453c-bd27-b644d0969cc6", "datex", 180)}),
     "PT": ("MOBI.E, ponto de acesso nacional", {"all": (MOBIE + "evChargingInfra", "datex", 7000)}),
 }
+PRICES = {"PT": (MOBIE + "evActualStatus", 10000)}  # country: (address, smallest number of points with a price)
 HEADERS = {"User-Agent": "open-data-reader/1.0", "Accept": "*/*", "Accept-Encoding": "gzip"}
 CAP = 600 * 1024**2
 WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
@@ -118,6 +121,36 @@ def datex(raw):
         site.clear()
 
 
+def prices(raw):
+    """{code: [[what is paid for, euros, from, until]]}, as the status file writes them. The status itself is not kept."""
+    found = {}
+    for _, point in xml.iterparse(io.BytesIO(raw)):
+        if name_of(point.tag) != "refillPointStatus":
+            continue
+        rows = []
+        for rate in (r for r in point.iter() if name_of(r.tag) == "rates"):
+            if word(rate, "applicableCurrency") != "EUR":
+                raise ValueError("currency")
+            for policy in (p for p in rate if name_of(p.tag) == "energyPricingPolicy"):
+                rows.append([word(policy, "pricingPolicy"), float(word(policy, "minimumDeliveryFee")), word(rate, "overallPeriod/overallStartTime"), word(rate, "overallPeriod/overallEndTime")])
+        code = find(point, "reference").get("id")
+        if rows and code:
+            found[code] = found.get(code, []) + rows
+        point.clear()
+    return found
+
+
+def price_table(places):
+    """Per operator, kind of current and power: the prices written most often. Free of any reading of what they contain."""
+    table, short = {}, {"pricePerDeliveryUnit": "kWh", "pricePerChargingTime": "min", "flatRate": "start"}
+    for place in places:
+        for point in place["points"]:
+            _, kind, kw = max(point["plugs"], key=lambda p: p[2], default=("", "", 0))
+            row = " + ".join(f"{fee}/{short.get(policy, policy)}" for policy, fee, *_ in sorted(point.get("prices", [])) if fee) or ("0" if point.get("prices") else "none")
+            table.setdefault(place["operator"], {}).setdefault(f"{kind} {'<=22' if kw <= 22 else '<50' if kw < 50 else '<100' if kw < 100 else '<=180' if kw <= 180 else '>180'}", Counter())[row] += 1
+    return {name: {band: [len(rows), sum(rows.values()), *map(list, rows.most_common(4))] for band, rows in sorted(bands.items())} for name, bands in sorted(table.items(), key=lambda x: -sum(sum(r.values()) for r in x[1].values()))[:40]}
+
+
 def chargy(raw):
     """The public network of Luxembourg. Its points have a number, not an international code; the file gives no hours."""
     for place in xml.fromstring(raw).iter():
@@ -148,6 +181,14 @@ def read_country(country, read=fetch):
         if len(found) < least:
             raise ValueError(f"{country} {part}: only {len(found)} places")
         places += found
+    if country in PRICES:
+        url, least = PRICES[country]
+        written = prices(read(url))
+        for point in (p for place in places for p in place["points"]):
+            if point["code"] in written:
+                point["prices"] = written[point["code"]]
+        if len(written) < least:
+            raise ValueError(f"{country}: only {len(written)} points with a price")
     return places
 
 
@@ -173,6 +214,9 @@ def collect(country, out, now, read=fetch):
     row = {"source": source, "status": "ok", "artifact_set_sha256": digest, "artifact": f"{folder}{digest}/national.json.gz", "sha256": digest,
            "summary": summary, "files": [{"path": "national.json.gz", "bytes": len(packed), "sha256": digest}]}
     (out / "manifest.json").write_text(json.dumps({"schema_version": 1, "status": "complete", "created_at": now(), "sources": [row]}, ensure_ascii=False, indent=1) + "\n")
+    if country in PRICES:
+        for name, bands in price_table(places).items():
+            print(json.dumps({name: bands}, ensure_ascii=False))
     return summary
 
 

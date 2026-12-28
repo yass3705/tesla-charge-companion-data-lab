@@ -42,6 +42,18 @@ class Lists(unittest.TestCase):
         for unclear in ("", week(("monday", "20:00:00", "06:00:00")), week(("someday", "06:00:00", "20:00:00")), week(("monday", "", "20:00:00"))):
             self.assertIsNone(read(unclear))
 
+    def test_prices_are_kept_as_written(self):
+        rate = lambda policy, fee: (f'<e:electricEnergyMixOverride><e:rates x:type="f:GeneralRateInformation"><f:energyPricingPolicy><f:pricingPolicy>{policy}</f:pricingPolicy><f:minimumDeliveryFee>{fee}</f:minimumDeliveryFee></f:energyPricingPolicy>'
+                                    '<f:applicableCurrency>EUR</f:applicableCurrency><f:overallPeriod><c:overallStartTime>2026-12-01T00:00:00.000Z</c:overallStartTime></f:overallPeriod></e:rates></e:electricEnergyMixOverride>')
+        plug = lambda code, *rates: f'<e:refillPointStatus><f:reference targetClass="fac:FacilityObject" id="{code}"/><f:status>available</f:status>{"".join(rates)}</e:refillPointStatus>'
+        raw = (HEAD + plug("AMD-1", rate("pricePerDeliveryUnit", "0.11"), rate("flatRate", "0.26")) + plug("AMD-2") + "</p:payload>").encode()
+        found = lists.prices(raw)
+        self.assertEqual(found, {"AMD-1": [["pricePerDeliveryUnit", 0.11, "2026-12-01T00:00:00.000Z", ""], ["flatRate", 0.26, "2026-12-01T00:00:00.000Z", ""]]})
+        table = lists.price_table([{"operator": "A", "points": [{"plugs": [["iec62196T2", "AC", 22]], "prices": found["AMD-1"]}, {"plugs": [["iec62196T2", "AC", 22]]}]}])
+        self.assertEqual(table, {"A": {"AC <=22": [2, 2, ["0.26/start + 0.11/kWh", 1], ["none", 1]]}})
+        with self.assertRaises(ValueError):
+            lists.prices(raw.replace(b"EUR", b"USD"))
+
     def test_public_network(self):
         raw = (KML % (PLACE % ("Aire Sud, L-8309 Capellen Luxembourg", DEVICE("CP2023", 400.0, 3) + DEVICE("CP2023", 400.0, 3)) + PLACE % ("Rue X 6, 5539 Remich Luxembourg", DEVICE("CP1", 22.08, 1)))).encode()
         fast, slow = lists.chargy(raw)
