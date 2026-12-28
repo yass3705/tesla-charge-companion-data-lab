@@ -66,49 +66,37 @@ def road():
 
 
 def qualicharge():
-    meta = json.loads(get("https://www.data.gouv.fr/api/1/datasets/6818bce2d9af175f6e01a1b2/")[2])
-    show("description", meta["description"][:850])
-    for r in meta["resources"]:
-        show("resource", r["id"], r["title"], r.get("format"), r["url"], (r.get("description") or "")[:500], r.get("last_modified"))
-    status, url, raw = get("https://proxy.transport.data.gouv.fr/resource/qualicharge-irve-ocpi-tarifs")
-    show("file", status, len(raw), raw[:700].decode("utf-8", "replace"))
+    import base64
+    import gzip
     csv.field_size_limit(10**9)
-    rows, active, ends, overlap = [], collections.Counter(), collections.Counter(), collections.Counter()
+    raw = get("https://proxy.transport.data.gouv.fr/resource/qualicharge-irve-ocpi-tarifs")[2]
+    newest, rows = {}, []
     for line in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
         r = json.loads(line["raw"])
-        r["codes"] = json.loads(line["id_pdc_itinerance"] or "[]")
-        r["start"], r["end"] = line["start"][:10], line["end"][:10]
-        ends[bool(line["end"])] += 1
-        overlap.update(set(r["codes"]))
+        r["codes"] = sorted({c.upper().replace("*", "") for c in json.loads(line["id_pdc_itinerance"] or "[]")})
+        r["start"], r["end"] = line["start"], line["end"]
+        if r["party_id"] == "TSL":
+            continue
         rows.append(r)
-    show("lines", len(rows), dict(ends), "codes", len(overlap), "tariffs per code", collections.Counter(overlap.values()).most_common(9))
-    show("types per prefix", collections.Counter((r.get("type"), r.get("party_id")) for r in rows for c in set(r["codes"])).most_common(60))
-    keys, links, prefixes = collections.Counter(), 0, collections.Counter()
-    shapes, kinds, parties, updated = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
-    for r in rows:
-        keys.update(k for k, v in r.items() if v not in (None, "", [], {}))
-        parties[(r.get("country_code"), r.get("party_id"))] += 1
-        updated[str(r.get("last_updated"))[:7]] += 1
-        kinds[(r.get("type"), r.get("currency"))] += 1
-        for key, v in r.items():
-            if isinstance(v, list) and v and isinstance(v[0], str) and len(v[0]) > 7:
-                codes = {x.upper().replace("*", "") for x in v}
-                links += len(codes)
-                prefixes.update(c[:5] for c in codes)
-        for e in r.get("elements") or []:
-            shapes[(tuple(sorted(p.get("type") for p in e.get("price_components") or [])), tuple(sorted(k for k, v in (e.get("restrictions") or {}).items() if v not in (None, []))))] += 1
-    show("keys", dict(keys))
-    show("kinds", kinds.most_common(9))
-    show("parties", parties.most_common(70))
-    show("updated", sorted(updated.items())[-12:])
-    show("links", links, len(prefixes))
-    top = prefixes.most_common(400)
-    for n in range(0, len(top), 45):
-        show("prefixes", " ".join(f"{k}:{v}{'!' if k in PREFIXES else ''}" for k, v in top[n:n + 45]))
-    for shape, n in shapes.most_common(40):
-        show("shape", n, shape)
-    for r in rows[:: max(1, len(rows) // 14)][:14]:
-        show("row", json.dumps(r, ensure_ascii=False))
+        k = (r["party_id"], r["id"])
+        if k not in newest or newest[k]["start"] < r["start"]:
+            newest[k] = r
+    versions = collections.Counter((r["party_id"], r["id"]) for r in rows)
+    show("versions", collections.Counter(versions.values()).most_common(8), "distinct", len(newest))
+    for party in sorted({r["party_id"] for r in rows}):
+        mine = [r for r in newest.values() if r["party_id"] == party]
+        per = collections.defaultdict(set)
+        for r in mine:
+            for c in r["codes"]:
+                per[c].add((r.get("type"), r["id"]))
+        types = collections.Counter(tuple(sorted(str(t) for t, _ in v)) for v in per.values())
+        old = {c for r in rows if r["party_id"] == party for c in r["codes"]} - set(per)
+        show("party", party, len(mine), "codes", len(per), "only in older versions", len(old), "types", types.most_common(6), "start", collections.Counter(r["start"][:10] for r in mine).most_common(5), "tax", collections.Counter(str(r.get("tax_included")) for r in mine).most_common(4), "vat", collections.Counter(str(p.get("vat")) for r in mine for e in r["elements"] for p in e["price_components"]).most_common(4))
+    out = [[r["party_id"], r["id"], r.get("type"), r["start"][:19], r.get("end_date_time"), r.get("start_date_time"), r.get("tax_included"), r.get("min_price"), r.get("max_price"), r["elements"], [t["text"] for t in r.get("tariff_alt_text") or []], r.get("tariff_alt_url"), r["codes"]] for r in newest.values() if r["codes"]]
+    packed = base64.b85encode(gzip.compress(json.dumps(out, separators=(",", ":")).encode(), 9)).decode()
+    show("size", len(packed))
+    for n in range(0, len(packed), 1400):
+        print("Q|" + packed[n:n + 1400], flush=True)
 
 
 def izivia():
