@@ -779,19 +779,32 @@ LAST = {}  # host: when it was last asked. Several networks share one website, w
 CHAINS = {}  # host: how its certificate is verified, when the server forgets to send the whole chain.
 
 
-def chain(host):
-    """The usual full verification, up to a root already trusted here, with the intermediate certificate that the server leaves out.
-    Browsers do the same: they read it at the address written in the server's own certificate."""
-    leaf = ssl.get_server_certificate((host, 443), timeout=45)
-    shown = subprocess.run(["openssl", "x509", "-noout", "-ext", "authorityInfoAccess"], input=leaf, capture_output=True, text=True, timeout=60).stdout
+def described(pem):
+    """(address of the issuer's certificate, whether this one is a root) as written in a certificate."""
+    shown = subprocess.run(["openssl", "x509", "-noout", "-subject", "-issuer", "-ext", "authorityInfoAccess"], input=pem, capture_output=True, text=True, timeout=60).stdout
+    names = [m[1].strip() for m in (re.search(rf"^{k}=(.+)$", shown, re.M) for k in ("subject", "issuer")) if m]
     where = re.search(r"CA Issuers - URI:(http://\S+)", shown)
-    if not where:
+    return where and where[1], len(names) < 2 or names[0] == names[1]
+
+
+def chain(host):
+    """The usual full verification, up to a root already trusted here, with the intermediate certificates (three at most) that the server
+    leaves out. Browsers do the same: they read each one at the address written in the certificate before it."""
+    pem, links = ssl.get_server_certificate((host, 443), timeout=45), []
+    while len(links) < 3 and (where := described(pem)[0]):
+        with urllib.request.urlopen(urllib.request.Request(where, headers=UA), timeout=45) as stream:
+            raw = stream.read(CAP)
+        if not raw.startswith((b"-----BEGIN CERT", b"\x30")):  # Another kind of file: the verification will say what is missing.
+            break
+        pem = raw.decode() if raw.startswith(b"-----BEGIN") else ssl.DER_cert_to_PEM_cert(raw)
+        if described(pem)[1]:  # A root is never added: it is already trusted here, or it is not.
+            break
+        links.append(pem)
+    if not links:
         raise ValueError(f"{host}: incomplete certificate chain")
-    with urllib.request.urlopen(urllib.request.Request(where[1], headers=UA), timeout=45) as stream:
-        raw = stream.read(CAP)
     context = ssl.create_default_context()
-    context.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN  # The certificate added is a link, never a root.
-    context.load_verify_locations(cadata=raw.decode() if raw.startswith(b"-----BEGIN") else ssl.DER_cert_to_PEM_cert(raw))
+    context.verify_flags &= ~ssl.VERIFY_X509_PARTIAL_CHAIN  # The certificates added are links, never roots.
+    context.load_verify_locations(cadata="\n".join(links))
     return context
 
 
