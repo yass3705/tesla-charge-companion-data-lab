@@ -620,7 +620,7 @@ def q8_lu(t):
     kwh, = one(r"avec votre carte Q8 electric, l[’']appli Q8 et votre carte bancaire, et (\d\d) centimes par kWh \(TVA comprise\) au Luxembourg", t)
     if "Chez nos partenaires (réseau d’itinérance), le prix par borne est toujours indiqué dans l’app Q8. Par session de recharge, des frais de connexion de" not in t:
         raise ValueError("Q8: the connection fee is no longer that of the partners alone")
-    return grid(networks.tier("DC", 49, 1000, direct=networks.terms(price("0." + kwh))))
+    return grid(*(networks.tier(*band, direct=networks.terms(price("0." + kwh))) for band in (("AC", 0, 44), ("DC", 20, 1000))))  # "Sur nos 350 bornes": all of them.
 
 
 def aral_lu(t):

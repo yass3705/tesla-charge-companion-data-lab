@@ -65,7 +65,7 @@ class Cards(unittest.TestCase):
         for old in ("52,80", "61,85", "56,80", "62,00"):
             alone = alone.replace(old + " c€/kWh TTC ", "")
         self.assertEqual((parse("chargy_lu", html.escape(alone))["from"], prices(parse("chargy_lu", html.escape(alone)))), ("2027-01-01", prices(now["next"])))
-        self.assertEqual([prices(parse(k)) for k in ("lidl_lu", "q8_lu", "aral_lu")], [[("AC", {"direct": .5, "app": .45}), ("DC", {"direct": .68, "app": .55})], [("DC", {"direct": .68})], [("DC", {"app": .65})]])
+        self.assertEqual([prices(parse(k)) for k in ("lidl_lu", "q8_lu", "aral_lu")], [[("AC", {"direct": .5, "app": .45}), ("DC", {"direct": .68, "app": .55})], [("AC", {"direct": .68}), ("DC", {"direct": .68})], [("DC", {"app": .65})]])
 
     def test_spanish_page(self):
         self.assertEqual(parse("repsol_es"), {"normal": .36, "rapid": .48, "ultraRapid": .62})
