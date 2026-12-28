@@ -102,7 +102,8 @@ def datex(raw):
     for _, site in xml.iterparse(io.BytesIO(raw)):
         if name_of(site.tag) != "energyInfrastructureSite":
             continue
-        address = find(site, "locationReference/_pointLocationExtension/facilityLocation/address")
+        # The two countries do not call this extension by the same name.
+        address = next((a for name in ("_pointLocationExtension", "_locationReferenceExtension") if (a := find(site, f"locationReference/{name}/facilityLocation/address")) is not None), None)
         at = find(site, "locationReference/pointByCoordinates/pointCoordinates")
         lines = [word(line, "text") or word(line, "text/values/value") for line in address if name_of(line.tag) == "addressLine"] if address is not None else []
         points = []
@@ -180,6 +181,8 @@ def read_country(country, read=fetch):
         found = [{"part": part, **place} for place in FORMATS[form](read(url))]
         if len(found) < least:
             raise ValueError(f"{country} {part}: only {len(found)} places")
+        if sum(bool(p["address"] or p["city"]) for p in found) < .9 * len(found):
+            raise ValueError(f"{country} {part}: places without an address")
         places += found
     if country in PRICES:
         url, least = PRICES[country]
