@@ -329,6 +329,20 @@ class Cards(unittest.TestCase):
             late, _ = cards.collect(Path(folder), lambda: "2027-04-01T00:00:00Z", read)  # The next grid of Chargy is not known: no old price.
         self.assertEqual(set(cards.READINGS) - set(late), {"chargy_lu"})
 
+    def test_missing_links_are_followed_and_a_root_is_never_added(self):
+        from unittest import mock
+        served = {"http://ca/b": b"-----BEGIN CERTIFICATE b", "http://ca/a": b"-----BEGIN CERTIFICATE a", "http://ca/root": b"-----BEGIN CERTIFICATE root"}
+        said = {"leaf": ("http://ca/b", False), served["http://ca/b"].decode(): ("http://ca/a", False), served["http://ca/a"].decode(): ("http://ca/root", False), served["http://ca/root"].decode(): (None, True)}
+        context = mock.Mock(verify_flags=cards.ssl.VERIFY_X509_PARTIAL_CHAIN)
+        with mock.patch.object(cards.ssl, "get_server_certificate", return_value="leaf"), mock.patch.object(cards.ssl, "create_default_context", return_value=context), mock.patch.object(cards, "described", said.get), \
+             mock.patch.object(cards.urllib.request, "urlopen", lambda request, timeout: io.BytesIO(served[request.full_url])):
+            cards.chain("example.org")
+            self.assertEqual(context.load_verify_locations.call_args.kwargs, {"cadata": "-----BEGIN CERTIFICATE b\n-----BEGIN CERTIFICATE a"})
+            self.assertFalse(context.verify_flags & cards.ssl.VERIFY_X509_PARTIAL_CHAIN)
+            said["leaf"] = ("http://ca/root", False)
+            with self.assertRaisesRegex(ValueError, "incomplete certificate chain"):
+                cards.chain("example.org")
+
 
 if __name__ == "__main__":
     unittest.main()
