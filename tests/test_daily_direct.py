@@ -201,6 +201,17 @@ class Daily(unittest.TestCase):
         with mock.patch.object(z, "request", lambda *a, **k: (403, "")), self.assertRaises(d.Stop):
             z.collect(d.Stop, d.iso, rows, d.spot, d.key)
 
+    def test_register_texts_keep_the_words_and_their_dates(self):
+        row = lambda n, text, day="2026-12-01": {"id_pdc_itinerance": f"FR*PVD*E{n}", "tarification": text, "nom_operateur": "P", "datagouv_dataset_id": "d", "date_maj": day}
+        rows = [row(n, " 0,66 €  TTC par kWh", "2026-10-02" if n % 2 else "2026-12-01") for n in range(10001)] + [row(20000, "Payant"), row(20001, "https://a.fr/1"), row(20002, "0,1 € " * 90)]
+        with mock.patch.object(d, "register", lambda work: iter(rows)):
+            files, primary, report = d.irvetexts(None, None)
+            document = json.loads(d.gzip.decompress(files[primary]))
+            self.assertEqual([(r["text"], r["oldest"], r["newest"], len(r["evses"])) for r in document["rows"]], [("0,66 € TTC par kWh", "2026-10-02", "2026-12-01", 10001)])
+            self.assertEqual(report["with a figure"], 10003)
+        with mock.patch.object(d, "register", lambda work: iter(rows[:50])), self.assertRaises(ValueError):
+            d.irvetexts(None, None)
+
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
         with self.assertRaises(ValueError):
