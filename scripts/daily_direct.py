@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot, Allego and three published price pages.
+"""Daily collection of French operators: Bump, Ze-Watt, IZIVIA FAST, IONITY, Powerdot, Allego, Freshmile's platform (E.Leclerc included) and three published price pages.
 
 One command per source. It reads the operator with its reviewed method, then writes the usual
 collection package (manifest.json + objects/) that Production already knows how to verify.
@@ -217,6 +217,12 @@ def powerdot(legacy, work):
     return {"powerdot-france.json.gz": packed(document)}, "powerdot-france.json.gz", report
 
 
+def freshmile(legacy, work):
+    from freshmile_stations_daily import collect
+    document, report = collect(register(work), Stop, bounded, iso)
+    return {"freshmile-stations-france.json.gz": packed(document)}, "freshmile-stations-france.json.gz", report
+
+
 def allego_names(code):
     """Names a charging point may bear in the operator's public price application, the charger before its plug."""
     return list(dict.fromkeys([re.sub(r"(P\d|\d)$", "", code), code]))
@@ -351,7 +357,7 @@ def stations_e(legacy, work):
 
 
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
-           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego)}
+           "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile)}
 
 
 def github(path, binary=False):

@@ -4,6 +4,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import daily_direct as d
 import powerdot_direct_daily as p
+import freshmile_stations_daily as f
 
 
 def box(number, payload):
@@ -135,6 +136,31 @@ class Daily(unittest.TestCase):
         with mock.patch.object(d, "register", return_value=rows), mock.patch.object(dxp, "capture_public_client_key", return_value="k"), mock.patch.object(dxp, "candidate_ids"), mock.patch.object(dxp, "call_dxp", return_value=(403, "")):
             with self.assertRaises(d.Stop):
                 d.allego(None, None)
+
+    def test_freshmile_platform(self):
+        name = lambda n: {"nom_station": f"Freshmile France/LM{n}", "id_pdc_itinerance": f"FR*LE2*EAB{n:04d}*1" if n < 3000 else f"FR*FR1*EAB{n}*1"}
+        rows = [name(n) for n in range(6000)] + [{"nom_station": "E.Leclerc", "id_pdc_itinerance": "FR*LE2*EZZZZ*1"}]
+        tariff = {"id": 7, "name": "Standard", "description": "0,22 € par kWh entamé", "currency": "EUR", "is_free": False, "provision": {"amount": 12}}
+        asked = []
+
+        def answer(request, timeout):
+            ref = f.urllib.parse.parse_qs(request.full_url.split("?")[1])["filter[ref]"][0]
+            asked.append(request.get_header("X-freshmile-whitelabel-domain"))
+            number = int(ref[2:])
+            place = {"ref": ref, "name": "S", "evses": [{"custom_ref": f"AB{number:04d}1", "connectors": [{"power": 22, "standard": "IEC_62196_T2", "tariff": tariff}]}, {"custom_ref": "OTHER1"}]}
+            stream = mock.MagicMock()
+            stream.__enter__.return_value.read.return_value = json.dumps({"data": [] if number == 5 else [place]}).encode()
+            return stream
+        with mock.patch.object(f, "PAUSE", 0), mock.patch.object(f.urllib.request, "urlopen", side_effect=answer):
+            document, report = f.collect(rows, d.Stop, d.bounded, d.iso)
+        self.assertEqual((asked.count("charge-elec.leclerc"), asked.count("charge.freshmile.com")), (3000, 3000))
+        self.assertEqual(report["networks"]["FRLE2"], {"points": 3000, "stations shown": 2999, "stations not shown": 1, "points read": 2999, "points with a tariff": 2999})
+        self.assertEqual(document["stations"][0]["points"], [{"evseId": "FRLE2EAB00001", "connectors": [{"powerKw": 22, "standard": "IEC_62196_T2", "tariff": "7"}]}])
+        self.assertEqual((list(document["tariffs"]), report["wordings"][0]["sockets"], report["wordings"][0]["example"]), (["7"], 5999, "0,22 € par kWh entamé"))
+        halt = f.urllib.error.HTTPError("u", 403, "no", {}, None)
+        with mock.patch.object(f, "PAUSE", 0), mock.patch.object(f.urllib.request, "urlopen", side_effect=halt) as call, self.assertRaises(d.Stop):
+            f.collect(rows, d.Stop, d.bounded, d.iso)
+        self.assertLessEqual(call.call_count, f.WORKERS)
 
     def test_coverage_bound(self):
         d.bounded("x", 5, 100)
