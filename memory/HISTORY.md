@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Code postal limité aux 9 pays, étude Portugal et Luxembourg
+
+- **Défaut signalé par Yassine** : un code postal français seul (78210) plaçait la recherche en Finlande. Un code seul est maintenant cherché dans les pays couverts ; s'il existe dans plusieurs, la page demande lequel.
+- **Consigne de Yassine** : bien marquer la limite aux 9 pays. Écrite sous le champ, dans le mode d'emploi, dans le code et dans les décisions durables ; un test échoue si un pays manque.
+- **Page en ligne à 19:14 UTC** (Production #390, déploiement 52366396144, enregistrement #391, contrôle du site 52366688951 réussi).
+- **Portugal et Luxembourg** : étude faite à sa demande, sources et pièges dans CURRENT, point 12. Rien n'est intégré.
+
 ## 2026-12-28 — Horaires d'ouverture et heure de débranchement
 
 - **Demande de Yassine** : le Lidl de Saint-Cyr-l'École n'est pas ouvert 24 h/24 ; au Havre, des concessions fermées le soir arrivaient en tête. Accord donné pour les horaires et la mise en ligne.
