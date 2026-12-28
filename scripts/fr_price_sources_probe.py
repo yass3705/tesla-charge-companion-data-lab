@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One look at public French sources that may hold prices for networks still without a direct price. Counts and samples only."""
-import collections, csv, io, json, sys, urllib.request
+import collections
+import csv, csv, io, json, sys, urllib.request
 
 PREFIXES = set("""FROTH FRVIA FR505 FRALN FRFR1 FRSSD FRLMS FRQPK FRETI FREVC FREVZ FRTCB FRBE3 FREFL FRHXW FRWGO FRY55 FRCG0 FRQOV FRR3M FRQVI FRIKA FRVIR FRP01 FRENT FRGSP FRDRV FRE04 FRWA2 FRV75 FRIIM FRPD1 FRMBZ FRADP FRZEE FRPKG FRAIR FRS81 FR5GS FRATL FRSGA FRS91 FRGYM FRIGF FROSC FRG10 FRSEV FR0NX FRE11 FRDLM FRSYS FRTLS FRSRG FRS27 FRLIB FRM38 FRBMP FRS84 FRAUT FRLUM FRPY2 FRZP1 FRESE FRROS FRC36 FRWII FRMW1 FRIXL FRZWO FRCPI FRURW FRONE FRGFX FR0CU FRBHM FRFZD FREMO FR911 FRIMX FRZPE FRTDA FRION FRORV FRSOR FRS82 FR55C FRMIL FRQWT FRPLN FRZTL FRACA FREVA FREVE FRDJB FRBPE FRHPC FRILF FRIZM FREPI FRMOT FRS32 FRPVD FRALS FRS54 FRERA FRPL1 FRAU1 FRPRP FRSEA FRMAP FRYAW FREVB FRLE2 FRZMA FRBEZ FREF1 FREVM FROZE FRS29 FRZIM FREVT FRC01 FRECH FRM06 FRMAU FRIDX FRELY BEDRV FRELC FRATN FRRVE FRRSE FRS23 ESZUN FRNDA FRSMI DKMON FRAGX FRH01 FRS44 FRS49 FRVIS FRJRC FRZET FRHOP FRLST FRECP FRS88 FRSHE FR3R3 FRALD FRM29 FRE10 FRM13 FRPAM FRS30 FR073 FREMS FRRYM FRZKA FRTNM FRS35 FRCHA FRBFC FREKL FRG51 FRHDT FRUBI FR62B FRMBI FRCAG FR190 FRSEO FRZSU FRE00 FRHPB FRS22 NLLMS FRCTS""".split())
 UA = {"User-Agent": "tcc-data-lab/1.0"}
@@ -71,9 +72,17 @@ def qualicharge():
         show("resource", r["id"], r["title"], r.get("format"), r["url"], (r.get("description") or "")[:500], r.get("last_modified"))
     status, url, raw = get("https://proxy.transport.data.gouv.fr/resource/qualicharge-irve-ocpi-tarifs")
     show("file", status, len(raw), raw[:700].decode("utf-8", "replace"))
-    data = json.loads(raw)
-    show("type", type(data).__name__, len(data), {k: (type(v).__name__, len(v) if hasattr(v, "__len__") else v) for k, v in data.items()} if isinstance(data, dict) else "")
-    rows = data if isinstance(data, list) else max((v for v in data.values() if isinstance(v, list)), key=len)
+    csv.field_size_limit(10**9)
+    rows, active, ends, overlap = [], collections.Counter(), collections.Counter(), collections.Counter()
+    for line in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
+        r = json.loads(line["raw"])
+        r["codes"] = json.loads(line["id_pdc_itinerance"] or "[]")
+        r["start"], r["end"] = line["start"][:10], line["end"][:10]
+        ends[bool(line["end"])] += 1
+        overlap.update(set(r["codes"]))
+        rows.append(r)
+    show("lines", len(rows), dict(ends), "codes", len(overlap), "tariffs per code", collections.Counter(overlap.values()).most_common(9))
+    show("types per prefix", collections.Counter((r.get("type"), r.get("party_id")) for r in rows for c in set(r["codes"])).most_common(60))
     keys, links, prefixes = collections.Counter(), 0, collections.Counter()
     shapes, kinds, parties, updated = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
     for r in rows:
