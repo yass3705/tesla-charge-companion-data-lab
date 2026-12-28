@@ -229,6 +229,12 @@ def qualicharge(legacy, work):
     return {"qualicharge-tariffs-france.json.gz": packed(document)}, "qualicharge-tariffs-france.json.gz", report
 
 
+def iziviamap(legacy, work):
+    from izivia_map_weekly import collect
+    document, report = collect(Stop, iso, register(work), spot, key)
+    return {"izivia-map-france.json.gz": packed(document)}, "izivia-map-france.json.gz", report
+
+
 def allego_names(code):
     """Names a charging point may bear in the operator's public price application, the charger before its plug."""
     return list(dict.fromkeys([re.sub(r"(P\d|\d)$", "", code), code]))
@@ -364,7 +370,8 @@ def stations_e(legacy, work):
 
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
            "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile),
-           "qualicharge": ("FR:qualicharge_tariffs", qualicharge)}
+           "qualicharge": ("FR:qualicharge_tariffs", qualicharge), "iziviamap": ("FR:izivia_map", iziviamap)}
+REST = {"iziviamap": 6 * 24}  # Hours between two scheduled readings; 18 for the others.
 
 
 def github(path, binary=False):
@@ -395,8 +402,8 @@ def held(state, at, by_hand):
 def execute(name, legacy, out, state, by_hand):
     source, method = SOURCES[name]
     prior = previous(name) if os.environ.get("GH_TOKEN") else {}
-    if not by_hand and prior.get("status") == "ok" and (now() - datetime.fromisoformat(prior["at"].replace("Z", "+00:00"))).total_seconds() < 18 * 3600:
-        print(f"{source} already read today at {prior['at']}")
+    if not by_hand and prior.get("status") == "ok" and (now() - datetime.fromisoformat(prior["at"].replace("Z", "+00:00"))).total_seconds() < REST.get(name, 18) * 3600:
+        print(f"{source} already read at {prior['at']}")
         state.write_text(json.dumps(prior))
         return 0
     reason = held(prior, time.time(), by_hand)
