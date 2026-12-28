@@ -171,6 +171,7 @@ Partiel ne veut pas dire complet : vérifier l'étendue et les exécutions suiva
 - **Tesla via Mac** : l'acquisition reste dans Updater Test, ne pas la migrer ni la supprimer. Présenter à Yassine la liste des fichiers avant toute suppression de workflow historique.
 - **Destination** : Data Lab pour la collecte et les preuves, Production pour la construction et la publication ; Stable sert de référence et de retour arrière.
 - **Ajouter un pays à TCC** (consigne de Yassine du 28/12) : la recherche par code postal seul est limitée aux 11 pays couverts (France, Allemagne, Italie, Espagne, Suisse, Belgique, Pays-Bas, Royaume-Uni, Maroc, Luxembourg, Portugal). Compléter en même temps `scripts/covered_countries.py`, `POSTAL_COUNTRIES` (et la forme des codes dans `postalCode()`) dans `v9-production-shell/bridge.js` et `engineScopeCountries` dans `scripts/build_snapshot.py` de Production. `tests/v9-postal-code.test.mjs` échoue tant que les deux listes diffèrent. Les textes de la page suivent la liste.
+- **Monnaie affichée** (28/12) : le classement compare dans une seule monnaie, mais chaque montant s'affiche dans la monnaie du pays de la borne, avec l'équivalent en euros. Une route plus courte que la ligne droite est rejetée (bras de mer).
 - **Libellés** : « Tarif incalculable » pour une offre identifiée non calculable, « Prix non disponible » sans offre exploitable ; aucun total incomplet au classement. Voir [la politique](../docs/v9-pricing-result-labels-policy-2026-10-10.md).
 - **Direct et eMSP** restent séparés. Exception propre à E55C : grille `ROAMING_EMPS` attribuée à E55C et seule famille observée = source Direct de ce CPO, sans extension à d'autres CPO.
 - **Groupe eMSP** : à défaut d'ID exact, même GPS, même type/puissance et prix homogène autorisent un prix de groupe, sans alias EVSE individuel.
@@ -206,6 +207,8 @@ Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis 
    - **Noms** : `PT*XXX` dans le code du point donne l'opérateur des lieux sans nom (`CNT` = Continente) ; un nom qui n'est qu'un code devient « opérateur + ville ».
    - **Electra eMSP au Portugal** : 1 271 prises connues, aucun prix donné, donc rien de publié. Si un prix apparaît, la publication est automatique.
    - **À faire** : Electroverse pour ces deux pays, à leur tour dans la file ; prix en courant alternatif de Powerdot (1 014 points retenus).
+
+13. **Recherche près d'une frontière** (constat du 28/12, non traité) : seul le pays du point de départ est chargé, plus Tesla. Depuis Annemasse, les bornes suisses des autres réseaux manquent, et inversement depuis Genève. La PR Production #202 en est une ancienne ébauche, à refaire sur le code actuel. À décider avec Yassine.
 
 ## Limites connues, fermées sans action
 
