@@ -27,18 +27,24 @@ def ask(stop, path, method="GET", body=None):
 
 
 def markers(stop):
-    """Every place of the map, by overlapping squares: one square alone is cut at 10,000 places."""
-    found, largest = {}, 0
-    for row in range(12):
-        for column in range(14):
-            status, answer = ask(stop, "map/markers", "POST", {"square": {"centerLng": -5 + 1.15 * column, "centerLat": 41.4 + .9 * row, "zoom": 8}, "filters": FILTERS})
-            if status != 200 or not isinstance(answer, list):
-                raise ValueError(f"IZIVIA map square: HTTP {status}")
+    """Every place of the map, by overlapping squares. An answer is cut at 10,000 places: such a square is read again in four."""
+    found, largest, seen = {}, 0, Counter()
+    todo = [(-5 + 1.15 * column, 41.4 + .9 * row, 8) for row in range(12) for column in range(14)]
+    while todo:
+        lng, lat, zoom = todo.pop()
+        status, answer = ask(stop, "map/markers", "POST", {"square": {"centerLng": round(lng, 5), "centerLat": round(lat, 5), "zoom": zoom}, "filters": FILTERS})
+        if status != 200 or not isinstance(answer, list):
+            raise ValueError(f"IZIVIA map square: HTTP {status}")
+        seen[zoom] += 1
+        found.update({m["id"]: (m["pos"][1], m["pos"][0]) for m in answer if isinstance(m, dict) and len(m.get("pos") or []) == 2})
+        if len(answer) < 10000:
             largest = max(largest, len(answer))
-            found.update({m["id"]: (m["pos"][1], m["pos"][0]) for m in answer if isinstance(m, dict) and len(m.get("pos") or []) == 2})
-    if largest >= 10000:
-        raise ValueError("IZIVIA map square cut short")
-    return found, largest
+        elif zoom == 13:
+            raise ValueError("IZIVIA map square cut short")
+        else:
+            part = 2 ** (zoom - 8) * 4
+            todo += [(lng + x * 1.15 / part, lat + y * .9 / part, zoom + 1) for x in (-1, 1) for y in (-1, 1)]
+    return found, largest, dict(sorted(seen.items()))
 
 
 def texts(items):
@@ -80,7 +86,7 @@ def collect(stop, iso, rows, spot, key):
         raise ValueError(f"IZIVIA register scope: {len(sites)} places")
     for lat, lon in sites:
         cells[round(lat, 2), round(lon, 2)].append((lat, lon))
-    found, largest = markers(stop)
+    found, largest, squares = markers(stop)
     around = lambda at: any(metres(*at, *site) <= NEAR for i in (-1, 0, 1) for j in (-1, 0, 1) for site in cells.get((round(at[0] + i / 100, 2), round(at[1] + j / 100, 2)), ()))
     wanted = sorted(i for i, at in found.items() if around(at))
     refused = threading.Event()
@@ -97,7 +103,7 @@ def collect(stop, iso, rows, spot, key):
         done = list(pool.map(one, wanted))
     seen = Counter(state for state, _ in done)
     places = [p for _, p in done if p]
-    report = {"register places": len(sites), "map places": len(found), "largest square": largest, "asked": len(wanted), **seen,
+    report = {"register places": len(sites), "map places": len(found), "largest square": largest, "squares": squares, "asked": len(wanted), **seen,
               "families": dict(Counter(p["family"] for p in places if p["texts"]).most_common()), "wordings": len({t for p in places for t in p["texts"]})}
     if seen["unreadable"] > .05 * max(1, len(wanted)) or seen["priced"] < 300:
         raise ValueError(f"IZIVIA map incomplete: {report}")

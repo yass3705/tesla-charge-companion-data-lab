@@ -229,6 +229,26 @@ def qualicharge(legacy, work):
     return {"qualicharge-tariffs-france.json.gz": packed(document)}, "qualicharge-tariffs-france.json.gz", report
 
 
+def irvetexts(legacy, work):
+    """Prices written in words in the national register, as each operator declares them (field "tarification")."""
+    groups, seen = {}, Counter()
+    for row in register(work):
+        text, code = " ".join((row.get("tarification") or "").split()), key(row.get("id_pdc_itinerance"))
+        if not re.search(r"\d", text) or not re.match(r"[A-Z]{2}[A-Z0-9]{3}", code):
+            continue
+        seen["with a figure"] += 1
+        if len(text) > 400 or re.search(r"https?:|www\.|@", text):
+            continue
+        here = groups.setdefault((text, row.get("nom_operateur") or "", row.get("datagouv_dataset_id") or ""), {"evses": set(), "updated": Counter()})
+        here["evses"].add(code)
+        here["updated"][(row.get("date_maj") or "")[:10]] += 1
+    rows = [{"text": text, "operator": who, "dataset": dataset, "oldest": min(g["updated"]), "newest": max(g["updated"]), "evses": sorted(g["evses"])} for (text, who, dataset), g in sorted(groups.items())]
+    report = {**seen, "wordings": len(rows), "points": len({c for r in rows for c in r["evses"]})}
+    if report["points"] < 10000:
+        raise ValueError(f"register texts too few: {report}")
+    return {"irve-price-texts-france.json.gz": packed({"schemaVersion": 1, "dataset": "irve-price-texts-france", "country": "FR", "generatedAt": iso(), "source": REGISTER, "rows": rows})}, "irve-price-texts-france.json.gz", report
+
+
 def iziviamap(legacy, work):
     from izivia_map_weekly import collect
     document, report = collect(Stop, iso, register(work), spot, key)
@@ -370,7 +390,7 @@ def stations_e(legacy, work):
 
 SOURCES = {"stationse": ("FR:fixed_tariff_core", stations_e), "pages": ("FR:fixed_tariff_secondary", pages), "zewatt": ("FR:zewatt", zewatt), "ionity": ("FR:ionity_direct_family", ionity), "bump": ("FR:bump_tariffs", bump),
            "izivia": ("FR:izivia_fast_direct", izivia), "powerdot": ("FR:powerdot_direct", powerdot), "allego": ("FR:allego_register", allego), "freshmile": ("FR:freshmile_stations", freshmile),
-           "qualicharge": ("FR:qualicharge_tariffs", qualicharge), "iziviamap": ("FR:izivia_map", iziviamap)}
+           "qualicharge": ("FR:qualicharge_tariffs", qualicharge), "iziviamap": ("FR:izivia_map", iziviamap), "irvetexts": ("FR:irve_price_texts", irvetexts)}
 REST = {"iziviamap": 6 * 24}  # Hours between two scheduled readings; 18 for the others.
 
 
