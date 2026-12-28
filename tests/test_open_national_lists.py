@@ -36,6 +36,12 @@ class Lists(unittest.TestCase):
         self.assertEqual([(p["code"], p["plugs"]) for p in place["points"]], [("LU*AAA*E1", [["iec62196T2", "AC", 22.0]]), ("LU*AAA*E2", [["iec62196T2COMBO", "DC", 150.0]]), ("LU*AAA*E3", [["iec62196T2", "AC", 0.0]])])
         self.assertEqual(place["hours"], [[d, "00:00", "24:00"] for d in range(7)])
 
+    def test_the_portuguese_name_of_the_address(self):
+        raw = (HEAD + site("A", points=point("PT*AAA*E1")) + "</p:payload>").replace("_pointLocationExtension", "_locationReferenceExtension").encode()
+        self.assertEqual([(p["address"], p["postcode"], p["city"]) for p in lists.datex(raw)], [("1, rue X", "L-1234", "Ville")])
+        with self.assertRaisesRegex(ValueError, "without an address"):
+            lists.read_country("LU", lambda url: (HEAD + "".join(site(str(i), points=point(f"LU*AAA*E{i}")) for i in range(180)) + "</p:payload>").replace("_pointLocationExtension", "_other").encode() if "22f9" not in url else (KML % (PLACE % ("Aire Sud, L-8309 Capellen Luxembourg", DEVICE("CP2023", 400.0, 3)) * 400)).encode())
+
     def test_hours(self):
         read = lambda hours: next(lists.datex((HEAD + site("A", hours) + "</p:payload>").encode()))["hours"]
         self.assertEqual(read(week(("monday", "06:00:00", "20:00:00"), ("sunday", "00:00:00", "23:59:00"))), [[0, "00:00", "24:00"], [1, "06:00", "20:00"]])
