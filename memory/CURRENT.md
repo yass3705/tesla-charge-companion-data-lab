@@ -196,6 +196,12 @@ Tous les points ouverts au 25/12 ont été traités le 26/12 : corrigés et mis 
 
 **Anciennes PR** : 91 fermées le 26/12 avec l'accord de Yassine, branches conservées. Restent ouvertes 10 petites améliorations d'affichage en Production (#28, #134, #178, #179, #180, #182, #183, #184, #188, #202), à refaire sur le code actuel si elles sont voulues. Voir [la liste](../docs/anciennes-pr-a-fermer-2026-12-26.md).
 
+12. **Portugal et Luxembourg (hors Tesla) : possibles, étudiés le 28/12, en attente de l'accord de Yassine.**
+   - **Portugal** : point d'accès national, « sem licença, sem contrato, livre acesso ». Bornes : `https://ev-nap.mobie.pt/integration/nap/evChargingInfra` (DATEX II XML, 196 Mo, environ 90 s ; 9 089 lieux, 20 241 points de charge). États et prix : `.../nap/evActualStatus` (38 Mo ; 38 931 lignes de prix : 15 747 au kWh, 13 429 à la minute, 9 738 fixes, 17 autres). Lus une fois depuis GitHub Actions, HTTP 200. La liaison se fait par l'identifiant du point (`AMD-00051-1`).
+   - **Piège portugais** : rien dans le fichier ne dit si le prix est un prix complet sans contrat ou seulement la part de l'opérateur, sans l'énergie. Un site communautaire (postos.ocarroeletrico.com) signale ce mélange et des prix sans TVA. Ne jamais afficher une ligne sans preuve qu'elle est un prix final. Le régime change au 01/01/2027 (décret-loi 93/2025 : prix tout compris fixé par l'opérateur) : relire le fichier en janvier avant de fixer la règle.
+   - **Luxembourg** : deux listes ouvertes sur data.public.lu, sans aucun prix. Chargy (KML, 526 lieux, 1 917 connecteurs, dont 86 de 50 kW ou plus ; pas de code EVSE) et Eco-Movement (DATEX II, 225 lieux, 1 248 points : SWIO, TotalEnergies, Q8, Lidl, Aral pulse, Electra...). Prix sans abonnement publiés par enodrive.lu : Chargy 0,568 puis 0,59 €/kWh au 01/01/2027 ; SuperChargy 0,62 puis 0,60. C'est le prix d'Enovos, prestataire indiqué par Chargy.
+   - **eMSP** : la collecte Electra parcourt déjà toute la liste européenne, il suffit de garder `PT` et `LU` (présence à compter). Electroverse : à placer après les sept pays en cours.
+
 ## Limites connues, fermées sans action
 
 Ne pas rouvrir sans fait nouveau. Règle commune : pas de prix quand l'opérateur n'en publie pas ou quand la preuve manque.
