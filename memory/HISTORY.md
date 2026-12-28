@@ -5,6 +5,12 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Lectures de la nuit, âge des listes, chaîne Electroverse France
+
+- **Nuit sans intervention** : réveils horaires réussis, liste espagnole à la page 44 sur 148 à 05:36 UTC, aucun refus ; 28 lots Electroverse France publiés entre 03:27 et 05:49, quelques minutes après leur lecture.
+- **Défaut corrigé** (Production #379) : une vérification « rien à changer » s'arrêtait en erreur si une autre source publiait au même moment, et la chaîne attendait une planification GitHub (arrêts du 27/12 à 23:48 et du 28/12 à 06:03). Elle recommence maintenant sur les nouvelles données.
+- **Alerte sur l'âge des listes de bornes** de chaque pays : voir CURRENT.
+
 ## 2026-12-28 — Recherche, fiches et carte refaites pour le téléphone
 
 - **Demandes de Yassine** : affichage et filtres plus ergonomiques, adresse au lieu de coordonnées GPS, carte pilotable aux doigts, puis publication pour y jeter un coup d'œil.
