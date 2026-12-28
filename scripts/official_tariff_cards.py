@@ -793,6 +793,7 @@ def fetch(url, language, pause=6):
 
 
 # Pages of an operator whose website is often down: the last wording read there, with its date. Any later reading replaces it.
+# "until": last day of such a reading, where the operator changes its prices every quarter.
 READINGS = json.loads((Path(__file__).parent / "public_network_readings.json").read_text(encoding="utf-8"))
 
 
@@ -809,7 +810,7 @@ def collect(out, now, read=fetch):
                 failures[key] = f"{error}"[:420] + f" | {len(body)} characters, first price: {body[max(0, at - 160):at + 700]!r}"
         except (OSError, ValueError, TypeError, LookupError, zipfile.BadZipFile) as error:
             failures[key] = f"{type(error).__name__}: {error}"[:300]
-            if key in READINGS and isinstance(error, OSError):
+            if key in READINGS and isinstance(error, OSError) and now()[:10] <= READINGS[key].get("until", "9999"):
                 kept = READINGS[key]
                 cards[key] = {"url": url, "fetchedAt": kept["readAt"], "pageSha256": sha(kept["text"].encode()), "tariff": parse(kept["text"])}
     if not set(cards) - set(failures):
