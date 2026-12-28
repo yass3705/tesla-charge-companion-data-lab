@@ -42,11 +42,6 @@ on:
         required: false
         type: boolean
         default: false
-      french_register_only:
-        description: Read the French national register now, without waiting for its nightly slot
-        required: false
-        type: boolean
-        default: false
       collection_run:
         description: Replay a verified IONITY collection from a previous run
         required: false
@@ -54,11 +49,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v9-verified-${{ inputs.french_register_only == true && '17 2 * * *' || (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || 'manual' }}
+  group: v9-verified-${{ (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || 'manual' }}
   cancel-in-progress: false
 jobs:
   collect:
-    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true && inputs.french_register_only != true))
+    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -112,7 +107,7 @@ jobs:
           retention-days: 30
   import:
     needs: collect
-    if: inputs.electra_only != true && inputs.french_register_only != true && always() && github.ref == 'refs/heads/main' && inputs.reve_stream != true && (needs.collect.result == 'success' || (needs.collect.result == 'skipped' && inputs.collection_run != ''))
+    if: inputs.electra_only != true && always() && github.ref == 'refs/heads/main' && inputs.reve_stream != true && (needs.collect.result == 'success' || (needs.collect.result == 'skipped' && inputs.collection_run != ''))
     permissions:
       contents: read
       actions: read
@@ -189,7 +184,7 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   reve:
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 * * * *' || ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true && inputs.french_register_only != true) && inputs.reve_stream == true && inputs.collection_run == ''))
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 * * * *' || ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_stream == true && inputs.collection_run == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -222,10 +217,10 @@ jobs:
           REVE_CONTINUOUS: "1"
         run: python3 scripts/scheduled_v9_reve.py "$RUNNER_TEMP/spain-reve"
       - name: Test the exact REVE recovery guard offline
-        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true && inputs.french_register_only != true) && inputs.reve_recover_checked == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_recover_checked == true
         run: python3 reve-recovery-control/scripts/test_reve_checked_recovery.py
       - name: Recover only the verified final REVE status page
-        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true && inputs.french_register_only != true) && inputs.reve_recover_checked == true
+        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_recover_checked == true
         env:
           GH_TOKEN: ${{ github.token }}
           REVE_API_KEY: ${{ secrets.MAPA_REVE_API_KEY }}
@@ -294,7 +289,7 @@ jobs:
 
   reviewed-renewal:
     name: reviewed-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.french_register_only != true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 10 * * *","17 6 * * 3","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","43 8 * * *","41 7 * * *","23 4 * * 4"]'), github.event.schedule)))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 10 * * *","17 6 * * 3","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","43 8 * * *","41 7 * * *","23 4 * * 4"]'), github.event.schedule)))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.source == 'FR:electra_platform' && 90 || 25 }}
     strategy:
@@ -519,13 +514,13 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   restored-national-direct:
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.french_register_only == true && inputs.electra_only != true && inputs.reve_stream != true) || (github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","53 5 * * *"]'), github.event.schedule)))
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","53 5 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(((github.event.schedule == '17 2 * * *' || inputs.french_register_only == true) && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

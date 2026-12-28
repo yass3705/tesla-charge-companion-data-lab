@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Horaires d'ouverture et heure de débranchement
+
+- **Demande de Yassine** : le Lidl de Saint-Cyr-l'École n'est pas ouvert 24 h/24 ; au Havre, des concessions fermées le soir arrivaient en tête. Accord donné pour les horaires et la mise en ligne.
+- **Cause** : le constructeur du registre ne gardait que « 24/7 » ; 8 511 stations sur 54 022 étaient sans horaire. Lecture des horaires écrits en français et en anglais (Data Lab #572).
+- **Page en ligne à 18:48 UTC** (Production #388, enregistrement #389, contrôle du site 52361688213 réussi). Les horaires français suivent la prochaine lecture du registre.
+- **Question sur un calcul** (Hyundai Le Havre, 1 € + 0,08 €/min, branché 11 h, charge 59 min) : pas d'erreur. Electroverse publie un second prix à la minute quand le temps après la charge est facturé ; ici il n'y en a pas. La fiche le dit maintenant.
+- **Constat** : la lecture du registre refuse un lancement manuel (`scheduled_main_only`) ; essai du 28/12 refusé, option retirée, protection laissée en place.
+- `FR:freshmile_official` retiré de Production : la lecture prise par prise l'a remplacé.
+
 ## 2026-12-28 — Sources publiques pour les opérateurs sans prix
 
 - **Demande de Yassine** : chercher des API publiques donnant le prix des opérateurs sans prix. Constat : le fichier de l'État (QualiCharge) contient les tarifs déclarés par les opérateurs, prise par prise ; 6 848 prises gagnent un prix direct, DRIVECO et SOWATT sont corrigés.
