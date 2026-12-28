@@ -11,6 +11,7 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - 449 prises de plus par les prix « TTC » écrits dans la base nationale. Total : 69 661 → 62 364 prises sans prix direct. Contrôlé sur le vrai site (run 52305578584).
 - **Écartés** : fichier « Monta CPO » (prix d'itinérance), Powerdot (0,49 € déclaré partout, contredit par ses propres prix), Qovoltis (tarif « le plus courant » seulement). Rien de public par prise pour 50five, ALDI, Bouygues, EVzen, Virta, ChargePoint, Yes55 et une partie de TotalEnergies.
 - La carte IZIVIA a répondu HTTP 429 après une heure : attente respectée, collecte ralentie et étalée.
+- Carte IZIVIA relue doucement : 2 281 prises en ligne le jour même. Moteur version 8 en ligne avec l'accord de Yassine (plafonds des frais après la charge), 327 prises e-Totem de plus. Bilan du jour : 69 661 → 59 756 prises sans prix direct.
 - La version 3 du schéma IRVE rendra les tarifs obligatoires (remplacement prévu en juin 2027).
 
 ## 2026-12-28 — Prix directs E.Leclerc et Freshmile, prises en double
