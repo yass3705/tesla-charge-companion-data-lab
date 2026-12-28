@@ -12,7 +12,7 @@ def get(url, limit=400_000_000):
 
 
 def show(*parts):
-    print("P|" + "|".join(str(p).replace("\n", " ")[:900] for p in parts))
+    print("P|" + "|".join(str(p).replace("\n", " ")[:1500] for p in parts))
 
 
 def irve():
@@ -64,39 +64,42 @@ def road():
     show("road", len(locs), collections.Counter(l.get("country_code") or l.get("country") for l in locs).most_common(9))
 
 
-def catalog():
-    import urllib.parse
-    seen = set()
-    for q in ("tarifs recharge véhicules électriques", "irve tarifs", "ocpi tariffs", "ocpi", "AFIR", "irve v3", "tarification bornes de recharge", "Road e-flux", "Virta", "50five", "ChargePoint", "recharge ad hoc"):
-        try:
-            _, _, raw = get("https://www.data.gouv.fr/api/2/datasets/search/?page_size=30&q=" + urllib.parse.quote(q))
-        except Exception as error:
-            show("search", q, error)
-            continue
-        found = json.loads(raw)
-        show("search", q, found.get("total"))
-        for d in found["data"]:
-            if d["id"] in seen:
-                continue
-            seen.add(d["id"])
-            res = d.get("resources")
-            if isinstance(res, dict):
-                try:
-                    res = json.loads(get(f"https://www.data.gouv.fr/api/1/datasets/{d['id']}/")[2])["resources"]
-                except Exception:
-                    res = []
-            hits = [r["url"] for r in res or [] if any(w in (r["title"] + r["url"] + str(r.get("description"))).lower() for w in ("tarif", "tariff", "ocpi", "price", "prix"))]
-            if hits:
-                show("dataset", d["id"], (d.get("organization") or {}).get("name"), d["title"], hits[:3])
-
-
-def lms():
-    _, url, raw = get("https://roaming.lastmilesolutions.com/hubfs/roaming/evses-roaming-list.xlsx")
-    import re, zipfile
-    z = zipfile.ZipFile(io.BytesIO(raw))
-    show("lms", len(raw), z.namelist()[:12])
-    words = re.findall(r"<t[^>]*>([^<]*)</t>", z.read("xl/sharedStrings.xml").decode("utf-8", "replace")) if "xl/sharedStrings.xml" in z.namelist() else []
-    show("words", words[:40])
+def qualicharge():
+    meta = json.loads(get("https://www.data.gouv.fr/api/1/datasets/6818bce2d9af175f6e01a1b2/")[2])
+    show("description", meta["description"][:850])
+    for r in meta["resources"]:
+        show("resource", r["id"], r["title"], r.get("format"), r["url"], (r.get("description") or "")[:500], r.get("last_modified"))
+    status, url, raw = get("https://proxy.transport.data.gouv.fr/resource/qualicharge-irve-ocpi-tarifs")
+    show("file", status, len(raw), raw[:700].decode("utf-8", "replace"))
+    data = json.loads(raw)
+    show("type", type(data).__name__, len(data), {k: (type(v).__name__, len(v) if hasattr(v, "__len__") else v) for k, v in data.items()} if isinstance(data, dict) else "")
+    rows = data if isinstance(data, list) else max((v for v in data.values() if isinstance(v, list)), key=len)
+    keys, links, prefixes = collections.Counter(), 0, collections.Counter()
+    shapes, kinds, parties, updated = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter()
+    for r in rows:
+        keys.update(k for k, v in r.items() if v not in (None, "", [], {}))
+        parties[(r.get("country_code"), r.get("party_id"))] += 1
+        updated[str(r.get("last_updated"))[:7]] += 1
+        kinds[(r.get("type"), r.get("currency"))] += 1
+        for key, v in r.items():
+            if isinstance(v, list) and v and isinstance(v[0], str) and len(v[0]) > 7:
+                codes = {x.upper().replace("*", "") for x in v}
+                links += len(codes)
+                prefixes.update(c[:5] for c in codes)
+        for e in r.get("elements") or []:
+            shapes[(tuple(sorted(p.get("type") for p in e.get("price_components") or [])), tuple(sorted(k for k, v in (e.get("restrictions") or {}).items() if v not in (None, []))))] += 1
+    show("keys", dict(keys))
+    show("kinds", kinds.most_common(9))
+    show("parties", parties.most_common(70))
+    show("updated", sorted(updated.items())[-12:])
+    show("links", links, len(prefixes))
+    top = prefixes.most_common(400)
+    for n in range(0, len(top), 45):
+        show("prefixes", " ".join(f"{k}:{v}{'!' if k in PREFIXES else ''}" for k, v in top[n:n + 45]))
+    for shape, n in shapes.most_common(40):
+        show("shape", n, shape)
+    for r in rows[:: max(1, len(rows) // 14)][:14]:
+        show("row", json.dumps(r, ensure_ascii=False))
 
 
 def izivia():
