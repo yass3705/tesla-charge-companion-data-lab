@@ -1,0 +1,48 @@
+name: Probe Portugal and Luxembourg open data
+# One read of the official open files (Portugal: free access, no licence, no contract). Prints counts only.
+on:
+  push:
+    branches: [claude/sharp-knuth-txaw86]
+    paths: [.github/workflows/probe-portugal-open-data.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Read once
+        run: |
+          mkdir -p "$RUNNER_TEMP/raw"; cd "$RUNNER_TEMP/raw"
+          curl -sS -L --compressed --max-time 400 -o pt -w 'PT %{http_code} %{content_type} %{size_download} %{time_total}s\n' https://ev-nap.mobie.pt/integration/nap/evChargingInfra || true
+          curl -sS -L --compressed --max-time 60 -o lu -w 'LU %{http_code} %{content_type} %{size_download}\n' https://data.public.lu/fr/datasets/r/6ef40d69-b8f5-453c-bd27-b644d0969cc6 || true
+          curl -sS -L --compressed --max-time 60 -o chargy -w 'Chargy %{http_code} %{content_type} %{size_download}\n' https://data.public.lu/fr/datasets/r/22f9d77a-5138-4b02-b315-15f306b77034 || true
+      - name: Describe
+        run: |
+          mkdir -p "$RUNNER_TEMP/code"; cat > "$RUNNER_TEMP/code/p.py" <<'P'
+          import json,sys,collections
+          raw=open(sys.argv[1],'rb').read();print(len(raw),raw[:120])
+          j=json.loads(raw);paths=collections.Counter();vals=collections.defaultdict(collections.Counter)
+          def walk(x,p=''):
+              if isinstance(x,dict):
+                  for k,v in x.items():walk(v,p+'.'+k)
+              elif isinstance(x,list):
+                  for v in x:walk(v,p+'[]')
+              else:
+                  paths[p]+=1
+                  if len(vals[p])<4000:vals[p][str(x)[:60]]+=1
+          walk(j)
+          for p,n in paths.items():print(n,p[-150:],vals[p].most_common(5))
+          def first(x):
+              if isinstance(x,dict):
+                  if any('rate' in k.lower() or 'price' in k.lower() for k in x):return x
+                  for v in x.values():
+                      r=first(v)
+                      if r:return r
+              if isinstance(x,list):
+                  for v in x:
+                      r=first(v)
+                      if r:return r
+          print(json.dumps(first(j),ensure_ascii=False)[:3500])
+          P
+          python3 -I "$RUNNER_TEMP/code/p.py" "$RUNNER_TEMP/raw/pt"
