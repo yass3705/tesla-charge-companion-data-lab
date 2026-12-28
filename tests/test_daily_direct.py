@@ -196,6 +196,7 @@ class Daily(unittest.TestCase):
         read = lambda before: z.collect(d.Stop, d.iso, rows, d.spot, d.key, before)
         with mock.patch.object(z, "request", request), mock.patch.object(z, "QUESTIONS", 20):
             first, report = read({})
+            self.assertEqual(report["sentences"], ["10 OTHR: 1€/charge + 0,3€/kWh"])
             self.assertEqual((len(first["places"]), first["places"][0]["number"], report["priced"], report["register places"]), (10, "1000", 10, 1100))
             self.assertIn({"id": "m1050", "family": "OTHR", "number": "1050", "name": "HYPER U", "lat": 47.0, "lon": 3.0, "texts": ["1€/charge + 0,3€/kWh"], "at": first["generatedAt"]}, first["places"])
             asked.clear()

@@ -140,7 +140,9 @@ def collect(stop, iso, rows, spot, key, before):
         slowed = True
     kept = [p for p in places.values() if p["texts"]]
     report = {"register places": len(sites), "on the map": sum(1 for n in names if near.get(n)), "read": len(set(done) & set(names)), **report, "asked": asked, "asked to slow down": slowed, **seen,
-              "families": dict(Counter(p["family"] for p in kept).most_common()), "wordings": len({t for p in kept for t in p["texts"]})}
+              "families": dict(Counter(p["family"] for p in kept).most_common()), "wordings": len({t for p in kept for t in p["texts"]}),
+              # The sentences in use, so that a new one is seen by whoever maintains their reader.
+              "sentences": [f"{n} {family}: {text[:400]}" for (family, text), n in Counter((p["family"], t) for p in kept for t in p["texts"]).most_common(150)]}
     if seen["unreadable"] > .05 * max(20, sum(seen.values())) or not kept:
         raise ValueError(f"IZIVIA map incomplete: {report}")
     return {"schemaVersion": 1, "dataset": "izivia-map-france", "country": "FR", "generatedAt": now, "source": "https://fronts-map.izivia.com/", "summary": report,
