@@ -1,0 +1,16 @@
+name: Probe IZIVIA price items (read only)
+on:
+  push:
+    branches: [claude/sharp-knuth-txaw86]
+    paths: ["probe/**"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 probe/izivia_items.py
