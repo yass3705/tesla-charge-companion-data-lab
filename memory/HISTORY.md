@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Tesla : alerte quotidienne en service, lecture rapide prête pour l'essai belge
+
+- **Accord de Yassine** : « Oui pour tout, commence l'essai sur la Belgique ».
+- **Alerte** ([#591](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/591)) : `scripts/tesla_price_watch.py`. Premier passage le 29/12, run [52608857939](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52608857939), réussi : France 274 lieux dont 272 reliés, Allemagne 335 dont 328, Pays-Bas 56 sur 56. Tout relire en Allemagne, Espagne, Italie, Royaume-Uni et Suisse (vague du 06/11, lectures du 8 au 10/10) ; rien ailleurs. Les Pays-Bas ne donnent pas de date utilisable : seul un changement vu d'un jour à l'autre compte. Le registre français place Val-de-Meuse à de mauvaises coordonnées (longitude égale à la latitude).
+- **Lecture du Mac** : navigateur gardé ouvert, pause de 20 à 25 s pour la Belgique seulement, arrêt au premier refus, relecture limitée aux stations signalées (au choix). Testé avec un faux navigateur ; aucune mesure réelle encore. L'essai belge attend le Mac.
+- **Page** : libellé Tesla corrigé, déploiement [52607931062](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52607931062), visite du site réussie ([52608212636](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52608212636)). Retrait de SuC Tracker terminé dans les trois dépôts.
+
 ## 2026-12-29 — SuC Tracker retiré du projet
 
 - **Demande de Yassine**, après la recherche ci-dessous : fichier chiffré et autorisation de l'auteur nécessaire.
