@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — SuC Tracker retiré du projet
+
+- **Demande de Yassine**, après la recherche ci-dessous : fichier chiffré et autorisation de l'auteur nécessaire.
+- **Production** ([#406](https://github.com/yass3705/tesla-charge-companion-production/pull/406)) : la reconstruction prend les prix Tesla dans la seule lecture du Mac ; le choix « Mac récent, sinon SuC » n'existe plus. Fait avant Data Lab : la reconstruction de nuit utilise d'anciens scripts sur la version du jour de Data Lab et aurait échoué sans ces fichiers.
+- **Publié et vérifié** : run [52597595090](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52597595090), révision `8b8a19f4`. Fichier Tesla servi identique, octet pour octet, au catalogue du Mac (1 188 stations). SuC Tracker ne servait que l'Espagne (105 stations) ; prix identiques à chaque minute de la journée avant et après.
+- **Data Lab** : données, lecteur, comparaison, tests, notice et les deux audits d'octobre fondés dessus supprimés. Les documents datés d'octobre et l'historique Git gardent leurs mentions.
+
 ## 2026-12-29 — Tesla : recherche de sources pour raccourcir la lecture du Mac
 
 - **Demande de Yassine** : aller plus vite que l'ouverture de chaque page (environ 7 h pour la France). Recherche et essais en lecture seule, runs [52587183009](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52587183009) et [52587589906](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52587589906). Rien de branché.
