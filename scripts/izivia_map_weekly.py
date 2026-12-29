@@ -16,6 +16,7 @@ FILTERS = {"chargingConnectors": [], "supportsAutocharge": False, "onlyTwentyFou
 CODE = re.compile(r"FR[A-Z0-9]{3}E(" + "|".join(sorted(FAMILIES)) + r")\d+")
 NEAR = 150
 PACE, QUESTIONS, NEIGHBOURS = 1.0, 2000, 10  # seconds between questions, questions a day, places of the map asked for one station
+WAYS = 3  # ways of writing a price known to words()
 AGAIN, MAP_AGAIN, FORGOTTEN = timedelta(days=6), timedelta(days=30), timedelta(days=25)
 
 
@@ -51,16 +52,32 @@ def markers(stop):
     return found, largest, dict(sorted(seen.items()))
 
 
-def texts(items):
-    """Words of the price of the place itself, never of a subscription."""
+def said(items):
     out = []
-    for item in items if isinstance(items, list) else []:
-        if isinstance(item, dict) and item.get("itemType") == "charging_location":
-            for value in item.get("rawPricingInfos") or item.get("pricingInfos") or []:
-                value = " ".join(str(value).split())
-                if value and value not in out:
-                    out.append(value)
+    for item in items:
+        for value in item.get("rawPricingInfos") or item.get("pricingInfos") or []:
+            value = " ".join(str(value).split())
+            if value and value not in out:
+                out.append(value)
     return out
+
+
+def anyone(item):
+    """No subscription is needed: none is named, or the pass without a subscription (« ACCESS ») is among them."""
+    return item.get("subscriptionNames") == "" or "ACCESS" in str(item.get("subscriptionNames") or "").split(", ")
+
+
+def words(items):
+    """The price of the place itself, never the one kept for subscribers. The map writes it in three ways: for the place, for
+    each kind of pass, or for each charger when their powers differ. Returns (words of the place, [chargers, their words])."""
+    items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+    place = said(i for i in items if i.get("itemType") == "charging_location")
+    passes = [i for i in items if i.get("itemType") == "subscription" and anyone(i)]
+    place = place or said(i for i in passes if i.get("structureType") == "leaf")
+    chargers = [c for i in passes for c in i.get("chargingStations") or []]
+    if place or not chargers or any(c.get("itemType") != "charging_station" or c.get("structureType") != "leaf" or not c.get("chargingStationNames") for c in chargers):
+        return place, []
+    return [], sorted(([sorted(map(str, c["chargingStationNames"])), said([c])] for c in chargers), key=lambda c: c[0])
 
 
 def place(stop, ident, spot, wanted):
@@ -76,8 +93,9 @@ def place(stop, ident, spot, wanted):
     status, items = ask(stop, f"charging-locations/{ident}/pricing-info-items?" + urllib.parse.urlencode(query))
     if status != 200:
         return "unreadable", None, set()
-    found = texts(items)
-    return "priced" if found else "without a price", {"id": ident, "family": legacy[3], "number": legacy[4], "name": detail.get("name"), "lat": spot[0], "lon": spot[1], "texts": found}, held
+    found, chargers = words(items)
+    state = "priced" if found else "priced charger by charger" if chargers else "written another way" if items else "without a price"
+    return state, {"id": ident, "family": legacy[3], "number": legacy[4], "name": detail.get("name"), "lat": spot[0], "lon": spot[1], "texts": found, **({"chargers": chargers} if chargers else {})}, held
 
 
 def neighbours(found, sites):
@@ -109,6 +127,9 @@ def collect(stop, iso, rows, spot, key, before):
     places = {p["id"]: p for p in before.get("places", []) if age(p["at"]) < FORGOTTEN}
     done = {k: at for k, at in before.get("done", {}).items() if age(at) < FORGOTTEN}
     near, mapped, report = before.get("near"), before.get("mapAt"), {}
+    if before.get("ways") != WAYS:  # Read before the other ways of writing were known.
+        silent = {i for i, p in places.items() if not p["texts"]}
+        done = {k: at for k, at in done.items() if not silent.intersection(n[0] for n in (near or {}).get(k, ()))}
     names = {f"{lat},{lon}": codes for (lat, lon), codes in sites.items()}
     if not near or age(mapped) > MAP_AGAIN:
         found, largest, squares = markers(stop)
@@ -135,15 +156,16 @@ def collect(stop, iso, rows, spot, key, before):
                 done[name] = now
     except stop as refusal:
         # The map asks to wait: what was read today is kept, the rest comes another day. A refusal of access is never softened.
-        if refusal.status != 429 or not seen["priced"]:
+        if refusal.status != 429 or not (seen["priced"] or seen["priced charger by charger"]):
             raise
         slowed = True
-    kept = [p for p in places.values() if p["texts"]]
+    spoken = lambda p: p["texts"] or sorted({t for _, said in p.get("chargers", ()) for t in said})
+    kept = [p for p in places.values() if spoken(p)]
     report = {"register places": len(sites), "on the map": sum(1 for n in names if near.get(n)), "read": len(set(done) & set(names)), **report, "asked": asked, "asked to slow down": slowed, **seen,
-              "families": dict(Counter(p["family"] for p in kept).most_common()), "wordings": len({t for p in kept for t in p["texts"]}),
+              "families": dict(Counter(p["family"] for p in kept).most_common()), "wordings": len({t for p in kept for t in spoken(p)}),
               # The sentences in use, so that a new one is seen by whoever maintains their reader.
-              "sentences": [f"{n} {family}: {text[:400]}" for (family, text), n in Counter((p["family"], t) for p in kept for t in p["texts"]).most_common(150)]}
+              "sentences": [f"{n} {family}: {text[:400]}" for (family, text), n in Counter((p["family"], t) for p in kept for t in spoken(p)).most_common(150)]}
     if seen["unreadable"] > .05 * max(20, sum(seen.values())) or not kept:
         raise ValueError(f"IZIVIA map incomplete: {report}")
     return {"schemaVersion": 1, "dataset": "izivia-map-france", "country": "FR", "generatedAt": now, "source": "https://fronts-map.izivia.com/", "summary": report,
-            "places": sorted(places.values(), key=lambda p: (p["family"], int(p["number"]), p["name"] or "", str(p["id"]))), "mapAt": mapped, "near": near, "done": done}, report
+            "places": sorted(places.values(), key=lambda p: (p["family"], int(p["number"]), p["name"] or "", str(p["id"]))), "mapAt": mapped, "near": near, "done": done, "ways": WAYS}, report
