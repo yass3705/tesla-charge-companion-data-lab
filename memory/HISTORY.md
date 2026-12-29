@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Espagne : liste des lieux renouvelée, EDP a ses prix ; noms affichés revus
+
+- **Espagne en ligne** (données) : lecture complète finie à 09:13 UTC, publication [52489402945](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52489402945) à 09:18, puis Zunder 52489730231, cartes officielles 52489888545, Electra 52490494810. 6 378 codes ajoutés, 3 935 partis, 5 443 prix ajoutés (EDP 1 174, Eranovum 887, Endesa 775, Iberdrola 559). Vérifié dans les fichiers publiés (`14e975e0`) : EDP 1 188 points avec prix direct sur 1 236 ; 11 313 stations avec horaires, dont 1 816 pas toujours ouvertes.
+- **Noms** ([Production #402](https://github.com/yass3705/tesla-charge-companion-production/pull/402)), mesurés sur 313 895 lieux : titres faits d'une clé de registre 1 099 → 0, d'un numéro seul 1 159 → 13, tout en capitales 18 451 → 100, code de prise 254 → 6. Mise en ligne de la page : accord de Yassine attendu.
+
 ## 2026-12-29 — Minuteur REVE : ne s'arrête plus sur une lecture vide
 
 - Constat : la chaîne horaire du registre espagnol s'est arrêtée à 04:38 UTC (et de 22:56 à 02:25). Une lecture planifiée sans aucun appel (quota fermé) s'était glissée entre la lecture attendue et la suivante ; le minuteur refusait le successeur. Comme il réveille aussi la liste des lieux et Electroverse hors de France, tout attendait le prochain déclenchement GitHub.
