@@ -217,6 +217,39 @@ class Daily(unittest.TestCase):
                 read(third)
         self.assertFalse(z.CODE.fullmatch("FROTHEIZIG10911") or z.CODE.fullmatch("FRIZFEFAST11"))
 
+    def test_izivia_map_ways_of_writing_a_price(self):
+        leaf = lambda kind, *texts, **more: {"itemType": kind, "structureType": "leaf", "rawPricingInfos": list(texts), **more}
+        charger = lambda names, text: leaf("charging_station", text, chargingStationNames=names)
+        node = lambda *chargers, named="": {"itemType": "subscription", "structureType": "node", "subscriptionNames": named, "chargingStations": list(chargers)}
+        kinds = [node(charger(["9", "8"], "0,54€/kWh"), charger(["7"], "0,35€/kWh"))]
+        self.assertEqual(z.words(kinds), ([], [[["7"], ["0,35€/kWh"]], [["8", "9"], ["0,54€/kWh"]]]))
+        self.assertEqual(z.words([leaf("charging_location", "0,5€/kWh")] + kinds), (["0,5€/kWh"], []))
+        passes = [leaf("subscription", "0,4€/kWh", subscriptionNames="ACCESS, Abonnement Standard"), leaf("subscription", "0,1€/kWh", subscriptionNames="Mulhouse")]
+        self.assertEqual(z.words(passes), (["0,4€/kWh"], []))
+        self.assertEqual(z.words(passes[1:]), ([], []))
+        self.assertEqual(z.words([node(charger(["7"], "0,1€/kWh"), named="Mulhouse")]), ([], []))
+        self.assertEqual(z.words([node({"itemType": "charging_connector", "structureType": "leaf"})]), ([], []))
+        self.assertEqual(z.words([]), z.words(None))
+
+    def test_izivia_map_reads_silent_places_again_once(self):
+        rows = [{"id_pdc_itinerance": f"FR*IGF*E*FRAI*{n}*1", "coordonneesXY": f"[{2 + (n - 1000) / 50}, 47.0]"} for n in range(1000, 2000)]
+        asked = []
+
+        def request(path, method="GET", body=None):
+            asked.append(path)
+            if "pricing-info-items" in path:
+                return 200, [{"itemType": "subscription", "structureType": "leaf", "subscriptionNames": "ACCESS", "rawPricingInfos": ["0,4€/kWh"]}]
+            return 200, {"name": "GF", "legacyId": f"FR*SOD*P*FRAI*{path.split('/')[1][1:]}*_*_*_"}
+        now, at = d.iso(), lambda n: f"47.0,{2 + (n - 1000) / 50}"
+        before = {"mapAt": now, "done": {at(n): now for n in range(1000, 2000)}, "near": {at(n): [[f"m{n}", 47.0, 2 + (n - 1000) / 50]] for n in (1000, 1001)},
+                  "places": [{"id": f"m{n}", "family": "FRAI", "number": str(n), "name": "GF", "lat": 47.0, "lon": 2 + (n - 1000) / 50, "texts": t, "at": now} for n, t in ((1000, ["0,5€/kWh"]), (1001, []))]}
+        with mock.patch.object(z, "request", request):
+            after, _ = z.collect(d.Stop, d.iso, rows, d.spot, d.key, before)
+            self.assertEqual(([p["texts"] for p in after["places"]], {p.split("/")[1] for p in asked}), ([["0,5€/kWh"], ["0,4€/kWh"]], {"m1001"}))
+            asked.clear()
+            z.collect(d.Stop, d.iso, rows, d.spot, d.key, after)
+        self.assertEqual(asked, [])
+
     def test_izivia_map_reads_a_crowded_square_again_in_four(self):
         from unittest.mock import patch
         import izivia_map_weekly as w
