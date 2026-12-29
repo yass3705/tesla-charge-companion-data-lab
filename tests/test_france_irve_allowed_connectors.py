@@ -34,6 +34,14 @@ assert hours("08:00-23:59") == week(range(7), ("08:00", "24:00")) and hours("06:
 assert hours("Fr 22:00-02:00") == [[5, "22:00", "24:00"], [6, "00:00", "02:00"]], "past midnight"
 assert hours("Sa 20:00-01:00") == [[0, "00:00", "01:00"], [6, "20:00", "24:00"]] and hours("Fr-Mo 10:00-12:00") == week([0, 1, 5, 6], ("10:00", "12:00"))
 assert hours("Mo,We 08:00-12:00,14:00-18:00; PH off; Su off") == week([1, 3], ("08:00", "12:00"), ("14:00", "18:00"))
+right = hours("Mo-Sa 08:30-20:00,Su 08:30-12:15")
+late = hours("Mo 08:30-12:15,Tu-Su 08:30-20:00")
+assert mod.lidl_week("FRLDLPLFR3148EVCP", late) == right == mod.lidl_week("FRLDLPLFR3239EVCP", right), "Lidl writes its days one day late"
+assert mod.lidl_week("FRLDLX", hours("Tu-Su 08:30-19:30")) == hours("Mo-Sa 08:30-19:30"), "closed Sunday"
+for kept in (late, hours("Tu-Su 08:30-19:30")):
+    assert mod.lidl_week("FRABCP1", kept) == kept, "nobody else"
+for kept in (whole, 0, hours("08:30-20:00"), hours("Mo 08:30-12:15,Tu-Sa 08:30-20:00"), hours("Mo 14:00-20:00,Tu-Su 08:30-20:00")):
+    assert mod.lidl_week("FRLDLX", kept) == kept, "another shape is left alone"
 for unclear in ("", None, "Mo 07:00-19:00, Su 00:00-00:00", "horaires du magasin", "Mo-Fr", "Mo-Fr 8-19", "Mo 25:00-26:00", "Mo 08:00-12:00 sur rendez-vous", "week 1-10 Mo 08:00-12:00"):
     assert hours(unclear) == 0, unclear
 print("PASS TCC national IRVE connector scope: EF, Type2, CCS only")

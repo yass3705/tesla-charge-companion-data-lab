@@ -172,6 +172,19 @@ def hours_value(raw):
     return rows or 0
 
 
+def lidl_week(station_id, hours):
+    """Lidl's own days. Its register rows of November 2026 are written one day late: the Sunday morning on Monday, a whole
+    Sunday, a closed Sunday on Monday. Only that shape is moved back; the older rows, short on Sunday, are right."""
+    if not station_id.startswith("FRLDL") or not hours:
+        return hours
+    days = {day: [span[1:] for span in hours if span[0] == day] for day in range(7)}
+    ordinary = days[2]
+    if ordinary and all(days[day] == ordinary for day in (0, 3, 4, 5, 6)) and (not days[1] or (len(days[1]) == 1 == len(ordinary)
+            and days[1][0][0] == ordinary[0][0] and days[1][0][1] <= "13:00" < ordinary[0][1])):
+        return [[day, *span] for day in range(7) for span in days[(day + 1) % 7]]
+    return hours
+
+
 def stable_gzip(path, payload):
     path.parent.mkdir(parents=True, exist_ok=True)
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -274,7 +287,7 @@ def main():
             groups.append([f"irve-{ordinal}-{kind.lower()}-{suffix}", label, kind, kw, len(ids), [], sorted(ids)])
         # Plugs of one station with different hours: the station has no hours of its own.
         read = [hours_value(text) for text in station["hours"] if text]
-        hours = read[0] if read and all(h == read[0] for h in read) else 0
+        hours = lidl_week(station["id"], read[0]) if read and all(h == read[0] for h in read) else 0
         opening_counts["24/7" if hours == WHOLE_WEEK else "limited" if hours else "not read" if read else "not said"] += 1
         if read and not hours:
             unread.update(text for text in station["hours"] if text and not hours_value(text))
