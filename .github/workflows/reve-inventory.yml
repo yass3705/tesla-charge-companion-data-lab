@@ -30,6 +30,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/test_reve_inventory.py
       - name: Read what this hour allows
+        id: read
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -42,4 +43,13 @@ jobs:
           name: tcc-reve-inventory
           path: ${{ runner.temp }}/inventory
           if-no-files-found: ignore
+          retention-days: 30
+      # What Production reads: a whole pass, never one under way.
+      - name: Hand over the finished pass
+        if: steps.read.outputs.finished == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: tcc-reve-inventory-complete
+          path: ${{ runner.temp }}/inventory
+          if-no-files-found: error
           retention-days: 30

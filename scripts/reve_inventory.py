@@ -104,6 +104,9 @@ def main():
     (out / "places.json.gz").write_bytes(gzip.compress(json.dumps(places, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0))
     print(json.dumps({**{k: state[k] for k in ("startedAt", "finishedAt", "queue", "page", "pages", "stop")},
                       "requests": len(state["requests"]), "places": len(places), "new": len(places) - before}))
+    if state["finishedAt"] and os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as answers:
+            print("finished=true", file=answers)
     if places and before == 0:
         print("sample", json.dumps(next(iter(places.values())), ensure_ascii=False)[:2500])
     return 0
