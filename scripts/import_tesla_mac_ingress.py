@@ -88,7 +88,6 @@ def validate(ready, raw, prior, previous_raw):
         "sourcePublishedAt": ready["sourcePublishedAt"],
         "lot": ready["lot"], "updaterRunId": run_id,
         "countryDates": dates, "countriesUpdated": ready["countriesUpdated"],
-        "sucComparison": ready.get("sucComparison", "unavailable"),
         "provenance": ready["provenance"],
     }
     return manifest
