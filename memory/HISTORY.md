@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Carte IZIVIA : Q-Park, IKEA, Unibail et Système U ont leurs prix
+
+- Lecture complète de la carte (1 404 stations, sans demande de ralentir), puis lecteur de phrases étendu (Production #405, publication 52519754435) : 2 281 → 6 155 prises, aucune perdue, aucun prix déjà servi modifié.
+- Pas de changement du moteur : forfait de nuit écrit avec `minimumSessionEur`, ce qui empêche aussi de découper une charge à cheval sur deux périodes. Un « 2€/h » seul reste sans prix : rien ne dit s'il compte la charge ou le temps branché.
+
 ## 2026-12-29 — Noms affichés en ligne ; prix Endesa masqués ; horaires français visibles
 
 - Page des noms lisibles en ligne à 10:43 UTC (Production #402, déploiement 52503427985, contrôle du site 52503706774).
