@@ -5,6 +5,12 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Noms affichés en ligne ; prix Endesa masqués ; horaires français visibles
+
+- Page des noms lisibles en ligne à 10:43 UTC (Production #402, déploiement 52503427985, contrôle du site 52503706774).
+- 501 prises Endesa à 0,1089 €/kWh masquées après accord de Yassine (Production #403, publication 52504203534) : prix contredit par la grille officielle. Ne pas généraliser aux autres prix bas : mairies et petits exploitants peuvent vraiment les pratiquer.
+- Horaires français publiés avec le registre du 29/12 (52494109405) : 2 712 stations avec des horaires limités. Contrôle : 23 magasins Lidl avaient un lundi court et un dimanche complet. Erreur du registre, prouvée par les horaires publics de Saint-Cyr-l'École et Tourcoing ; corrigée par `lidl_week`, limité à cette forme et à Lidl.
+
 ## 2026-12-29 — Espagne : liste des lieux renouvelée, EDP a ses prix ; noms affichés revus
 
 - **Espagne en ligne** (données) : lecture complète finie à 09:13 UTC, publication [52489402945](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52489402945) à 09:18, puis Zunder 52489730231, cartes officielles 52489888545, Electra 52490494810. 6 378 codes ajoutés, 3 935 partis, 5 443 prix ajoutés (EDP 1 174, Eranovum 887, Endesa 775, Iberdrola 559). Vérifié dans les fichiers publiés (`14e975e0`) : EDP 1 188 points avec prix direct sur 1 236 ; 11 313 stations avec horaires, dont 1 816 pas toujours ouvertes.
