@@ -151,8 +151,14 @@ def follow(places, before, stations, today):
     for p in places:
         old = before.get(p["place"])
         changed = max(filter(None, [p["since"], (old or {}).get("changedOn"), today if old and old["mark"] != p["mark"] else None]), default=None)
-        after[p["place"]] = {"mark": p["mark"], "changedOn": changed, "station": nearest(p, stations), "name": p["name"]}
+        first = old["firstSeen"] if old else today if before else p["since"]
+        after[p["place"]] = {"mark": p["mark"], "changedOn": changed, "firstSeen": first, "station": nearest(p, stations), "name": p["name"]}
     return after
+
+
+def usual(days):
+    """The day most places changed; the latest one when several weigh the same."""
+    return max(collections.Counter(days).items(), key=lambda x: (x[1], x[0]), default=(None,))[0]
 
 
 def decide(state, dates, stations):
@@ -167,13 +173,13 @@ def decide(state, dates, stations):
         if country in state:
             changed = [p for p in state[country].values() if (p["changedOn"] or "") > read]
             row["stationIds"] = sorted({p["station"] for p in changed if p["station"]})
-            row["newPlaces"] = sorted(p["name"] or k for k, p in state[country].items() if not p["station"])
-            row["changedOn"] = max((p["changedOn"] for p in changed), default=None)
+            row["newPlaces"] = sorted(p["name"] or k for k, p in state[country].items() if not p["station"] and (p["firstSeen"] or "") > read)  # Otherwise the Mac has already looked: Tesla does not list it.
+            row["changedOn"] = usual(p["changedOn"] for p in changed)
             row["scope"] = "all" if share.get(country, 0) >= WAVE else "stations" if row["stationIds"] or row["newPlaces"] else "none"
         else:
             seen = [c for c, s in share.items() if s >= WAVE]
             if seen:
-                row.update(scope="all", because=sorted(seen), changedOn=max(d for c in seen for d in waves[c]))
+                row.update(scope="all", because=sorted(seen), changedOn=usual(d for c in seen for d in waves[c] if d > read))
         if row["scope"] == "all":
             row["stationIds"] = []
         out[country] = row
@@ -189,7 +195,7 @@ def report(result):
             what = f"**Tout le pays** ({r['stationCount']} stations)"
             why = f"Prix officiels changés le {french(r['changedOn'])}" + (" en " + " et en ".join(NAMES[c] if c != "NL" else "Hollande" for c in r["because"]) if r.get("because") else "")
         elif r["scope"] == "stations":
-            what = f"**{len(r['stationIds'])} station(s)**" + (f" et {len(r['newPlaces'])} lieu(x) absent(s) de TCC" if r["newPlaces"] else "")
+            what = " et ".join(filter(None, [r["stationIds"] and f"**{len(r['stationIds'])} station(s)**", r["newPlaces"] and f"**{len(r['newPlaces'])} nouveau(x) lieu(x)**"]))
             why = f"Prix officiels changés le {french(r['changedOn'])}" if r["stationIds"] else "Nouveau lieu dans la liste officielle"
         else:
             what, why = "Rien", "Aucun changement signalé"

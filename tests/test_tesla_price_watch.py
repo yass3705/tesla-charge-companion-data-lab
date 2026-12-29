@@ -65,9 +65,13 @@ class Watch(unittest.TestCase):
         self.assertIn("Espagne | 08/10/2026 | **Tout le pays**", watch.report({"countries": out, "sources": {}}))
 
     def test_a_place_unknown_to_tcc_is_named(self):
-        rows = places(2, "2026-11-05"); rows[1]["lat"] = 60
-        out = watch.decide({"FR": watch.follow(rows, {}, stations("FR", 2), "2026-12-29")}, {"FR": "2026-12-15"}, stations("FR", 2))
-        self.assertEqual((out["FR"]["scope"], out["FR"]["newPlaces"]), ("stations", ["Lieu 1"]))
+        S = stations("FR", 2); rows = places(3, "2026-11-05"); rows[1]["lat"] = rows[2]["lat"] = 60
+        first = watch.follow(rows[:2], {}, S, "2026-12-29")  # there before the last reading: Tesla does not list it
+        self.assertEqual(watch.decide({"FR": first}, {"FR": "2026-12-15"}, S)["FR"]["scope"], "none")
+        second = watch.follow(rows, first, S, "2027-01-02")
+        out = watch.decide({"FR": second}, {"FR": "2026-12-15"}, S)
+        self.assertEqual((out["FR"]["scope"], out["FR"]["newPlaces"]), ("stations", ["Lieu 2"]))
+        self.assertEqual(watch.decide({"FR": second}, {"FR": "2027-01-03"}, S)["FR"]["scope"], "none")
 
 
 if __name__ == "__main__":
