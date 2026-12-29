@@ -14,7 +14,6 @@ def main():
  tesla=read('tesla-global-inventory-latest.json')
  tesla_pilot=read('tesla-global-pricing-pilot-latest.json')
  tesla_deep=read('tesla-complete-config-pricing-audit-latest.json')
- selection=read('tesla-source-selection-audit-latest.json')
  if not all(x.get('pass') for x in tesla_deep['checks']):raise SystemExit('Tesla full-configuration checks failed')
  duration_candidate=read('france-after-minutes-candidate-latest.json')
  if duration_candidate['status']!='staging_checks_pass':raise SystemExit('Unvalidated duration-fee candidate')
@@ -24,8 +23,7 @@ def main():
         'france-runtime-offer-fixtures.json','france-runtime-offers-inventory.json','france-pricing-pilot-latest.json',
         'tesla-global-inventory-latest.json','tesla-global-real-rule-fixtures.json',
         'tesla-global-pricing-pilot-latest.json','france-after-minutes-candidate-latest.json',
-        'tesla-global-complete-config-fixtures.json','tesla-complete-config-pricing-audit-latest.json',
-        'tesla-source-selection-audit-latest.json','tesla-source-selection-station-detail-latest.json']
+        'tesla-global-complete-config-fixtures.json','tesla-complete-config-pricing-audit-latest.json']
  for f in files:
   if not (OUT/f).is_file():raise SystemExit('Missing '+f)
  timestamp=dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H-%M-%SZ')
@@ -46,9 +44,6 @@ def main():
   'teslaCompleteConfigurationAudit':{'configurations':tesla_deep['fixtureConfigurations'],
     'countries':tesla_deep['byCountry'],'reasons':tesla_deep['reasons']},
   'teslaLegacyLastUpdatedAge_NOT_PRICE_OBSERVATION':{k:v.get('legacyLastUpdatedAgeBuckets_NOT_OBSERVATION',{}) for k,v in tesla['countries'].items()},
-  'teslaFreshnessSelection':{'stationCount':selection['macStationsAudited'],
-       'byCountry':selection['countries'],'unmatchedSuCRecords':selection['unmatchedSuCRecords'],
-       'policy':(selection.get('sourceSelectionPolicy') or selection['policy'])},
   'teslaTimeScopeAudit':{k:v.get('timeScopeAudit',{}) for k,v in tesla['countries'].items()},
   'franceOverlayOfferRows':{
     k:v for k,v in global_data['franceRealOfferRows'].items() if '/offer_rows' in k},

@@ -22,7 +22,7 @@ def ready(raw, run, date):
             "stationCount": len(json.loads(raw)), "sourcePublishedAt": date + "T12:00:00Z",
             "lot": "representative-historic", "updaterRunId": run,
             "countryDates": {code: date for code in ("BE", "CH", "DE", "ES", "FR", "GB", "IT", "LU", "MA", "NL", "PT")},
-            "countriesUpdated": ["DE"], "provenance": "historic Mac-published bytes", "sucComparison": "unavailable"}
+            "countriesUpdated": ["DE"], "provenance": "historic Mac-published bytes"}
 
 
 class ImportTest(unittest.TestCase):
