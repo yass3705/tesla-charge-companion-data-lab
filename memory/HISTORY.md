@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Carte IZIVIA : prix par borne et par type de pass
+
+- **Question de Yassine** : pourquoi « IZIVIA MAX - Grand Frais - Laxou » n'a pas de tarif direct. Le lecteur ne prenait que le prix valable pour tout le lieu ; la carte écrit un prix par borne quand les puissances diffèrent, et un prix par type de pass à Mulhouse et Limoges. 332 lieux passaient pour muets.
+- **Lecture** ([#594](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/594)) : les trois écritures sont lues, jamais un prix réservé aux abonnés ; une quatrième serait comptée à part. Run [52626451622](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52626451622) : 92 lieux par borne, 5 lieux restent sans prix.
+- **Attribution** ([Production #409](https://github.com/yass3705/tesla-charge-companion-production/pull/409)) : la carte nomme les bornes par un numéro absent du registre ; le prix va à une puissance seulement sur preuve. Toutes les stations Grand Frais au nombre de bornes inégal donnent 0,54 € en 150 kW et 0,35 € en 22 kW.
+- **Publié et vérifié** : run [52628540046](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/52628540046), révision `96aeb776` : 6 155 → 7 153 prises (304 stations gagnent un prix), aucun prix perdu ni modifié. Visite du site réussie avec Laxou.
+- **Reste** : [Production #410](https://github.com/yass3705/tesla-charge-companion-production/pull/410) ajoute environ 40 prises ; elles seront publiées avec la prochaine lecture, celle du 30/12 à 01:13 UTC.
+
 ## 2026-12-29 — Tesla : alerte quotidienne en service, lecture rapide prête pour l'essai belge
 
 - **Accord de Yassine** : « Oui pour tout, commence l'essai sur la Belgique ».
