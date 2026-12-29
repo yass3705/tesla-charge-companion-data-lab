@@ -5,6 +5,17 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Tesla : recherche de sources pour raccourcir la lecture du Mac
+
+- **Demande de Yassine** : aller plus vite que l'ouverture de chaque page (environ 7 h pour la France). Recherche et essais en lecture seule, runs [52587183009](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52587183009) et [52587589906](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/52587589906). Rien de branché.
+- **Prix officiels Tesla, avec horaires et date de changement** : France, fichier QualiCharge déjà lu chaque jour (273 stations sur 284, prise par prise) ; Allemagne, Mobilithek `AFIR-recharging-stat-Tesla`, licence CC0 (offre 953828817873125376, 335 stations) ; Pays-Bas, NDW, `party_id` TSL (56 stations). Espagne : prix Tesla dans REVE, sans date relevée. Rien pour la Belgique (lecture du 30/09) ni la Suisse ; Italie et Royaume-Uni : aucun prix public trouvé.
+- **C'est le prix des autres voitures, pas celui des propriétaires de Tesla** : jamais égal au prix lu par le Mac. Le rapport varie de 0,68 à 0,76 selon la station : ne pas en déduire un prix.
+- **Il signale les changements** : relevé SuC du 9/10, les deux prix changent le même jour dans environ 98 % des stations, mêmes horaires dans 1 177 sur 1 178. France depuis le 9/10 : 264 stations signalées, 245 avec un prix propriétaire changé ; 7 changements non signalés sur 252, presque tous d'un ou deux centimes.
+- **Les changements arrivent par vagues** : 24/09 le même jour dans dix pays, puis 05/11 (268 listes françaises, 206 allemandes sur 208) ; une seule liste française depuis.
+- **SuC Tracker** : lecture arrêtée le 28/10 avec les anciens workflows, dernier relevé 09/10. Le fichier est maintenant chiffré et la page Imprint demande une autorisation pour réutiliser les données : ne pas contourner.
+- **À corriger** : prix Tesla servis en Allemagne, Espagne, Italie, Royaume-Uni et Suisse lus du 8 au 10/10, donc avant la vague du 05/11.
+- tesla.com : `robots.txt` demande 10 s entre deux pages ; ses conditions interdisent l'extraction de données. L'API officielle ne donne que l'historique de charge du compte.
+
 ## 2026-12-29 — Carte IZIVIA : Q-Park, IKEA, Unibail et Système U ont leurs prix
 
 - Lecture complète de la carte (1 404 stations, sans demande de ralentir), puis lecteur de phrases étendu (Production #405, publication 52519754435) : 2 281 → 6 155 prises, aucune perdue, aucun prix déjà servi modifié.
