@@ -1,0 +1,93 @@
+name: Tesla prices, what the Mac must read again
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/tesla-price-watch.yml"
+      - "scripts/tesla_price_watch.py"
+      - "tests/test_tesla_price_watch.py"
+  push:
+    branches: [main]
+    paths: ["data/tesla/mac/last-good.json"]
+  schedule:
+    - cron: "23 5 * * *"
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: tesla-price-watch-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_tesla_price_watch.py -v
+      # The real official files, without writing anything.
+      - run: python3 scripts/tesla_price_watch.py --out preview
+  watch:
+    if: github.event_name != 'pull_request' && github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: "Tesla : prix à relire avec le Mac"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - name: Read the official files and keep the answer
+        id: read
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          F=data/tesla/price-watch
+          need() { jq -S '[.countries|to_entries[]|select(.value.scope!="none")|{key,scope:.value.scope,ids:.value.stationIds,new:.value.newPlaces,on:.value.changedOn}]' "$1" 2>/dev/null || echo none; }
+          need $F/latest.json > "$RUNNER_TEMP/before"
+          # An unreadable file keeps its last state; the job ends red after publishing the rest.
+          code=0; python3 scripts/tesla_price_watch.py || code=$?
+          [ -s $F/latest.json ] || exit 1
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          need $F/latest.json > "$RUNNER_TEMP/after"
+          if cmp -s "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; then echo changed=false; else echo changed=true; fi >> "$GITHUB_OUTPUT"
+          cat $F/alert.md >> "$GITHUB_STEP_SUMMARY"
+          git add $F
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          python3 scripts/public_safety_check.py $F
+          git commit -qm 'data(tesla): official days of price change'
+          for attempt in 1 2 3; do
+            git push -q origin HEAD:main && exit 0
+            git pull -q --rebase origin main
+          done
+          exit 1
+      - name: Tell the owner
+        shell: bash
+        run: |
+          set -euo pipefail
+          R=repos/$GITHUB_REPOSITORY; F=data/tesla/price-watch
+          N=$(gh api "$R/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" | jq -r --arg t "$TITLE" '[.[]|select(.title==$t and .pull_request==null)][0].number // empty')
+          if [ -z "$N" ]; then
+            [ "$(cat "$RUNNER_TEMP/after")" != "[]" ] || exit 0
+            { cat $F/alert.md; echo; echo "@yass3705 : cette fiche se met à jour seule chaque jour ; un commentaire est ajouté quand la liste change."; } > "$RUNNER_TEMP/body"
+            gh api "$R/issues" -f title="$TITLE" -F body=@"$RUNNER_TEMP/body" -q .html_url
+          else
+            { cat $F/alert.md; echo; echo "Cette fiche se met à jour seule chaque jour ; un commentaire est ajouté quand la liste change."; } > "$RUNNER_TEMP/body"
+            gh api -X PATCH "$R/issues/$N" -F body=@"$RUNNER_TEMP/body" -q .html_url
+            if [ "${{ steps.read.outputs.changed }}" = true ]; then
+              { echo "@yass3705 : la liste a changé."; echo; cat $F/alert.md; } > "$RUNNER_TEMP/body"
+              gh api "$R/issues/$N/comments" -F body=@"$RUNNER_TEMP/body" -q .html_url
+            fi
+          fi
+      - name: An official file was unreadable
+        if: steps.read.outputs.code != '0'
+        run: exit 1
