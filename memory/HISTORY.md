@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-29 — Minuteur REVE : ne s'arrête plus sur une lecture vide
+
+- Constat : la chaîne horaire du registre espagnol s'est arrêtée à 04:38 UTC (et de 22:56 à 02:25). Une lecture planifiée sans aucun appel (quota fermé) s'était glissée entre la lecture attendue et la suivante ; le minuteur refusait le successeur. Comme il réveille aussi la liste des lieux et Electroverse hors de France, tout attendait le prochain déclenchement GitHub.
+- `successor` (`scripts/reve_chain.py`) suit maintenant la chaîne des reçus, chaque lecture vide étant prouvée identique à la précédente ; sinon refus, comme avant. Test avec contrôles négatifs. Chaîne relancée à la main à 07:03 UTC.
+
 ## 2026-12-28 — Recherche des deux côtés d'une frontière en ligne
 
 - **Accord de Yassine**, page en ligne à 23:42 UTC : déploiement 52410517565, contrôle du site 52410675571 (Genève, Annemasse, Tarifa, Strasbourg, Bâle, Luxembourg, Monaco), aucune donnée manquante.

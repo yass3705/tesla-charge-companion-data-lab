@@ -121,6 +121,26 @@ class ChainTests(unittest.TestCase):
         with patch.dict(new, {"status": "in_progress"}):
             self.assertIsNone(successor(99, runs=read, report=verify))
 
+    def test_successor_through_a_reading_that_found_the_quota_closed(self):
+        # 29 December 2026: a scheduled reading without any call stood between the timer's parent and its child.
+        old, idle, new = ({"id": i, "status": "completed", "conclusion": "success"} for i in (99, 100, 101))
+        state = {"complete": False, "tariffPagesCollected": [1], "statusPagesCollected": [1]}
+        stores = {"tariffs": "aaa", "status": "bbb"}
+        r0 = {"generation": "g0", "state": "partial", "cycleId": 10}
+        r1 = {"generation": "g1", "state": "partial", "cycleId": 10, "parentRunId": 99, "parentGeneration": "g0"}
+        r2 = {"generation": "g2", "state": "partial", "cycleId": 10, "parentRunId": 100, "parentGeneration": "g1"}
+        l1 = {"requestsSucceeded": 0, "requestsAttempted": 0, "requests": [], "mode": "collect",
+              "note": "Waiting for REVE Retry-After or hourly quota", "stateAfter": dict(state), "_verifiedStoreDigests": dict(stores)}
+        l2 = {"requestsSucceeded": 5, "stateAfter": dict(state, tariffPagesCollected=[1, 2])}
+        proof = {99: (r0, {"requestsSucceeded": 5, "stateAfter": state, "_verifiedStoreDigests": stores}), 100: (r1, l1), 101: (r2, l2)}
+        find = lambda: successor(99, runs=lambda: [new, idle, old], report=lambda r: proof[r["id"]])
+        self.assertEqual(find(), 101)
+        for row, key, value in ((r2, "parentGeneration", "other"), (r1, "parentGeneration", "other"), (r1, "parentRunId", 98),
+                                (l1, "requestsAttempted", 1), (l1, "_verifiedStoreDigests", {"tariffs": "x", "status": "bbb"}),
+                                (idle, "status", "in_progress")):
+            with self.subTest(key=key), patch.dict(row, {key: value}):
+                self.assertIsNone(find())
+
     def test_cycle_boundary(self):
         from reve_cycle_lifecycle import START_PARENT, START_GENERATION
         after = {"id": 123, "status": "completed", "conclusion": "success"}

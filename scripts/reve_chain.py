@@ -83,9 +83,21 @@ def successor(parent, *, runs=visible_runs, report=report_for, job_ok=reve_job_s
         return None
     receipt, log = report(after)
     before, old_log = report(prior)
+    # A reading that found the quota closed may stand between the two: it called nothing and hands the
+    # same pages on. Each one is proved, or the child is refused.
+    link = receipt
+    for i, row in enumerate(history[1:], 1):
+        if link.get("parentRunId") == parent:
+            break
+        if row["id"] != link.get("parentRunId") or row["status"] != "completed" or not job_ok(row):
+            return None
+        middle, middle_log = report(row)
+        if link.get("parentGeneration") != middle["generation"] or not inherited_wait(history[i:], middle, middle_log, report, job_ok):
+            return None
+        link = middle
     if not (receipt["state"] == "partial" and log["requestsSucceeded"] > 0 and
-            receipt.get("parentRunId") == parent and
-            receipt.get("parentGeneration") == before["generation"]):
+            link.get("parentRunId") == parent and
+            link.get("parentGeneration") == before["generation"]):
         return None
     newer = log["stateAfter"]
     older = old_log["stateAfter"]
