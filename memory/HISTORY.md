@@ -5,6 +5,10 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-28 — Recherche des deux côtés d'une frontière en ligne
+
+- **Accord de Yassine**, page en ligne à 23:42 UTC : déploiement 52410517565, contrôle du site 52410675571 (Genève, Annemasse, Tarifa, Strasbourg, Bâle, Luxembourg, Monaco), aucune donnée manquante.
+
 ## 2026-12-28 — Monnaies en ligne ; recherche des deux côtés d'une frontière prête
 
 - **Accord de Yassine** : mettre en ligne la page des monnaies, puis préparer la recherche transfrontalière.
