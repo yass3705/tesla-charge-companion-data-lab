@@ -40,6 +40,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       next: ${{ steps.lots.outputs.next }}
+      wait: ${{ steps.lots.outputs.wait }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -87,10 +88,11 @@ jobs:
     needs: collect
     if: needs.collect.outputs.next == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 70
     permissions: {actions: write}
     steps:
-      # The usual pause between two lots.
-      - run: sleep 120 && gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ev-abroad.yml/dispatches" -f ref=main
+      # The usual two minutes between two lots, or the end of the pause that follows a lost connection.
+      - run: sleep "$WAIT" && gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ev-abroad.yml/dispatches" -f ref=main
         env:
+          WAIT: ${{ needs.collect.outputs.wait }}
           GH_TOKEN: ${{ github.token }}

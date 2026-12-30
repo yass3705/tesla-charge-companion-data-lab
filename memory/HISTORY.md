@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-30 — Electroverse : France finie, reprise plus rapide après une coupure
+
+- **France** : `fr-live-national-20261228-01` finie à 04:44 UTC, 41 155 sites lus sur 41 297, passe complémentaire comprise (3 414 sites repris en cinq heures, 142 sans réponse exploitable).
+- **Suisse** : reprise seule à 05:46 UTC, 2 695 → 4 212 sites sur 5 500 à 07:43. Constat : deux requêtes restées sans réponse 45 secondes ont chacune demandé une pause de 15 minutes, mais la chaîne attendait ensuite le réveil horaire, soit une heure ou plus perdue à chaque fois.
+- **Correctif** : `handover` dans `scripts/ev_abroad.mjs` et le relais de `ev-abroad.yml` attendent la fin exacte de la pause, une heure au plus, puis repartent. Pauses, cadence et arrêt sur refus inchangés. 14 tests sur 14.
+- **Essai Tesla belge** : reporté au 31/12 à la demande de Yassine ; l'ancienne demande est annulée.
+
 ## 2026-12-29 — Carte IZIVIA : prix par borne et par type de pass
 
 - **Question de Yassine** : pourquoi « IZIVIA MAX - Grand Frais - Laxou » n'a pas de tarif direct. Le lecteur ne prenait que le prix valable pour tout le lieu ; la carte écrit un prix par borne quand les puissances diffèrent, et un prix par type de pass à Mulhouse et Limoges. 332 lieux passaient pour muets.
