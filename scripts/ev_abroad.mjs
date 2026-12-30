@@ -104,6 +104,10 @@ export function choose(readings,config,now){
   const age=c=>last.get(c)?.startedAt??0,country=[...config.countries].sort((a,b)=>age(a)-age(b))[0];
   return{kind:'start',country,since:age(country)};
 }
+// What the workflow does after a run: hand over at once, or at the end of a pause of an hour at most. A longer pause, a review
+// or France's turn is left to the hourly wake-up. The pause itself is never shortened.
+export const handover=(end,now)=>['relay','finished'].includes(end.kind)?{next:true,wait:120}:
+  end.kind==='wait'&&end.until-now<=36e5?{next:true,wait:Math.max(120,Math.ceil((end.until-now)/1e3)+30)}:{next:false,wait:0};
 // France takes its place in the same line: its turn comes when no reading is open and none is older than its own.
 // What France does decides first: its work, a refusal of its access or a pause asked during it holds the others.
 export const besideFrance=(france,other)=>['busy','start','collect'].includes(france.kind)?{kind:'france',france:france.kind}:
@@ -222,7 +226,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
       // Fifty minutes at most, and France never waits longer than one lot.
       const end=await work({state,book,stations,ask,collectMixed,config,run,until:now+45*6e4,yields:french}),s=end.state;
       console.log(JSON.stringify({kind:end.kind,reason:end.reason,until:end.until,reading,selected:s.selected,done:s.done,left:s.queue.length,reports:s.reports.length,lots:s.lots,calls:ask.state().calls}));
-      if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,`next=${['relay','finished'].includes(end.kind)}\n`);
+      const {next,wait}=handover(end,Date.now());
+      if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,`next=${next}\nwait=${wait}\n`);
     }finally{book.close();}
   }
 }

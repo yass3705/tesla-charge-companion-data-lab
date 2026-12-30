@@ -119,3 +119,10 @@ test('a run that vanishes keeps its sites; three times asks for a review',()=>{
   s=ev.resumed(s);assert.equal(s.stop,null);assert.deepEqual(s.queue,['1']);
   s=ev.resumed({...s,claim:{}});s=ev.resumed({...s,claim:{}});assert.equal(s.stop,'lost_lots');
 });
+test('after a lost connection the chain comes back when the pause ends, never earlier',()=>{
+  assert.deepEqual(ev.handover({kind:'relay'},T0),{next:true,wait:120});
+  assert.deepEqual(ev.handover({kind:'finished'},T0),{next:true,wait:120});
+  assert.deepEqual(ev.handover({kind:'wait',until:T0+9e5},T0),{next:true,wait:930});
+  assert.deepEqual(ev.handover({kind:'wait',until:T0+36e5},T0),{next:true,wait:3630});
+  for(const end of [{kind:'wait',until:T0+144e5},{kind:'review',reason:'access'},{kind:'stopped'},{kind:'france'}])assert.equal(ev.handover(end,T0).next,false);
+});
