@@ -1,0 +1,47 @@
+name: Daily readings, each at its hour
+# Woken every hour by the REVE chain and at each end of an Electroverse pass; the schedule is only the fallback.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - "config/daily_readings.json"
+      - "scripts/daily_readings.py"
+      - "tests/test_daily_readings.py"
+  schedule:
+    - cron: "9 * * * *"
+  workflow_run:
+    workflows: [Electroverse outside France]
+    types: [completed]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: daily-readings-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --break-system-packages --disable-pip-version-check -q PyYAML
+      - run: python3 tests/test_daily_readings.py -v
+  start:
+    if: github.repository_id == '1339783323' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {contents: read, actions: write}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            config
+      - run: python3 scripts/daily_readings.py --start
+        env:
+          GH_TOKEN: ${{ github.token }}

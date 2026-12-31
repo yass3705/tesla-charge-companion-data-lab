@@ -8,11 +8,12 @@ on:
       - "scripts/swiss_nap_ocpi.py"
       - "tests/test_german_nap_ocpi.py"
       - "tests/test_german_mobilithek_feeds.py"
-  schedule:
-    - cron: "8 4 * * *"
-    # Goes on with a reading the service interrupted; does nothing when today's is complete.
-    - cron: "52 9 * * *"
   workflow_dispatch:
+    inputs:
+      slot:
+        description: Hour of the timer (daily-readings.yml); leave empty by hand
+        type: string
+        default: ''
 permissions: {}
 concurrency:
   group: german-national-ocpi-${{ github.ref }}
@@ -45,7 +46,7 @@ jobs:
         id: earlier
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event.schedule }}
+          EVENT: ${{ inputs.slot }}
         run: |
           set -euo pipefail
           newest() {

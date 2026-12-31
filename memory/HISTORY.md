@@ -5,6 +5,12 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Lectures quotidiennes lancées par la chaîne continue
+- Mesure du 28 au 31/12 : 39 départs quotidiens avec 3 h 30 à 10 h 45 de retard (médiane 7 h 50) ; 279 départs sur environ 6 900 prévus pour les tâches horaires ou plus fréquentes.
+- Nouvelle tâche `daily-readings.yml` : 24 groupes de lectures, chacun une fois par jour à son heure. Horaires propres retirés de ces lectures, départ à la main toujours refusé là où il l'était (Qwello, Wirelane, lecteurs figés).
+- Test `tests/test_daily_readings.py` : pour chaque heure, le départ par la tâche ouvre exactement les mêmes lectures que l'ancien horaire.
+- Tâches prévues plusieurs fois par heure : une fois par heure (16 dans Production, 5 dans le Data Lab).
+
 ## 2026-12-31 — Contrôle des tâches programmées du 28 au 31/12
 - Environ 2 700 exécutions relues dans les trois dépôts : presque toutes réussies, reconstruction complète des données 8 fois sur 8. Les échecs ponctuels (REVE, relais français, Electra, lectures groupées) ont tous été suivis d'une réussite.
 - Alerte de `live-site-prices.yml` à 13:31 UTC : liste belge du 27/12, au-delà des 4 jours admis. La lecture était hebdomadaire ; elle devient quotidienne.
