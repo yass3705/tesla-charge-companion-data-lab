@@ -63,9 +63,14 @@ def validate(ready, raw, prior, previous_raw):
     if not COUNTRIES.issubset({row["countryCode"] for row in rows}):
         raise ValueError("Mac ingress country coverage incomplete")
     old_rows = json.loads(previous_raw)
-    if not {row["id"] for row in old_rows}.issubset(set(ids)):
+    # A station may only leave when the Mac names it as closed, that is absent from Tesla's own country list.
+    named = {row.get("id") for row in ready.get("closedStations") or []}
+    closed = [row for row in old_rows if row["id"] not in set(ids)]
+    if not {row["id"] for row in closed} <= named:
         raise ValueError("Mac ingress deleted a last-good station")
-    if len(rows) < prior.get("stationCount", 0):
+    if len(closed) > max(2, len(old_rows) // 20):
+        raise ValueError("Mac ingress closes too many stations at once")
+    if len(rows) < prior.get("stationCount", 0) - len(closed):
         raise ValueError("Mac ingress station count fell")
     run_id = int(ready.get("updaterRunId") or 0)
     previous_run = int(prior.get("updaterRunId") or 0)
@@ -89,6 +94,7 @@ def validate(ready, raw, prior, previous_raw):
         "lot": ready["lot"], "updaterRunId": run_id,
         "countryDates": dates, "countriesUpdated": ready["countriesUpdated"],
         "provenance": ready["provenance"],
+        **({"closedStations": [{"id": row["id"], "name": row.get("name"), "countryCode": row.get("countryCode")} for row in closed]} if closed else {}),
     }
     return manifest
 
