@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Grilles officielles des opérateurs : lecture quotidienne trop longue corrigée ; Belgique Electroverse finie
+- La lecture du 30/12 (`official-tariff-cards-daily.yml`, run 52745075881) a été coupée à 25 minutes et n'a rien enregistré ; celle du 29/12 avait pris 24 minutes. Cause : 128 grilles lues l'une après l'autre, et trois essais espacés pour chaque site en panne ou qui refuse. Les prix servis sont restés ceux du 28 et du 29/12.
+- Correction dans `scripts/official_tariff_cards.py` : huit sites lus côte à côte, toujours une seule demande à la fois et la même pause sur chaque site ; un refus (401, 403, 404, 410) n'est plus redemandé ; après 15 minutes aucune nouvelle grille n'est commencée et ce qui est lu est toujours enregistré. Une grille non lue garde sa dernière lecture, comme avant.
+- Electroverse Belgique : 21 776 sites sur 21 959, 41 194 prises publiées (`wholeReading: true`), visibles sur le site (contrôle 52936300971, Bruxelles). Grands sites lus jusqu'au bout : jusqu'à 334 prises, sans doublon.
+
 ## 2026-12-31 — Electroverse : grands sites lus jusqu'au bout ; Suisse publiée
 
 - **Suisse finie** le 30/12 à 09:25 UTC et publiée : 5 461 sites sur 5 500, prix pour 14 877 prises dans 7 818 stations.
