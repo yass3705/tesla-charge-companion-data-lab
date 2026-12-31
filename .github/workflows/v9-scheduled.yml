@@ -1,32 +1,24 @@
 name: V9 scheduled collections
-run-name: ${{ github.event.schedule == '23 5 * * 3' && 'V9 Belib renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
+run-name: ${{ inputs.slot && format('V9 daily {0}', inputs.slot) || github.event.schedule == '23 5 * * 3' && 'V9 Belib renewal' ||  github.event.schedule == '17 9 * * *' && 'V9 Electric 55 renewal' || ((github.event.schedule == '27 * * * *' || inputs.reve_stream == true) && 'V9 REVE bounded stream' || 'V9 scheduled collections') }}
 on:
   schedule:
-    - cron: '37 3 * * *'
-    - cron: '53 8 * * *'
     - cron: '27 * * * *'
-    - cron: '17 10 * * *'
     - cron: '17 6 * * 3'
     - cron: '19 4 * * 3'
     - cron: '47 4 * * 1'
     - cron: '47 3 * * 4'
-    - cron: '37 2 * * *'
-    - cron: '17 4 * * *'
-    - cron: '17 3 * * *'
     - cron: '17 9 * * *'
-    - cron: '43 8 * * *'
-    - cron: '41 7 * * *'
     - cron: '23 4 * * 4'
-    - cron: '23 3 * * *'
-    - cron: '43 3 * * *'
-    - cron: '17,47 * * * *'
-    - cron: '53 5 * * *'
-    - cron: '17 2 * * *'
+    - cron: '17 * * * *'
     - cron: '17 2 * * 1'
-    - cron: '17 6 * * *'
     - cron: '23 5 * * 3'
   workflow_dispatch:
     inputs:
+      slot:
+        description: Daily group started by the timer (daily-readings.yml); leave empty by hand
+        required: false
+        type: string
+        default: ''
       reve_stream:
         description: Advance the existing REVE generation within its hourly quota
         required: false
@@ -49,11 +41,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: v9-verified-${{ (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || 'manual' }}
+  group: v9-verified-${{ (inputs.reve_stream == true || github.event.schedule == '27 * * * *') && 'reve' || (inputs.electra_only == true || github.event.schedule == '47 4 * * 1') && 'electra' || github.event.schedule || inputs.slot || 'manual' }}
   cancel-in-progress: false
 jobs:
   collect:
-    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true))
+    if: github.ref == 'refs/heads/main' && inputs.reve_stream != true && inputs.collection_run == '' && ((github.event_name == 'workflow_dispatch' && !inputs.slot && inputs.electra_only != true))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -117,7 +109,7 @@ jobs:
       collection_run: ${{ inputs.collection_run || format('{0}', github.run_id) }}
 
   direct-evidence:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '53 8 * * *'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && (github.event.schedule || inputs.slot) == '53 8 * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -184,7 +176,7 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   reve:
-    if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 * * * *' || ((github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_stream == true && inputs.collection_run == ''))
+    if: github.ref == 'refs/heads/main' && (github.event.schedule == '27 * * * *' || ((github.event_name == 'workflow_dispatch' && !inputs.slot && inputs.electra_only != true) && inputs.reve_stream == true && inputs.collection_run == ''))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -217,10 +209,10 @@ jobs:
           REVE_CONTINUOUS: "1"
         run: python3 scripts/scheduled_v9_reve.py "$RUNNER_TEMP/spain-reve"
       - name: Test the exact REVE recovery guard offline
-        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_recover_checked == true
+        if: (github.event_name == 'workflow_dispatch' && !inputs.slot && inputs.electra_only != true) && inputs.reve_recover_checked == true
         run: python3 reve-recovery-control/scripts/test_reve_checked_recovery.py
       - name: Recover only the verified final REVE status page
-        if: (github.event_name == 'workflow_dispatch' && inputs.electra_only != true) && inputs.reve_recover_checked == true
+        if: (github.event_name == 'workflow_dispatch' && !inputs.slot && inputs.electra_only != true) && inputs.reve_recover_checked == true
         env:
           GH_TOKEN: ${{ github.token }}
           REVE_API_KEY: ${{ secrets.MAPA_REVE_API_KEY }}
@@ -266,7 +258,7 @@ jobs:
           retention-days: 30
 
   fx:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '37 3 * * *'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && (github.event.schedule || inputs.slot) == '37 3 * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -289,13 +281,13 @@ jobs:
 
   reviewed-renewal:
     name: reviewed-renewal (${{ matrix.source }})
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || (github.event_name == 'schedule' && contains(fromJSON('["17 10 * * *","17 6 * * 3","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","43 8 * * *","41 7 * * *","23 4 * * 4"]'), github.event.schedule)))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && !inputs.slot && github.run_attempt == 1 && inputs.electra_only == true && inputs.reve_stream != true && inputs.reve_recover_checked != true && inputs.collection_run == '') || ((github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && contains(fromJSON('["17 10 * * *","17 6 * * 3","19 4 * * 3","47 4 * * 1","47 3 * * 4","17 4 * * *","17 3 * * *","43 8 * * *","41 7 * * *","23 4 * * 4"]'), (github.event.schedule || inputs.slot))))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.source == 'FR:electra_platform' && 90 || 25 }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || (github.event.schedule == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || (github.event.schedule == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || ((github.event.schedule == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || (github.event.schedule == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"}]') || (github.event.schedule == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || (github.event.schedule == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
+        include: ${{ fromJSON(((github.event.schedule || inputs.slot) == '17 10 * * *' && '[{"source":"FR:labornebleue_direct","slug":"FR_labornebleue_direct","ref":"a5b2d4b73e02e4fbdc9186706d53c622873cfc43","python":"python3"}]') || ((github.event.schedule || inputs.slot) == '17 6 * * 3' && '[{"source":"FR:waat_inventory","slug":"FR_waat_inventory","ref":"ef06114538630662ca5ba4ef27e04e89d01a80f0","python":"python3"}]') || ((github.event.schedule || inputs.slot) == '19 4 * * 3' && '[{"source":"FR:chargezy_te63","slug":"FR_chargezy_te63","ref":"94bf32a64f47696ade182e0ceff14da88ebd1f6f","python":"/usr/bin/python3"}]') || (((github.event.schedule || inputs.slot) == '47 4 * * 1' || inputs.electra_only == true) && '[{"source":"FR:electra_platform","slug":"FR_electra_platform","ref":"94c8243afd0668731f632fc87b1e9f8274508d98","python":"python","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '47 3 * * 4' && '[{"source":"FR:greenspot","slug":"FR_greenspot","ref":"8bbce075dc2f9ce65279d050f715bb9299dcb66b","python":"python","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '17 4 * * *' && '[{"source":"FR:zephyre","slug":"FR_zephyre","ref":"f8c14d4e2c1ef09ec84519b4a41a97c104fe2dd3","python":"python","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '17 3 * * *' && '[{"source":"NL:dotnl","slug":"NL_dotnl","ref":"1bf60eb8deaa188e1af0c04df39dcc5222c5e5e7","python":"python","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '43 8 * * *' && '[{"source":"FR:plenitude_official","slug":"FR_plenitude_official","ref":"2f3346d6a4d4602d80a95f5f8e817917c7dedbb5","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '41 7 * * *' && '[{"source":"FR:etotem_official","slug":"FR_etotem_official","ref":"4443ba482143618d81b1da1f982f85a326e576df","python":"python","python311":"yes","wave5":"yes","toolchain":"yes"}]') || ((github.event.schedule || inputs.slot) == '23 4 * * 4' && '[{"source":"FR:ozecar","slug":"FR_ozecar","ref":"01b8864a1189f7959e96990d909679ef1c19abd3","python":"python","python311":"yes","wave5":"yes","toolchain":"yes","playwright":"yes"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -461,14 +453,14 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   global-qualified-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["23 3 * * *","17 3 * * *","43 3 * * *","17,47 * * * *","53 5 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && contains(fromJSON('["23 3 * * *","17 3 * * *","43 3 * * *","17 * * * *","53 5 * * *"]'), (github.event.schedule || inputs.slot))
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || (github.event.schedule == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || (github.event.schedule == '17,47 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:ouestcharge","slug":"FR_ouestcharge","ref":"c645b1c32863b19a3dfe9077439ba9fb0d0cc570","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
+        include: ${{ fromJSON(((github.event.schedule || inputs.slot) == '23 3 * * *' && '[{"source":"GB:allego_uk_pcpr","slug":"GB_allego_uk_pcpr","ref":"c7df1007ea51a5e4c40cb5ef5b093c74369313b8","runner":"ubuntu-latest","timeout":30,"node":""}]') || ((github.event.schedule || inputs.slot) == '17 3 * * *' && '[{"source":"GB:blink_pcpr","slug":"GB_blink_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""},{"source":"GB:gridserve_pcpr","slug":"GB_gridserve_pcpr","ref":"0e00cf0be3402007d74d19b00113e0fe10360093","runner":"ubuntu-latest","timeout":30,"node":""}]') || ((github.event.schedule || inputs.slot) == '43 3 * * *' && '[{"source":"GB:source_ev_pcpr","slug":"GB_source_ev_pcpr","ref":"d57d8be1067c09c057ee81dcd4184b436dff46b6","runner":"ubuntu-24.04","timeout":30,"node":"22"}]') || ((github.event.schedule || inputs.slot) == '17 * * * *' && '[{"source":"MA:evgo","slug":"MA_evgo","ref":"49960005bf151ca6b4535bfc15104ac9b09be0c1","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || ((github.event.schedule || inputs.slot) == '53 5 * * *' && '[{"source":"FR:ouestcharge","slug":"FR_ouestcharge","ref":"c645b1c32863b19a3dfe9077439ba9fb0d0cc570","runner":"ubuntu-24.04","timeout":25,"node":"22"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -514,13 +506,13 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   restored-national-direct:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * *","53 5 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * *","53 5 * * *"]'), (github.event.schedule || inputs.slot))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON(((github.event.schedule || inputs.slot) == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || ((github.event.schedule || inputs.slot) == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || ((github.event.schedule || inputs.slot) == '17 6 * * *' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || ((github.event.schedule || inputs.slot) == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -553,9 +545,21 @@ jobs:
           python3 -m py_compile current-main/scripts/france/build_france_irve_static_v9.py
           cp current-main/scripts/france/build_france_irve_static_v9.py scripts/france/build_france_irve_static_v9.py
           rm -rf current-main
+      # This frozen version only knows GitHub's own schedule. The condition of this job already lets in nothing but that
+      # schedule and the daily timer: a start by hand stays refused.
+      - name: Let the frozen reader accept the daily timer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          file, old, new = Path("scripts/v9_reviewed_direct_renewal.py"), 'os.environ.get("GITHUB_EVENT_NAME")!="schedule"', 'os.environ.get("STARTED_BY")!="timer"'
+          text = file.read_text()
+          assert text.count(old) == 1
+          file.write_text(text.replace(old, new))
+          PY
       - name: Renew one reviewed source once
         id: collect
         env:
+          STARTED_BY: timer
           SOURCE_ID: ${{ matrix.source }}
           ENERGYVISION_API_KEY: ${{ (matrix.source == 'BE:energyvision') && secrets.ENERGYVISION_API_KEY || '' }}
           BELGIUM_NAP_TOKEN: ${{ (matrix.source == 'BE:nap') && secrets.BELGIUM_NAP_TOKEN || '' }}
@@ -602,14 +606,14 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   independent-residual-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["37 2 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && contains(fromJSON('["37 2 * * *"]'), (github.event.schedule || inputs.slot))
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50,"ref":"ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5"}]') || '[]') }}
+        include: ${{ fromJSON(((github.event.schedule || inputs.slot) == '37 2 * * *' && '[{"source":"GB:connected_kerb_operator","slug":"GB_connected_kerb_operator","timeout":50,"ref":"ef28f85dc7d0628ea1bccb06af4831b3fa4b99e5"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -967,7 +971,7 @@ jobs:
         run: test '${{ steps.collect.outputs.code }}' = '0' && test '${{ steps.safe.outcome }}' = 'success'
 
   uk-native-renewal:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && github.event.schedule == '37 2 * * *'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (inputs.slot && github.actor_id == '41898282' && github.run_attempt == 1)) && (github.event.schedule || inputs.slot) == '37 2 * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 65
     permissions:
@@ -981,10 +985,22 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install --disable-pip-version-check -q PyYAML defusedxml==0.7.1
+      # This frozen version only knows GitHub's own schedule. The condition of this job already lets in nothing but that
+      # schedule and the daily timer: a start by hand stays refused.
+      - name: Let the frozen reader accept the daily timer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          file, old, new = Path("scripts/v9_recurring_final_batch.py"), 'os.environ.get("GITHUB_EVENT_NAME")=="schedule"', 'os.environ.get("STARTED_BY")=="timer"'
+          text = file.read_text()
+          assert text.count(old) == 1
+          file.write_text(text.replace(old, new))
+          PY
       - name: Run isolated recurring collector
         id: collect
         env:
-          SLOT: ${{ github.event.schedule }}
+          STARTED_BY: timer
+          SLOT: ${{ (github.event.schedule || inputs.slot) }}
         run: |
           set +e
           python scripts/v9_recurring_final_batch.py --source UK:validated_open_feeds --out "$RUNNER_TEMP/renewal"

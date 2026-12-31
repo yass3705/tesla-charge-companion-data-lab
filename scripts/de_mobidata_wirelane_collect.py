@@ -135,7 +135,9 @@ def native_origin():
           "GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","GITHUB_SHA")
     v={k:os.environ[k] for k in keys}
     require(v["GITHUB_REPOSITORY"]=="yass3705/tesla-charge-companion-data-lab"
-            and v["GITHUB_REF"]=="refs/heads/main" and v["GITHUB_EVENT_NAME"]=="schedule"
+            and v["GITHUB_REF"]=="refs/heads/main"
+            # Only the daily timer (daily-readings.yml, GitHub's own account), never a hand.
+            and v["GITHUB_EVENT_NAME"]=="workflow_dispatch" and os.environ.get("GITHUB_ACTOR_ID")=="41898282"
             and v["GITHUB_RUN_ATTEMPT"]=="1"
             and v["GITHUB_WORKFLOW_REF"]=="yass3705/tesla-charge-companion-data-lab/.github/workflows/de-mobidata-wirelane-daily.yml@refs/heads/main",
             "native_schedule_only")

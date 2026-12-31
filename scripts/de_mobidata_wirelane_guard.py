@@ -47,16 +47,16 @@ def check():
     # The retained local opening proof ended 24 Dec at 10:22:46 UTC.
     # Do not mistake it for a native run or repeat it within the daily cadence.
     require(dt.datetime.now(dt.timezone.utc)>=utc("2026-12-25T10:22:46.524566+00:00"),"opening_snapshot_cooldown")
-    runs=gh_json([f"repos/{REPO}/actions/workflows/{WORKFLOW}/runs?branch=main&event=schedule&per_page=20"])
+    runs=gh_json([f"repos/{REPO}/actions/workflows/{WORKFLOW}/runs?branch=main&per_page=50"])
     current=int(origin["GITHUB_RUN_ID"])
-    visible=runs["workflow_runs"]
+    visible=[r for r in runs["workflow_runs"] if r["event"] in ("schedule","workflow_dispatch")]
     require(any(r["id"]==current for r in visible),"current_run_not_visible")
     require(not any(r["id"]!=current and r["status"]!="completed" for r in visible),"another_scheduled_run")
     current_row=next(r for r in visible if r["id"]==current)
     require(current_row["run_attempt"]==1 and current_row["head_sha"]==origin["GITHUB_SHA"],"current_run_identity")
     for run in visible:
         if run["id"]==current:continue
-        require(run["run_attempt"]==1 and run["event"]=="schedule" and run["head_branch"]=="main","previous_run_identity")
+        require(run["run_attempt"]==1 and run["head_branch"]=="main","previous_run_identity")
         require(run["id"]<current,"unexpected_newer_run")
         artifacts=gh_json([f"repos/{REPO}/actions/runs/{run['id']}/artifacts?per_page=100"])
         require(artifacts["total_count"]==len(artifacts["artifacts"]),"artifact_list_incomplete")
@@ -77,7 +77,7 @@ def check():
             hold=json.loads((root/"preflight.json").read_bytes())
             require(hold["runId"]==str(run["id"]) and hold.get("state")=="held","previous_attempt_unknown")
             # No provider call in held preflight. Look back to the last actual attempt.
-    require(runs["total_count"]==len(visible),"previous_history_incomplete")
+    require(runs["total_count"]==len(runs["workflow_runs"]),"previous_history_incomplete")
 
 if __name__=="__main__":
     import argparse
