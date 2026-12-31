@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Publications lancées par une chaîne (accord de Yassine)
+- Constat : GitHub ne lance chaque publication programmée que 2 à 4 fois par jour, quelle que soit la fréquence demandée. Une lecture faite à l'heure pouvait donc attendre 8 heures.
+- [Production #414](https://github.com/yass3705/tesla-charge-companion-production/pull/414) : `publication-chain.yml`, un passage, 15 minutes d'attente sans machine (environnement `reve-spain-delta-wait`), puis le suivant. Seules les publications dont une lecture s'est terminée depuis leur dernier succès partent, une par une.
+- Premiers passages (runs 53050014100 et 53053696627) : Allemagne, national Italie/Allemagne et Electric 55 passées ; Bump annulée par une salve d'horaires GitHub, puis refaite toute seule au passage suivant ; Zéphyre arrêté par une liste d'archives GitHub momentanément incomplète (liste de nouveau complète à 23:15 UTC), nouvel essai trois heures après.
+- Départ des lectures par la chaîne vérifié : réveil sans intervention à 20:04 UTC ; prix des opérateurs français lus à 18:41 UTC, publiés vers 19:00 UTC ; La Borne Bleue relue à 18:26 UTC, présente dans les données publiées.
+- À contrôler le 01/01 : lectures de la nuit parties près de leur heure, chaîne toujours vivante, Zéphyre publié.
+
 ## 2026-12-31 — Lectures quotidiennes lancées par la chaîne continue
 - Mesure du 28 au 31/12 : 39 départs quotidiens avec 3 h 30 à 10 h 45 de retard (médiane 7 h 50) ; 279 départs sur environ 6 900 prévus pour les tâches horaires ou plus fréquentes.
 - Luxembourg et Portugal (`open-national-daily.yml`) gardent leur horaire GitHub pour l'instant : le portail luxembourgeois ne répond plus depuis 16:50 UTC (cinq essais jusqu'à 18:19), et la lecture d'essai exigée pour toucher ce fichier échoue. À rattacher à la chaîne quand il répond.
