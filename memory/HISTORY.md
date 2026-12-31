@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Contrôle des tâches programmées du 28 au 31/12
+- Environ 2 700 exécutions relues dans les trois dépôts : presque toutes réussies, reconstruction complète des données 8 fois sur 8. Les échecs ponctuels (REVE, relais français, Electra, lectures groupées) ont tous été suivis d'une réussite.
+- Alerte de `live-site-prices.yml` à 13:31 UTC : liste belge du 27/12, au-delà des 4 jours admis. La lecture était hebdomadaire ; elle devient quotidienne.
+- Zunder : échec réseau du 30/12 (« transport »), relancé à la main le 31/12 (run 52991429094).
+- Belfort (`FR:tde90_belfort`) : une lecture sur deux échoue parce que les pages régionales ne sont pas reconnues ce jour-là. Dernière lecture réussie le 27/12 ; prix relus à la main le 31/12 sur les deux pages officielles, identiques. Cause exacte non établie.
+- Tesla Allemagne : trois nouveaux refus dès la première page (13:04, 13:09, 13:11 UTC). Un seul essai prévu le 01/01 à 09:00 UTC.
+
 ## 2026-12-31 — Tesla : l'Allemagne refusée après une heure ; défaut de reprise corrigé
 - Lecture 52945527152 : 10 groupes sur 34 lus de 10:09 à 11:12 UTC, puis page de refus ; arrêt immédiat, rien publié.
 - Défaut trouvé avant toute relance : seuls 3 groupes étaient annoncés comme restants. Les 21 autres avaient encore leurs pages d'octobre sur le Mac et comptaient comme faits ; une reprise aurait publié des prix d'octobre à la date du jour. Corrigé pour tous les pays et testé (`reading_began`, `from_earlier_reading` dans `lot_scan.py`) ; la date d'un pays vient maintenant de sa page la plus ancienne.
