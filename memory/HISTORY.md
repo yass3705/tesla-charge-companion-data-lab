@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Tesla : l'Allemagne refusée après une heure ; défaut de reprise corrigé
+- Lecture 52945527152 : 10 groupes sur 34 lus de 10:09 à 11:12 UTC, puis page de refus ; arrêt immédiat, rien publié.
+- Défaut trouvé avant toute relance : seuls 3 groupes étaient annoncés comme restants. Les 21 autres avaient encore leurs pages d'octobre sur le Mac et comptaient comme faits ; une reprise aurait publié des prix d'octobre à la date du jour. Corrigé pour tous les pays et testé (`reading_began`, `from_earlier_reading` dans `lot_scan.py`) ; la date d'un pays vient maintenant de sa page la plus ancienne.
+- Rythme de l'Allemagne ramené à 70 à 80 s entre deux pages.
+
 ## 2026-12-31 — Tesla : Belgique publiée, Allemagne lancée, horaires en ligne
 - Clé renouvelée par Yassine, vérifiée en écriture et en lecture. Belgique reprise depuis les pages gardées sur le Mac : 27 prix et 27 horaires lus, aucun changement depuis le 15/12, publiée puis importée dans le Data Lab (run 52945371937). Seul écart, non appliqué : la position de Mons, à environ 90 mètres.
 - Allemagne passée au même réglage (un Firefox, 20 à 25 s, arrêt au premier refus) et lancée à 10:09 UTC.
