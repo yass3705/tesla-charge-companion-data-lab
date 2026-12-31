@@ -7,7 +7,8 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 
 ## 2026-12-31 — Lectures quotidiennes lancées par la chaîne continue
 - Mesure du 28 au 31/12 : 39 départs quotidiens avec 3 h 30 à 10 h 45 de retard (médiane 7 h 50) ; 279 départs sur environ 6 900 prévus pour les tâches horaires ou plus fréquentes.
-- Nouvelle tâche `daily-readings.yml` : 24 groupes de lectures, chacun une fois par jour à son heure. Horaires propres retirés de ces lectures, départ à la main toujours refusé là où il l'était (Qwello, Wirelane, lecteurs figés).
+- Luxembourg et Portugal (`open-national-daily.yml`) gardent leur horaire GitHub pour l'instant : le portail luxembourgeois ne répond plus depuis 16:50 UTC (cinq essais jusqu'à 18:19), et la lecture d'essai exigée pour toucher ce fichier échoue. À rattacher à la chaîne quand il répond.
+- Nouvelle tâche `daily-readings.yml` : 23 groupes de lectures, chacun une fois par jour à son heure. Horaires propres retirés de ces lectures, départ à la main toujours refusé là où il l'était (Qwello, Wirelane, lecteurs figés).
 - Test `tests/test_daily_readings.py` : pour chaque heure, le départ par la tâche ouvre exactement les mêmes lectures que l'ancien horaire.
 - Tâches prévues plusieurs fois par heure : une fois par heure (16 dans Production, 5 dans le Data Lab).
 
