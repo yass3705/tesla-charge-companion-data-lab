@@ -5,6 +5,10 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Essai Tesla sur la Belgique : refusé par Tesla dès la première page
+- Premier départ à 09:14 UTC : Firefox s'est refermé seul au démarrage, aucune page ouverte. Second départ à 09:17 UTC : Tesla a refusé la liste des stations belges (« access denied »). Une seule page demandée en tout : le nouveau rythme n'est pas en cause. Rien lu, rien publié.
+- Arrêt des essais : un refus ne se contourne pas. En attente d'une vérification à la main par Yassine sur son Mac.
+
 ## 2026-12-31 — Grilles officielles des opérateurs : lecture quotidienne trop longue corrigée ; Belgique Electroverse finie
 - La lecture du 30/12 (`official-tariff-cards-daily.yml`, run 52745075881) a été coupée à 25 minutes et n'a rien enregistré ; celle du 29/12 avait pris 24 minutes. Cause : 128 grilles lues l'une après l'autre, et trois essais espacés pour chaque site en panne ou qui refuse. Les prix servis sont restés ceux du 28 et du 29/12.
 - Correction dans `scripts/official_tariff_cards.py` : huit sites lus côte à côte, toujours une seule demande à la fois et la même pause sur chaque site ; un refus (401, 403, 404, 410) n'est plus redemandé ; après 15 minutes aucune nouvelle grille n'est commencée et ce qui est lu est toujours enregistré. Une grille non lue garde sa dernière lecture, comme avant.
