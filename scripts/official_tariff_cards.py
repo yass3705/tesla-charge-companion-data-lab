@@ -4,7 +4,7 @@
 One plain request per page. Each card is read on its own: a page that cannot be fetched, or whose
 wording no longer matches exactly, yields no tariff and never affects the others. No price is inferred.
 """
-import argparse, datetime, hashlib, html, io, json, re, ssl, subprocess, time, urllib.error, urllib.parse, urllib.request, zipfile
+import argparse, collections, concurrent.futures, datetime, hashlib, html, io, json, re, ssl, subprocess, threading, time, urllib.error, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 import french_public_networks as networks
 
@@ -774,6 +774,8 @@ def words_of(key, url, raw, read):
 
 
 LAST = {}  # host: when it was last asked. Several networks share one website, which answers 503 to a burst.
+TURN = collections.defaultdict(threading.Lock)  # host: one request at a time, whatever the number of websites read side by side.
+FINAL = (401, 403, 404, 410)  # An answer, not a breakdown: asking again would not change it.
 
 
 CHAINS = {}  # host: how its certificate is verified, when the server forgets to send the whole chain.
@@ -812,16 +814,17 @@ def fetch(url, language, pause=6):
     host = urllib.parse.urlsplit(url).netloc
     pause = 2 if host == "www.contipark.de" else pause  # One page per car park.
     for wait in (3, 45, None):
-        time.sleep(max(0, min(pause, LAST.get(host, -pause) + pause - time.monotonic())))
-        LAST[host] = time.monotonic()
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45, context=CHAINS.get(host)) as stream:
-                raw = stream.read(CAP + 1)
+            with TURN[host]:
+                time.sleep(max(0, min(pause, LAST.get(host, -pause) + pause - time.monotonic())))
+                LAST[host] = time.monotonic()
+                with urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Accept-Language": LANGUAGE[language]}), timeout=45, context=CHAINS.get(host)) as stream:
+                    raw = stream.read(CAP + 1)
             if len(raw) > CAP:
                 raise ValueError("page too large")
             return raw
         except OSError as error:
-            if wait is None:
+            if wait is None or getattr(error, "code", None) in FINAL:
                 raise
             if getattr(getattr(error, "reason", None), "verify_code", 0) in (20, 21) and host not in CHAINS:
                 CHAINS[host] = chain(host)
@@ -833,10 +836,16 @@ def fetch(url, language, pause=6):
 READINGS = json.loads((Path(__file__).parent / "public_network_readings.json").read_text(encoding="utf-8"))
 
 
-def collect(out, now, read=fetch):
-    cards, failures, pages = {}, {}, {}
-    for key, (url, parse) in CARDS.items():
+def collect(out, now, read=fetch, budget=900, clock=time.monotonic):
+    """Websites are read side by side, the cards of one website one after the other. Past the budget (seconds) no new card is started:
+    what was read is always written, and a card left out keeps its previous reading."""
+    cards, failures, pages, begin = {}, {}, {}, clock()
+
+    def card(key):
+        url, parse = CARDS[key]
         try:
+            if clock() - begin > budget:
+                raise ValueError("not started: out of time")
             raw = pages[url] = pages.get(url) or read(url, key[-2:])  # One page can hold several cards.
             body = words_of(key, url, raw, read)
             try:
@@ -849,6 +858,14 @@ def collect(out, now, read=fetch):
             if key in READINGS and isinstance(error, OSError) and now()[:10] <= READINGS[key].get("until", "9999"):
                 kept = READINGS[key]
                 cards[key] = {"url": url, "fetchedAt": kept["readAt"], "pageSha256": sha(kept["text"].encode()), "tariff": parse(kept["text"])}
+
+    sites = {}
+    for key, (url, _) in CARDS.items():
+        sites.setdefault(urllib.parse.urlsplit(url).netloc, []).append(key)
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for done in [pool.submit(lambda keys: [card(key) for key in keys], keys) for keys in sites.values()]:
+            done.result()
+    cards, failures = ({key: found[key] for key in CARDS if key in found} for found in (cards, failures))
     if not set(cards) - set(failures):
         raise SystemExit("no tariff card could be read: " + json.dumps(failures))
     body = (json.dumps({"schemaVersion": 1, "checkedAt": now(), "cards": cards, "failures": failures}, ensure_ascii=False, sort_keys=True, indent=1) + "\n").encode()

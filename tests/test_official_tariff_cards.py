@@ -329,6 +329,41 @@ class Cards(unittest.TestCase):
             late, _ = cards.collect(Path(folder), lambda: "2027-04-01T00:00:00Z", read)  # The next grid of Chargy is not known: no old price.
         self.assertEqual(set(cards.READINGS) - set(late), {"chargy_lu", "atlante_pt"})
 
+    def test_websites_side_by_side_but_one_request_at_a_time_on_each(self):
+        import threading, time
+        only = {f"n{i}": (f"https://site{i % 4}.example/{i}", lambda body: {"kwh": 1}) for i in range(12)}
+        now, most, busy, lock = {}, {}, [0, 0], threading.Lock()
+
+        def read(url, language):
+            host = urllib.parse.urlsplit(url).netloc
+            with lock:
+                now[host] = now.get(host, 0) + 1
+                most[host], busy[0] = max(most.get(host, 0), now[host]), busy[0] + 1
+                busy[1] = max(busy)
+            time.sleep(.02)
+            with lock:
+                now[host], busy[0] = now[host] - 1, busy[0] - 1
+            return b"page"
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(cards, "CARDS", only):
+            found, failures = cards.collect(Path(folder), lambda: "2026-12-31T00:00:00Z", read)
+        self.assertEqual((list(found), failures, set(most.values())), (list(only), {}, {1}))
+        self.assertGreater(busy[1], 1)
+
+    def test_out_of_time_still_writes_what_was_read(self):
+        only = {f"n{i}": (f"https://one.example/{i}", lambda body: {"kwh": 1}) for i in range(5)}
+        hours = iter([0, 0, 400, 800, 1200, 1600])
+        with tempfile.TemporaryDirectory() as folder, unittest.mock.patch.object(cards, "CARDS", only):
+            found, failures = cards.collect(Path(folder), lambda: "2026-12-31T00:00:00Z", lambda *a: b"page", clock=lambda: next(hours))
+            self.assertTrue((Path(folder) / "manifest.json").exists())
+        self.assertEqual((list(found), list(failures)), (["n0", "n1", "n2"], ["n3", "n4"]))
+
+    def test_a_refusal_is_not_asked_again(self):
+        for code, asked in ((403, 1), (404, 1), (503, 3)):
+            opened = unittest.mock.Mock(side_effect=lambda request, **k: (_ for _ in ()).throw(urllib.error.HTTPError(request.full_url, code, "no", {}, None)))
+            with unittest.mock.patch.object(cards.urllib.request, "urlopen", opened), unittest.mock.patch.object(cards.time, "sleep"), self.assertRaises(urllib.error.HTTPError):
+                cards.fetch(f"https://refusal{code}.example/", "fr")
+            self.assertEqual(opened.call_count, asked)
+
     def test_missing_links_are_followed_and_a_root_is_never_added(self):
         from unittest import mock
         served = {"http://ca/b": b"-----BEGIN CERTIFICATE b", "http://ca/a": b"-----BEGIN CERTIFICATE a", "http://ca/root": b"-----BEGIN CERTIFICATE root"}
