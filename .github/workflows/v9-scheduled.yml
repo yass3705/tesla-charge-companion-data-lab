@@ -23,7 +23,7 @@ on:
     - cron: '53 5 * * *'
     - cron: '17 2 * * *'
     - cron: '17 2 * * 1'
-    - cron: '17 6 * * 0'
+    - cron: '17 6 * * *'
     - cron: '23 5 * * 3'
   workflow_dispatch:
     inputs:
@@ -514,13 +514,13 @@ jobs:
         run: find "$RUNNER_TEMP" -path '*/failures/*/process.json' -type f -exec jq -c . {} + || true
 
   restored-national-direct:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * 0","53 5 * * *"]'), github.event.schedule)
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && contains(fromJSON('["17 2 * * *","17 2 * * 1","17 6 * * *","53 5 * * *"]'), github.event.schedule)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * 0' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
+        include: ${{ fromJSON((github.event.schedule == '17 2 * * *' && '[{"source":"FR:irve_national","slug":"FR_irve_national","timeout":50,"node":"","package":""}]') || (github.event.schedule == '17 2 * * 1' && '[{"source":"FR:loadmotion","slug":"FR_loadmotion","timeout":230,"node":"22","package":""}]') || (github.event.schedule == '17 6 * * *' && '[{"source":"BE:nap","slug":"BE_nap","timeout":50,"node":"","package":""}]') || (github.event.schedule == '53 5 * * *' && '[{"source":"FR:alize_toulouse","slug":"FR_alize_toulouse","timeout":50,"node":"22","package":""},{"source":"BE:energyvision","slug":"BE_energyvision","timeout":50,"node":"22","package":"defusedxml==0.7.1"}]') || '[]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
