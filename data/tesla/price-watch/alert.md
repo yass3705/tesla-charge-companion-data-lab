@@ -7,7 +7,7 @@ Prix Tesla à relire avec le Mac, d'après les fichiers officiels du jour.
 | Italie | 09/10/2026 | **Tout le pays** (108 stations) | Prix officiels changés le 06/11/2026 en Allemagne et en France |
 | Royaume-Uni | 09/10/2026 | **Tout le pays** (224 stations) | Prix officiels changés le 06/11/2026 en Allemagne et en France |
 | Suisse | 09/10/2026 | **Tout le pays** (39 stations) | Prix officiels changés le 06/11/2026 en Allemagne et en France |
-| Belgique | 15/12/2026 | Rien | Aucun changement signalé |
+| Belgique | 31/12/2026 | Rien | Aucun changement signalé |
 | France | 15/12/2026 | Rien | Aucun changement signalé |
 | Luxembourg | 15/12/2026 | Rien | Aucun changement signalé |
 | Maroc | 15/12/2026 | Rien | Aucun changement signalé |
