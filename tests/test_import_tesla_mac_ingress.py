@@ -54,6 +54,24 @@ class ImportTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             validate(item, self.first, prior, self.first)
 
+    def test_only_a_station_named_as_closed_can_leave(self):
+        prior = {"stationCount": 1179, "countryDates": ready(self.second, 1, "2026-10-08")["countryDates"]}
+        item = ready(self.first, 2, "2026-10-09")
+        with self.assertRaisesRegex(ValueError, "deleted a last-good station"):
+            validate(item, self.first, prior, self.second)
+        item["closedStations"] = [{"id": "tesla-import-test-fixture"}]
+        done = validate(item, self.first, prior, self.second)
+        self.assertEqual((done["stationCount"], [s["id"] for s in done["closedStations"]]), (1178, ["tesla-import-test-fixture"]))
+
+    def test_a_mass_closure_is_refused(self):
+        rows = json.loads(self.first)
+        less = json.dumps(rows[:1110], ensure_ascii=False).encode()
+        item = dict(ready(less, 2, "2026-10-09"), closedStations=[{"id": row["id"]} for row in rows])
+        item["countryDates"] = ready(self.first, 2, "2026-10-09")["countryDates"]
+        prior = {"stationCount": len(rows), "countryDates": item["countryDates"]}
+        with self.assertRaisesRegex(ValueError, "too many|coverage"):
+            validate(item, less, prior, self.first)
+
     def test_older_run_and_date_rollback_rejected(self):
         prior = {"stationCount": 1178, "updaterRunId": 3,
                  "countryDates": ready(self.first, 1, "2026-10-09")["countryDates"]}

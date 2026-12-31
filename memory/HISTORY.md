@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Tesla : une station fermée quitte TCC
+- Remarque de Yassine : Tesla peut fermer une station. Avant, elle était encore demandée pendant deux lectures, pouvait retenir tout son pays si sa page ne s'ouvrait plus, puis restait dans TCC pour toujours avec son dernier prix.
+- Règle : la liste du pays lue au début fait foi. Programme du Mac (`inventory_filter.py`, `exporter_v6.py`, `lot_publish.py`, `dispatch_v9_preview.py`) et import (`import_tesla_mac_ingress.py`) corrigés et testés. Protections gardées : plafond de 5 % par pays, aucune autre station ni aucun autre pays touché, chaque fermeture nommée et vérifiée deux fois.
+- Au 31/12, aucune station à retirer : les 1 188 stations de TCC sont toutes dans les dernières listes lues.
+
 ## 2026-12-31 — Essai Tesla sur la Belgique : refusé par Tesla dès la première page
 - Premier départ à 09:14 UTC : Firefox s'est refermé seul au démarrage, aucune page ouverte. Second départ à 09:17 UTC : Tesla a refusé la liste des stations belges (« access denied »). Une seule page demandée en tout : le nouveau rythme n'est pas en cause. Rien lu, rien publié.
 - Arrêt des essais : un refus ne se contourne pas. En attente d'une vérification à la main par Yassine sur son Mac.
