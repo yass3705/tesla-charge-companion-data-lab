@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Tesla : Belgique lue en 16 minutes, clé de publication refusée ; horaires d'ouverture
+- Relancé à 09:22 UTC après vérification à la main par Yassine : 27 stations sur 27, aucun refus, 16 minutes. L'étape suivante a échoué : GitHub refuse `PRODUCTION_REPO_TOKEN` (401), confirmé par `check-tesla-datalab-transport.yml` (réussi le 15/10). Rien n'est publié ; les pages lues restent sur le Mac.
+- Programme du Mac : la clé est essayée avant d'ouvrir Tesla, pour ne plus découvrir le refus après la lecture.
+- Question de Yassine sur les horaires : lus à chaque passage, mais jamais appliqués aux stations déjà connues, et jamais montrés sur les fiches (« Horaires non précisés » en France). Les deux sont corrigés et testés ; la page n'est pas encore en ligne. Deux stations notées 24 h/24 ont d'autres horaires dans les données copiées de Tesla : Le Mans (rue des Frères Voisin) et Leicester.
+
 ## 2026-12-31 — Tesla : une station fermée quitte TCC
 - Remarque de Yassine : Tesla peut fermer une station. Avant, elle était encore demandée pendant deux lectures, pouvait retenir tout son pays si sa page ne s'ouvrait plus, puis restait dans TCC pour toujours avec son dernier prix.
 - Règle : la liste du pays lue au début fait foi. Programme du Mac (`inventory_filter.py`, `exporter_v6.py`, `lot_publish.py`, `dispatch_v9_preview.py`) et import (`import_tesla_mac_ingress.py`) corrigés et testés. Protections gardées : plafond de 5 % par pays, aucune autre station ni aucun autre pays touché, chaque fermeture nommée et vérifiée deux fois.
