@@ -126,3 +126,50 @@ test('after a lost connection the chain comes back when the pause ends, never ea
   assert.deepEqual(ev.handover({kind:'wait',until:T0+36e5},T0),{next:true,wait:3630});
   for(const end of [{kind:'wait',until:T0+144e5},{kind:'review',reason:'access'},{kind:'stopped'},{kind:'france'}])assert.equal(ev.handover(end,T0).next,false);
 });
+// Sites of a given number of charging points, answered twelve at a time as the supplier does.
+function large(sizes){
+  const s={time:T0,calls:0,asked:[]};
+  const unit=(id,i)=>({cursor:'c'+i,node:{pk:Number(id)*1000+i,physicalReference:`BE*X*${id}*${i}`,status:'AVAILABLE',connectors:{pageInfo:{hasNextPage:false,endCursor:'x'},
+    edges:[{node:{pk:Number(id)*1000+i,kilowatts:22,isChargingFree:false,standard:{name:'IEC_62196_T2',humanName:'Type 2'},priceComponents:[],complexPricingDetail:{currency:'EUR',restrictions:[]}}}]}}});
+  const page=(id,from)=>{const to=Math.min(from+12,sizes[id]);return{chargingLocationPk:id,name:'Site '+id,coordinates:{latitude:1,longitude:1},operator:{name:'Op'},
+    evses:{pageInfo:{hasNextPage:to<sizes[id],endCursor:'c'+(to-1)},edges:Array.from({length:to-from},(_,k)=>unit(id,from+k))}};};
+  s.ask={detail:async(query,vars)=>{
+    s.calls++;s.time+=900;s.asked.push(vars?.pk??'group');
+    return{status:200,ms:900,json:{data:vars?.pk?{chargingLocation:page(vars.pk,vars.after?Number(vars.after.slice(1))+1:0)}:
+      Object.fromEntries([...query.matchAll(/(s\d):\s*chargingLocation\(pk:\s*"(\d+)"/g)].map(([,k,id])=>[k,page(id,0)]))}};
+  },state:()=>({refused:false,until:0,calls:s.calls})};
+  s.lot=asked=>ev.lot(collectMixed,s.ask,asked,()=>s.time,async()=>{});return s;
+}
+test('large sites are read to their last charging point, several in one lot of sixty calls',async()=>{
+  const sizes={1:5,2:30,3:150,4:800};for(let i=10;i<24;i++)sizes[i]=20;
+  const ids=Object.keys(sizes),s=large(sizes),sizeOf={};
+  let state=ev.listed(ev.begin('BE',T0),[],ids),lots=0;
+  for(;;){
+    const next=ev.plan(state,s.time,small);if(next.kind==='finish')break;
+    assert.equal(next.kind,'collect');assert(++lots<12);
+    const before=s.calls,done=await s.lot(next);assert(s.calls-before<=60);assert.equal(done.result.proof.realCalls,s.calls-before);
+    for(const row of done.result.checkpoint.verified){
+      const pks=row.detail.evses.edges.map(e=>e.node.pk);assert.equal(new Set(pks).size,pks.length);assert.equal(row.detail.operator.name,'Op');sizeOf[row.id]=pks.length;
+    }
+    state=ev.settle(state,next,done,s.time);
+  }
+  // 800 charging points need 67 answers, more than the sixty of one lot: reported, never half read.
+  assert.deepEqual(state.reports.map(r=>[r.id,r.reason]),[['4','page_budget']]);
+  delete sizes[4];assert.deepEqual(sizeOf,sizes);
+  assert.deepEqual([state.queue,state.paged,state.long,lots<=5],[[],[],[],true]);
+});
+test('a site with more pages is not counted as a failure, a lost page is',()=>{
+  const c=(pending,verified=[])=>({result:{checkpoint:{verified,pending,halt:null},proof:{realCalls:1,publication:false,attempts:[{status:200}]}}});
+  let s={...ev.listed(ev.begin('BE',T0),[],['1','2']),attempts:{1:2}};
+  s=ev.settle(s,{paged:[],group:['1','2']},c([{id:'1',reason:'evse_pages_remaining'},{id:'2',reason:'provider_site_graphql_error'}]),T0);
+  assert.deepEqual([s.paged,s.attempts,s.reports],[['1'],{2:1},[]]);
+  s=ev.settle(s,{paged:['1'],group:['2']},c([{id:'1',reason:'page_budget'},{id:'2',reason:'provider_site_graphql_error'}]),T0);
+  assert.deepEqual([s.paged,s.long,s.reports],[['1'],['1'],[]]);
+  const next=ev.plan(s,T0,small);assert.deepEqual([next.paged,next.group],[[],['2']]);
+});
+test('a reading already begun takes back the large sites it had given up',()=>{
+  const old={...ev.listed(ev.begin('BE',T0),[],['1','2','3','4']),queue:['4'],paged:['4'],reports:[{id:'1',reason:'page_budget',attempts:1},{id:'2',reason:'evse_pages_remaining',attempts:3},{id:'3',reason:'provider_site_graphql_error',attempts:3}],attempts:{1:1,2:3,3:3}};
+  delete old.long;const s=ev.reopened(old);
+  assert.deepEqual([s.queue,s.paged,s.long,s.reports.map(r=>r.id),s.attempts],[['4','1','2'],['4','1','2'],['1'],['3'],{3:3}]);
+  assert.equal(ev.reopened(s),s);const closed={...old,finishedAt:T0};assert.equal(ev.reopened(closed),closed);
+});

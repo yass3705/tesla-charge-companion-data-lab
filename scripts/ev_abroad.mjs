@@ -12,7 +12,7 @@ import {pathToFileURL} from 'node:url';
 import {business} from './ev_fr_diagnostics.mjs';
 export const SCHEMA='ev-abroad/v1',PREFIX='ev-abroad-v1/';
 const REPO='yass3705/tesla-charge-companion-data-lab',REMOTE='https://github.com/'+REPO+'.git',LIMIT=3;
-const PAUSES=[9e5,36e5,144e5],Z=9;
+const PAUSES=[9e5,36e5,144e5],Z=9,TAIL=30,PAGES=5,WINDOW=72e4;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const day=now=>new Date(now).toISOString().slice(0,10).replaceAll('-','');
 
@@ -46,7 +46,7 @@ export function selectSites(tiles,stations,radius){
   };
   return [...known].filter(([id,p])=>!unsure.has(id)&&/^\d{1,20}$/.test(id)&&near(p)).map(([id])=>id).sort();
 }
-export const begin=(country,now)=>({schema:SCHEMA,country,reading:country+'-'+day(now),startedAt:now,finishedAt:null,tiles:null,selected:0,done:0,lots:0,queue:[],paged:[],attempts:{},reports:[],due:0,stop:null,stops:0,claim:null,broken:0,files:{}});
+export const begin=(country,now)=>({schema:SCHEMA,country,reading:country+'-'+day(now),startedAt:now,finishedAt:null,tiles:null,selected:0,done:0,lots:0,queue:[],paged:[],long:[],attempts:{},reports:[],due:0,stop:null,stops:0,claim:null,broken:0,files:{}});
 export const listed=(s,found,selected)=>({...s,tiles:found.length,selected:selected.length,queue:[...selected],stops:0,due:0});
 export function plan(s,now,config){
   if(s.finishedAt)return{kind:'finished'};
@@ -54,8 +54,10 @@ export function plan(s,now,config){
   if(now<s.due)return{kind:'wait',until:s.due};
   if(s.tiles===null)return{kind:'inventory'};
   // A lot whose result was never written: its sites were not removed from the queue, they are simply asked again.
-  const paged=s.paged.slice(0,5),held=new Set(s.paged);
-  const group=s.queue.filter(id=>!held.has(id)).slice(0,Math.min(200,5*(config.maxCallsPerLot-5*paged.length)));
+  // Large sites are read page by page: five beside the others, then together once nothing else is left, the largest last.
+  const held=new Set(s.paged),long=new Set(s.long??[]),usual=s.paged.filter(id=>!long.has(id));
+  const beside=usual.slice(0,5),group=s.queue.filter(id=>!held.has(id)).slice(0,Math.min(200,5*(config.maxCallsPerLot-5*beside.length)));
+  const paged=group.length?beside:[...usual,...s.paged.filter(id=>long.has(id))].slice(0,TAIL);
   return paged.length||group.length?{kind:'collect',paged,group}:{kind:'finish'};
 }
 // Lost connection or unavailable service: 15 minutes, one hour, four hours, then a review. A refusal: review at once.
@@ -65,22 +67,31 @@ function paused(s,cause,until,now){
 }
 // A run that vanished during a lot: the same sites are asked again, three times at most.
 export const resumed=s=>s.claim?{...s,claim:null,broken:s.broken+1,...(s.broken>=2?{stop:'lost_lots'}:{})}:s;
+// A reading begun before the long sites were read to their end takes back those it had given up.
+export function reopened(s){
+  if(s.long||s.finishedAt)return s;
+  const back=s.reports.filter(r=>['page_budget','evse_pages_remaining'].includes(r.reason)).map(r=>r.id),ids=new Set(back);
+  return{...s,long:s.reports.filter(r=>r.reason==='page_budget').map(r=>r.id),reports:s.reports.filter(r=>!ids.has(r.id)),
+    queue:[...s.queue,...back],paged:[...s.paged,...back],attempts:Object.fromEntries(Object.entries(s.attempts).filter(([id])=>!ids.has(id)))};
+}
 export function settle(s,asked,{result,refused,until},now){
   const {checkpoint:c,proof:p}=result,wanted=[...asked.paged,...asked.group],seen=[...c.verified,...c.pending].map(x=>x.id);
   assert(new Set(seen).size===seen.length&&seen.length===wanted.length&&seen.every(id=>wanted.includes(id)),'LOT_SCOPE');
   assert(p.realCalls>0&&p.realCalls<=60&&p.publication===false,'LOT_CALLS');
   const after={...s,attempts:{...s.attempts},reports:[...s.reports],claim:null,lots:s.lots+1,done:s.done+c.verified.length};
-  const gone=new Set(c.verified.map(x=>x.id)),again=[],paged=new Set(s.paged);
+  const gone=new Set(c.verified.map(x=>x.id)),again=[],paged=new Set(s.paged),long=new Set(s.long??[]);
   for(const {id,reason} of c.pending){
     if(reason==='not_attempted')continue;
+    // More charging points than one answer holds: not a failure, the site is read page by page.
+    if(reason==='evse_pages_remaining'){paged.add(id);delete after.attempts[id];continue;}
+    if(reason==='page_budget'&&asked.group.length){long.add(id);continue;}
     const n=(after.attempts[id]??0)+1;after.attempts[id]=n;
     if(n>=LIMIT||reason==='page_budget'){gone.add(id);after.reports.push({id,reason,attempts:n});}
-    else if(reason==='evse_pages_remaining')paged.add(id);
     else again.push(id);
   }
   const last=new Set(again);
   after.queue=[...s.queue.filter(id=>!gone.has(id)&&!last.has(id)),...again];
-  after.paged=[...paged].filter(id=>!gone.has(id));
+  after.paged=[...paged].filter(id=>!gone.has(id));after.long=[...long].filter(id=>!gone.has(id));
   for(const id of c.verified.map(x=>x.id))delete after.attempts[id];
   const codes=p.attempts.map(a=>a.status),resume=c.resumeNotBeforeUtc?Date.parse(c.resumeNotBeforeUtc):0;
   after.due=Math.max(until??0,resume);
@@ -141,13 +152,37 @@ export async function inventory(ask,tiles){
   }
   return{ok:true,tiles:out};
 }
+// Large sites alone, as many as the calls of one lot allow. The reviewed reader stops after five pages: it is called again from
+// the last page, on the same pace, until the site is complete. A site cut by the end of the lot is asked first in the next one.
+export async function tail(collectMixed,read,paged,limit,clock,wait){
+  const begin=clock(),verified=[],pending=[],attempts=[];let halt=null,resumeNotBeforeUtc=null,lost=0,i=0;
+  const room=()=>attempts.length+PAGES<=limit&&clock()-begin<WINDOW;
+  for(;i<paged.length&&!halt&&room();i++){
+    const id=paged[i],edges=[];let after=null;
+    for(;;){
+      const start=after,r=await collectMixed([id],[],(q,v,o)=>read(q,v.after===null?{...v,after:start}:v,o),wait,clock),c=r.checkpoint;
+      attempts.push(...r.proof.attempts);halt=c.halt;resumeNotBeforeUtc=c.resumeNotBeforeUtc;
+      if(!halt&&r.proof.attempts.some(a=>a.status===0)&&++lost>=2)halt='provider_transport_budget';
+      const pages=c.pageEvidence[0]?.pages??[];edges.push(...pages.flatMap(p=>p.detail.evses.edges));
+      const twice=new Set(edges.map(e=>String(e.node.pk))).size!==edges.length,row=c.verified[0],reason=c.pending[0]?.reason;
+      if(row&&!twice){verified.push({...row,detail:{...row.detail,evses:{...row.detail.evses,edges}}});break;}
+      after=pages.at(-1)?.detail.evses.pageInfo.endCursor;
+      const more=!twice&&!halt&&reason==='page_budget'&&after&&after!==start;
+      if(more&&room())continue;
+      pending.push({id,reason:twice?'provider_page_overlap_unverified':more&&i?'not_attempted':reason});break;
+    }
+  }
+  pending.push(...paged.slice(i).map(id=>({id,reason:'not_attempted'})));
+  return{checkpoint:{verified,pending,halt,resumeNotBeforeUtc},proof:{attempts,realCalls:attempts.length,publication:false}};
+}
 export async function lot(collectMixed,ask,asked,clock=Date.now,wait){
   const seen=[];
-  const result=await collectMixed(asked.paged,asked.group,async(query,vars)=>{
+  const read=async(query,vars)=>{
     const r=await ask.detail(query,vars),data=business(r.json?.data??{});
     seen.push(...Object.values(data).filter(Boolean));
     return{...r,json:{data,errors:r.json?.errors?.map(e=>({path:e.path?.slice(0,1)}))}};
-  },wait,clock);
+  };
+  const result=asked.group.length?await collectMixed(asked.paged,asked.group,read,wait,clock):await tail(collectMixed,read,asked.paged,60,clock,wait);
   for(const row of result.checkpoint.verified)if(asked.paged.includes(row.id)){
     const site=seen.find(x=>String(x.chargingLocationPk)===row.id&&x.coordinates);if(site)row.detail={...site,...row.detail};
   }
@@ -220,7 +255,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const {collectMixed}=await import(pathToFileURL(join(historical,'scripts/ev_provider_mixed_segment.mjs')).href);
     const {open}=await import('./ev_fr_profiles/historical.mjs'),ask=guarded(await open(),config),book=journal(REMOTE,reading);
     try{
-      const state=resumed(book.read()??begin(country,now));
+      const state=reopened(resumed(book.read()??begin(country,now)));
       assert(state.schema===SCHEMA&&state.reading===reading,'JOURNAL');
       const stations=fs.existsSync(arg??'')?JSON.parse(fs.readFileSync(arg)):null;assert(state.tiles!==null||stations?.length>500,'NO_STATIONS');
       // Fifty minutes at most, and France never waits longer than one lot.
