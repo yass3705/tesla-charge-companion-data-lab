@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Tesla : Belgique publiée, Allemagne lancée, horaires en ligne
+- Clé renouvelée par Yassine, vérifiée en écriture et en lecture. Belgique reprise depuis les pages gardées sur le Mac : 27 prix et 27 horaires lus, aucun changement depuis le 15/12, publiée puis importée dans le Data Lab (run 52945371937). Seul écart, non appliqué : la position de Mons, à environ 90 mètres.
+- Allemagne passée au même réglage (un Firefox, 20 à 25 s, arrêt au premier refus) et lancée à 10:09 UTC.
+- Page des horaires Tesla mise en ligne avec l'accord de Yassine ; horaires lus sur les fiches de Carpiquet et de Sarrebruck.
+
 ## 2026-12-31 — Tesla : Belgique lue en 16 minutes, clé de publication refusée ; horaires d'ouverture
 - Relancé à 09:22 UTC après vérification à la main par Yassine : 27 stations sur 27, aucun refus, 16 minutes. L'étape suivante a échoué : GitHub refuse `PRODUCTION_REPO_TOKEN` (401), confirmé par `check-tesla-datalab-transport.yml` (réussi le 15/10). Rien n'est publié ; les pages lues restent sur le Mac.
 - Programme du Mac : la clé est essayée avant d'ouvrir Tesla, pour ne plus découvrir le refus après la lecture.
