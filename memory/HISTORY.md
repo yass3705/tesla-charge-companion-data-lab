@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2026-12-31 — Electroverse : grands sites lus jusqu'au bout ; Suisse publiée
+
+- **Suisse finie** le 30/12 à 09:25 UTC et publiée : 5 461 sites sur 5 500, prix pour 14 877 prises dans 7 818 stations.
+- **Belgique** : 21 959 sites, environ 1 500 par heure. Trois épisodes de pause le 30/12, tous dus à des requêtes sans réponse du fournisseur ; reprise à la fin de chaque pause, comme prévu par [#596](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/596).
+- **Constat** : les sites de plus de 60 prises étaient abandonnés après cinq pages (74 en Belgique, 8 en Suisse, 55 en France), et 19 autres (31 en France) l'étaient parce que « il reste des pages » comptait comme un échec. La fin d'un pays ne lisait que cinq grands sites par lot.
+- **Correctif hors de France** : `tail` rappelle le lecteur approuvé à partir de la dernière page, jusqu'à 60 appels par lot. Cadence, pauses, limite de 60 appels et arrêt sur refus inchangés. Une lecture déjà commencée reprend ses grands sites (`reopened`). 17 tests sur 17.
+- **IZIVIA** : dernières prises publiées le 30/12 à 20:26 UTC, 7 153 → 7 195.
+- **Horaires Lidl** : correction vérifiée dans les données publiques pour Saint-Cyr-l'École.
+
 ## 2026-12-30 — Electroverse : France finie, reprise plus rapide après une coupure
 
 - **France** : `fr-live-national-20261228-01` finie à 04:44 UTC, 41 155 sites lus sur 41 297, passe complémentaire comprise (3 414 sites repris en cinq heures, 142 sans réponse exploitable).
