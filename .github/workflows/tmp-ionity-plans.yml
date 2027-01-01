@@ -1,0 +1,41 @@
+name: Temporary IONITY plan price probe
+on:
+  pull_request:
+    paths: ['.github/workflows/tmp-ionity-plans.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - run: |
+          cat > /tmp/p.py <<'P'
+          import sys, json, time
+          sys.path.insert(0, 'scripts')
+          import ionity_station_tariffs as m
+          static = m.request_json(m.STATIC_URL)
+          print('static', type(static).__name__, json.dumps(static)[:600])
+          for uuid in ('5487ed18-ced8-46f8-8d41-c1ad50a4fde0', 'c5ceb2a7-7f73-4f76-951e-07a21b9cefd8'):
+              time.sleep(2)
+              d = m.request_json(m.DETAIL_URL.format(uuid=uuid))
+              def keys(x, p=''):
+                  if isinstance(x, dict):
+                      for k, v in x.items():
+                          if isinstance(v, (dict, list)): keys(v, p + '.' + k)
+                          else: print(p + '.' + k, '=', str(v)[:160])
+                  elif isinstance(x, list):
+                      for v in x[:2] if 'onnector' in p else x[:12]: keys(v, p + '[]')
+              keys(d)
+          P
+          python3 /tmp/p.py
+      - if: always()
+        run: |
+          for u in https://www.ionity.eu/fr/abonnements; do curl -sSL -m 30 -o page.html -w '%{http_code} %{size_download}\n' "$u"; done
+          python3 - <<'P'
+          import re
+          t = open('page.html', encoding='utf8', errors='replace').read()
+          for m in list(re.finditer(r'(motion|power)[-\w ]*(kwh|fee|price)[-\w ]*', t, re.I))[:40]: print(re.sub(r'\s+', ' ', t[max(0, m.start()-160):m.end()+160]))
+          P
