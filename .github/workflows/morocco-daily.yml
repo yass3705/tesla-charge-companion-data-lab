@@ -2,6 +2,8 @@ name: Morocco, daily reading
 # FastVolt, Kilowatt and TotalEnergies. Started by daily-readings.yml; the full data build of Production takes the files from main.
 on:
   pull_request:
+    # Once per proposal: the services are not read again at each correction.
+    types: [opened]
     paths:
       - ".github/workflows/morocco-daily.yml"
       - "scripts/morocco/daily.py"
