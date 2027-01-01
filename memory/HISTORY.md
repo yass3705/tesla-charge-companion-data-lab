@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-02 — Nuit (suite) : les abonnements vendus en France, dans tous les pays
+
+- **Demande de Yassine** : analyser les abonnements disponibles en France, leur effet à l'étranger, et les rendre sélectionnables avec le bon calcul.
+- **Lecture** ([Data Lab #620](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/620)) : la page officielle IONITY donne aussi les prix de huit autres pays (`ionity_abroad_fr`), relue chaque jour.
+- **Calcul** ([Production #427](https://github.com/yass3705/tesla-charge-companion-production/pull/427)) : onze abonnements, dix pays, un fichier par pays. Le prix vient de la page du vendeur et ne se pose que sur une prise au prix direct publié à côté. 424 prix différents recalculés par le vrai moteur, minute par minute ; publication complète rejouée : fichiers gardés à l'identique.
+- **Identifiants réunis** : Atlante Go (Italie), MOVE comfort (Suisse) ; cotisation Fastned Gold remplie en Suisse et au Royaume-Uni.
+- **Publié** ([run 53217697321](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53217697321), révision `bb738837`).
+- **Retenus** : voir CURRENT.
+
 ## 2027-01-02 — Nuit : IONITY en France, prix Electroverse et abonnements
 
 - **Question de Yassine** (IONITY Dijon Sud et Glanon) : pas de prix Electroverse, pas d'abonnement. Le prix Electroverse était lu, mais le registre national garde une ancienne ligne de 2023 au nom exact (`FRIONE4124`) à côté de la ligne actuelle (`FRIOYE4124xx`), et Electroverse ne donne que le numéro de la prise (`01`, `51`).
