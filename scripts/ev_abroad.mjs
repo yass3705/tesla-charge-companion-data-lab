@@ -7,12 +7,12 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {business} from './ev_fr_diagnostics.mjs';
 export const SCHEMA='ev-abroad/v1',PREFIX='ev-abroad-v1/';
 const REPO='yass3705/tesla-charge-companion-data-lab',REMOTE='https://github.com/'+REPO+'.git',LIMIT=3;
-const PAUSES=[9e5,36e5,144e5],Z=9,TAIL=30,PAGES=5,WINDOW=72e4;
+const PAUSES=[9e5,36e5,144e5],Z=9,FULL=9500,DEEP=14,TAIL=30,PAGES=5,WINDOW=72e4;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const day=now=>new Date(now).toISOString().slice(0,10).replaceAll('-','');
 
@@ -35,8 +35,10 @@ export function selectSites(tiles,stations,radius){
   const cells=new Map(),step=200,cell=(a,b)=>a+'/'+b,known=new Map(),unsure=new Set();
   for(const s of stations){const k=cell(Math.floor(s[0]*step),Math.floor(s[1]*step));if(!cells.has(k))cells.set(k,[]);cells.get(k).push(s);}
   for(const tile of tiles)for(const [id,lat,lon] of tile.pointFeatures){
-    if(!Number.isFinite(lat)||!Number.isFinite(lon)||known.has(id)&&(known.get(id)[0]!==lat||known.get(id)[1]!==lon)){unsure.add(id);continue;}
-    known.set(id,[lat,lon]);
+    // The same site read at two scales moves by a few metres: still one position.
+    const at=known.get(id);
+    if(!Number.isFinite(lat)||!Number.isFinite(lon)||at&&Math.max(Math.abs(at[0]-lat),Math.abs(at[1]-lon))>5e-4){unsure.add(id);continue;}
+    if(!at)known.set(id,[lat,lon]);
   }
   const near=([lat,lon])=>{
     const a=Math.floor(lat*step),b=Math.floor(lon*step),c=Math.cos(lat*Math.PI/180);
@@ -47,7 +49,11 @@ export function selectSites(tiles,stations,radius){
   return [...known].filter(([id,p])=>!unsure.has(id)&&/^\d{1,20}$/.test(id)&&near(p)).map(([id])=>id).sort();
 }
 export const begin=(country,now)=>({schema:SCHEMA,country,reading:country+'-'+day(now),startedAt:now,finishedAt:null,tiles:null,selected:0,done:0,lots:0,queue:[],paged:[],long:[],attempts:{},reports:[],due:0,stop:null,stops:0,claim:null,broken:0,files:{}});
-export const listed=(s,found,selected)=>({...s,tiles:found.length,selected:selected.length,queue:[...selected],stops:0,due:0});
+export const listed=(s,found,selected)=>({...s,tiles:found.length,selected:(s.widened?s.selected:0)+selected.length,queue:[...selected],stops:0,due:0});
+// A finished reading whose list of sites was cut by the supplier's limit: the list is made again and only its missing sites are
+// asked. What was read stays, and the reading still counts as whole for the publication.
+export const toWiden=(s,config)=>Boolean(s.finishedAt&&!s.widened&&config.widen?.includes(s.reading));
+export const widen=(s,config,now)=>toWiden(s,config)?{...s,widened:now,finishedAt:null,tiles:null}:s;
 export function plan(s,now,config){
   if(s.finishedAt)return{kind:'finished'};
   if(s.stop)return{kind:'review',reason:s.stop};
@@ -107,7 +113,10 @@ export function choose(readings,config,now){
   const last=new Map();for(const s of readings)if((last.get(s.country)?.startedAt??0)<=s.startedAt)last.set(s.country,s);
   const refused=config.countries.map(c=>last.get(c)).find(s=>s?.stop==='access');
   if(refused)return{kind:'hold',reason:'access',reading:refused.reading};
+  const cut=config.countries.map(c=>last.get(c)).find(s=>s&&toWiden(s,config));
   const open=config.countries.map(c=>last.get(c)).filter(s=>s&&!s.finishedAt&&!s.stop);
+  // A pause asked by the supplier still holds everything.
+  if(cut&&!open.some(s=>plan(s,now,config).kind==='wait'))return{kind:'continue',reading:cut.reading,country:cut.country};
   const ready=open.find(s=>['inventory','collect','finish'].includes(plan(s,now,config).kind));
   if(ready)return{kind:'continue',reading:ready.reading,country:ready.country};
   // A pause asked by the supplier holds every country.
@@ -143,13 +152,21 @@ export function guarded(client,config,clock=Date.now,sleep=ms=>new Promise(r=>se
   return{tile:t=>ask(()=>client.tileReply(t)),detail:(q,v)=>ask(()=>client.detailReply(q,v)),state:()=>({refused,until,calls})};
 }
 export async function inventory(ask,tiles){
-  const out=[];
-  for(const t of tiles){
-    let r=await ask.tile(t);
+  const out=[],left=[...tiles],full=[];
+  while(left.length){
+    const {parent:whole,...t}=left.shift();let r=await ask.tile(t);
     for(let i=0;i<2&&(r.status===0||r.status>=500)&&!ask.state().refused&&!ask.state().until;i++)r=await ask.tile(t);
     if(r.status!==200||!r.tile)return{ok:false,status:r.status,read:out.length};
-    out.push(business(r.tile));
+    // The supplier gives 10,000 sites per tile at most and drops the others without a word: a full tile is asked again in four.
+    const tile=business(r.tile),ids=tile.pointFeatures.map(x=>x[0]);
+    if(whole)for(const id of ids)whole.delete(id);
+    if(ids.length>=FULL&&t.z<DEEP){
+      const parent=new Set(ids),x=2*t.x,y=2*t.y,z=t.z+1;
+      left.unshift({z,x,y,parent},{z,x:x+1,y,parent},{z,x,y:y+1,parent},{z,x:x+1,y:y+1,parent});full.push({size:ids.length,parent});
+    }else out.push(tile);
   }
+  // Each site of a full tile must be found again in its quarters.
+  for(const f of full)if(f.parent.size>f.size*.02)return{ok:false,status:'quarters '+f.parent.size+'/'+f.size,read:out.length};
   return{ok:true,tiles:out};
 }
 // Large sites alone, as many as the calls of one lot allow. The reviewed reader stops after five pages: it is called again from
@@ -195,7 +212,9 @@ export function journal(url,reading){
   const git=(...a)=>execFileSync('git',['-C',dir,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:1e8}).trim();
   git('init','-q');let at=git('ls-remote','--refs',url,ref).split(/\s+/)[0]??'';
   if(at){git('fetch','-q','--depth=1',url,ref);assert(git('rev-parse','FETCH_HEAD')===at,'STALE');git('checkout','-q','--detach',at);}
-  return{dir,read:()=>at?JSON.parse(fs.readFileSync(join(dir,'state.json'))):null,close:()=>fs.rmSync(dir,{recursive:true,force:true}),
+  const lots=()=>fs.existsSync(join(dir,'lots'))?fs.readdirSync(join(dir,'lots')):[];
+  return{dir,read:()=>at?JSON.parse(fs.readFileSync(join(dir,'state.json'))):null,
+    sites:()=>lots().flatMap(f=>JSON.parse(gunzipSync(fs.readFileSync(join(dir,'lots',f)))).verified.map(x=>x.id)),close:()=>fs.rmSync(dir,{recursive:true,force:true}),
     write(state,message,files={}){
       for(const [name,bytes] of Object.entries(files)){fs.mkdirSync(join(dir,name,'..'),{recursive:true});fs.writeFileSync(join(dir,name),bytes);state.files[name]=sha(bytes);}
       fs.writeFileSync(join(dir,'state.json'),JSON.stringify(state)+'\n');git('add','-A');
@@ -216,8 +235,9 @@ export async function work({state,book,stations,ask,collectMixed,config,run,unti
         state=paused(state,[401,403].includes(found.status)?'access':'inventory',ask.state().until,at);
         book.write(state,`${state.reading} inventory stopped: status ${found.status} after ${found.read} tiles`);return{kind:'stopped',state};
       }
-      const selected=selectSites(found.tiles,stations,config.radiusMetres);
-      if(selected.length<config.minSites){state={...state,stop:'too_few_sites'};book.write(state,`${state.reading} inventory refused: ${selected.length} sites`);return{kind:'stopped',state};}
+      const had=new Set(state.widened?[...book.sites(),...state.reports.map(r=>r.id)]:[]);
+      const selected=selectSites(found.tiles,stations,config.radiusMetres).filter(id=>!had.has(id));
+      if(!state.widened&&selected.length<config.minSites){state={...state,stop:'too_few_sites'};book.write(state,`${state.reading} inventory refused: ${selected.length} sites`);return{kind:'stopped',state};}
       state=listed({...state,files:{...state.files}},found.tiles,selected);
       book.write(state,`${state.reading} inventory: ${selected.length} sites`,{'positions.json.gz':gzipSync(JSON.stringify(found.tiles.flatMap(t=>t.pointFeatures)))});
       continue;
@@ -255,7 +275,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     const {collectMixed}=await import(pathToFileURL(join(historical,'scripts/ev_provider_mixed_segment.mjs')).href);
     const {open}=await import('./ev_fr_profiles/historical.mjs'),ask=guarded(await open(),config),book=journal(REMOTE,reading);
     try{
-      const state=reopened(resumed(book.read()??begin(country,now)));
+      const state=widen(reopened(resumed(book.read()??begin(country,now))),config,now);
       assert(state.schema===SCHEMA&&state.reading===reading,'JOURNAL');
       const stations=fs.existsSync(arg??'')?JSON.parse(fs.readFileSync(arg)):null;assert(state.tiles!==null||stations?.length>500,'NO_STATIONS');
       // Fifty minutes at most, and France never waits longer than one lot.

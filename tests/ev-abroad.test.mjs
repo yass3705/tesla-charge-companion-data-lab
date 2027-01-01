@@ -173,3 +173,35 @@ test('a reading already begun takes back the large sites it had given up',()=>{
   assert.deepEqual([s.queue,s.paged,s.long,s.reports.map(r=>r.id),s.attempts],[['4','1','2'],['4','1','2'],['1'],['3'],{3:3}]);
   assert.equal(ev.reopened(s),s);const closed={...old,finishedAt:T0};assert.equal(ev.reopened(closed),closed);
 });
+// A supplier that gives 10,000 sites per tile at most, as the real one does.
+const crowd=n=>Array.from({length:n},(_,i)=>[String(1000+i),51.2+(i%160)*.0025,-.69+Math.floor(i/160)*.0045]);
+function capped(all,limit=10000){
+  const at=(lat,lon,z)=>{const r=lat*Math.PI/180,n=2**z;return[Math.floor((lon+180)/360*n),Math.floor((1-Math.asinh(Math.tan(r))/Math.PI)/2*n)];},asked=[];
+  return{asked,tile:async t=>{asked.push(t);const list=all.filter(([,a,b])=>{const[x,y]=at(a,b,t.z);return x===t.x&&y===t.y;}).slice(0,limit);
+    return{status:200,tile:{...t,ids:list.map(x=>x[0]),pointFeatures:list}};},state:()=>({refused:false,until:0})};
+}
+test('a full tile is asked again in four, until no site is missing',async()=>{
+  const all=crowd(24000),tiles=ev.tilesFor(all.map(x=>[x[1],x[2]])),s=capped(all),found=await ev.inventory(s,tiles);
+  assert.equal(found.ok,true);assert.equal(new Set(found.tiles.flatMap(t=>t.pointFeatures.map(x=>x[0]))).size,24000);
+  assert.ok(s.asked.some(t=>t.z>9)&&s.asked.every(t=>t.z<=14&&!('parent' in t)));
+  const calm=capped(crowd(9000));await ev.inventory(calm,tiles);assert.equal(calm.asked.length,tiles.length);
+});
+test('quarters that lose the sites of their tile stop the list',async()=>{
+  const all=crowd(12000),s=capped(all),tile=s.tile,found=await ev.inventory({...s,tile:async t=>{const r=await tile(t);if(t.z>9)r.tile.pointFeatures=r.tile.pointFeatures.slice(0,50);return r;}},ev.tilesFor([[51.3,-.4]]));
+  assert.equal(found.ok,false);assert.match(found.status,/^quarters /);
+});
+test('one site read at two scales keeps its position',()=>{
+  assert.deepEqual(ev.selectSites([{pointFeatures:[['1',50,4]]},{pointFeatures:[['1',50.0001,4.0001]]}],[[50,4]],150),['1']);
+});
+test('a finished reading with a cut list asks only its missing sites, before the other countries',async()=>{
+  const url=bare(),s=supplier();let limit=20;
+  const reply=s.client.tileReply;s.client.tileReply=async t=>{const r=await reply(t);r.tile.pointFeatures=r.tile.pointFeatures.filter(x=>Number(x[0])<100+limit);return r;};
+  const first=await session(url,s);assert.equal(first.state.done,20);
+  const asked=s.answered.length,again={...config,widen:['BE-20261229']};limit=99;
+  assert.deepEqual(ev.choose([first.state,{...ev.begin('DE',T0+9),tiles:1,queue:['1']}],again,s.time),{kind:'continue',reading:'BE-20261229',country:'BE'});
+  assert.equal(ev.choose([first.state,{...ev.begin('DE',T0+9),tiles:1,queue:['1'],due:s.time+9e5}],again,s.time).kind,'hold');
+  const open=ev.widen(first.state,again,s.time);assert.equal(open.finishedAt,null);
+  const end=await session(url,s,{state:open});
+  assert.equal(end.kind,'finished');assert.deepEqual([end.state.done,end.state.selected],[23,23]);
+  assert.deepEqual(s.answered.slice(asked).sort(),['120','121','122']);assert.equal(ev.widen(end.state,again,s.time),end.state);
+});
