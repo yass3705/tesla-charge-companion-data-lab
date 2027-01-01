@@ -28,6 +28,13 @@ jobs:
             [ "$running" = 0 ] || { echo "$name: $running"; continue; }
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$name/dispatches" -f ref=main || echo "::warning::$name was not started"
           done
+          # The Spanish register's own chain stops after a failure. Its controller alone decides whether a page may be asked again.
+          alive=0
+          for status in queued pending waiting in_progress; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/reve-durable-chain.yml/runs?status=$status&per_page=1" --jq .total_count || echo 1)
+            alive=$((alive + n))
+          done
+          [ "$alive" != 0 ] || gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/reve-auto-dispatch.yml/dispatches" -f ref=main || echo "::warning::the register's controller was not started"
           echo "ended=$(date +%s)" >> "$GITHUB_OUTPUT"
   wait:
     needs: wake

@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-01 — Fin de matinée : secondes lectures, réveil du registre espagnol
+- **Reconstruction complète réussie** (run 53115979470, 09:0x UTC, puis 53122267963) après [Production #415](https://github.com/yass3705/tesla-charge-companion-production/pull/415) et [#416](https://github.com/yass3705/tesla-charge-companion-production/pull/416) : tant que REVE est arrêté, les offres espagnoles déjà publiées servent de base, et la dernière lecture vérifiée est retenue. Contrôle du site 53116516146 réussi, aucune donnée en retard.
+- **Grilles officielles** : seconde lecture réussie (run 53134007078, 11:51 UTC). Sept non lues, dernier prix connu gardé : sites qui ne répondent pas (atlante_pt, larecharge_fr, simone_fr, ccvba_fr, wiiiz_fr, passpass_fr) et Mont-Saint-Michel, dont la page a seulement changé une majuscule (« prise type 2 »). Les phrases sont désormais comparées sans tenir compte des majuscules, pour tous les réseaux publics français.
+- **Italie (PUN)** : seconde lecture en échec à 11:47 UTC, même erreur 500 du serveur. Dernière liste réussie le 31/12 à 12:20 UTC. Prochaine lecture le 02/01.
+- **REVE** : première reprise (53115149413, 08:49 UTC) encore en échec. Le passage de 11:27 (53131912650) n'a rien demandé : la pause de trois heures n'était pas finie. Le contrôleur ne se réveillait qu'aux horaires GitHub, 2 à 4 fois par jour ; la minuterie des lectures le réveille maintenant chaque heure, seulement si la chaîne du registre est arrêtée. Quotas et pauses inchangés.
+- **Tesla Allemagne** : essai unique lancé à 09:00 UTC (run 53116465077), en attente du Mac.
+
 ## 2027-01-01 — Première nuit des deux chaînes
 - **Publications** : chaîne vivante toute la nuit, un passage toutes les 15 à 20 minutes ; Zéphyre publié à 01:56 UTC ; prix des opérateurs français lus à 04:05, publiés à 04:42 UTC.
 - **Lectures** : parties avec 2 à 4 heures de retard, car leur réveil dépendait de la chaîne espagnole (REVE), arrêtée à 00:24 UTC par une erreur du fournisseur. Minuterie propre ajoutée : `daily-readings-timer.yml` (62 minutes, sans machine). Un second essai trois heures après un échec pour Italie, Allemagne et grilles officielles (`retryHours`).

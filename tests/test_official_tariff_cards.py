@@ -224,6 +224,7 @@ class Cards(unittest.TestCase):
         self.assertEqual([price("passpass_fr", z, "DC", 50, w)["late"][0]["eurPerMinute"] for z, w in (("normal and rapid", "direct"), ("normal and ultra-rapid", "abonne"))], [.4, .2])
         self.assertEqual(price("gmob_fr", "all", "DC", 24), {"kwh": .58, "late": [{"afterMinutes": 120, "eurPerMinute": .1}]})
         self.assertEqual([price("montsaintmichel_fr", "all", *x) for x in (("AC", 22), ("DC", 150))], [{"kwh": .45, "afterUnknown": True}, {"kwh": .5, "afterUnknown": True}])
+        self.assertEqual(parse("montsaintmichel_fr", PAGES["montsaintmichel_fr"].replace("prise Type 2", "prise type 2")), parse("montsaintmichel_fr"))
         self.assertEqual(price("metpark_fr", "all", "AC", 7, "abonnement"), {"hours": [{"from": "08:00", "to": "20:00", "kwh": .4}, {"from": "20:00", "to": "08:00", "kwh": .35}], "idle": {"graceMinutes": 30, "eurPerMinute": .04, "exempt": ["20:00", "08:00"]}})
         self.assertEqual(price("antwerp_be", "all", "DC", 150), {"kwh": .73, "idle": {"graceMinutes": 10, "eurPerMinute": .25}})
 

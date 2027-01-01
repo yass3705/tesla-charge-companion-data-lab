@@ -47,5 +47,6 @@ References:
 A 502, 503, 504 or a timeout stops the reading. The same page is asked again once its hour is over, then three hours and
 twelve hours after the next failures (`PAUSES` in `scripts/reve_transient_retry.py`); after that, a person looks. Runs in
 between only hand the checkpoint on, without any request. A refusal (401, 403), a quota (429) or any other answer is never
-asked again this way. The controller prints the cause of a stop. Test of the patched worker:
+asked again this way. While the chain is stopped, `daily-readings-timer.yml` wakes the controller every hour, because GitHub
+starts its own schedule only a few times a day; the controller alone decides. The controller prints the cause of a stop. Test of the patched worker:
 `python3 scripts/test_reve_worker_retry.py` (needs the pinned commit in the clone).

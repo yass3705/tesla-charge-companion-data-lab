@@ -49,6 +49,11 @@ class EventGateTest(unittest.TestCase):
           repository=dict(id=1339783323),head_repository=dict(id=1339783323)))
     def test_existing_schedule(self):
         self.assertTrue(allowed_context(dict(self.env,GITHUB_EVENT_NAME="schedule")))
+    def test_only_the_repository_itself_may_start_it_directly(self):
+        direct=dict(self.env,GITHUB_EVENT_NAME="workflow_dispatch")
+        self.assertTrue(allowed_context(dict(direct,GITHUB_ACTOR_ID="41898282")))
+        for env in (direct,dict(direct,GITHUB_ACTOR_ID="302232195"),dict(direct,GITHUB_ACTOR_ID="41898282",GITHUB_REF="refs/heads/x")):
+            self.assertFalse(allowed_context(env))
     def test_trusted_scheduled_parent(self):
         self.assertTrue(allowed_context(self.env,self.event))
     def test_refuse_untrusted_event_or_attempt(self):

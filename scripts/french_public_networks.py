@@ -22,9 +22,9 @@ def number(value):
 
 
 def fill(template, body, times=1):
-    """Values of the {} slots of a sentence, spaces aside. `times`: how many tables of the page share the sentence."""
+    """Values of the {} slots of a sentence, spaces and capitals aside. `times`: how many tables of the page share the sentence."""
     pattern = NUMBER.join(re.escape(part) for part in squeeze(template).split("{}"))
-    found = list(dict.fromkeys(tuple(map(number, m.groups())) for m in re.finditer(pattern, squeeze(body))))
+    found = list(dict.fromkeys(tuple(map(number, m.groups())) for m in re.finditer(pattern, squeeze(body), re.I)))
     if len(found) != times:
         raise ValueError(f"{len(found)} readings for {template[:60]!r}")
     return found[0] if times == 1 else found
@@ -32,7 +32,7 @@ def fill(template, body, times=1):
 
 def say(body, *sentences):
     for sentence in sentences:
-        if squeeze(sentence) not in squeeze(body):
+        if squeeze(sentence).lower() not in squeeze(body).lower():
             raise ValueError(f"wording changed: {sentence[:80]!r}")
 
 
