@@ -1,0 +1,85 @@
+name: Morocco, daily reading
+# FastVolt, Kilowatt and TotalEnergies. Started by daily-readings.yml; the full data build of Production takes the files from main.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/morocco-daily.yml"
+      - "scripts/morocco/daily.py"
+      - "scripts/morocco/extract_fastvolt_public_map_chargers.py"
+      - "scripts/morocco/kilowatt_public_station_inventory.py"
+      - "tests/test_morocco_daily.py"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: morocco-daily-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.read.outputs.code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 tests/test_morocco_daily.py -v
+      # One pass over the real services, also on a proposal; only main keeps the files.
+      - id: read
+        run: |
+          code=0; python3 scripts/morocco/daily.py --out "$RUNNER_TEMP/morocco" | tee "$RUNNER_TEMP/report" || code=${PIPESTATUS[0]}
+          { echo '```'; cat "$RUNNER_TEMP/report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$RUNNER_TEMP/report" ]; echo "code=$code" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/morocco"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: morocco-daily
+          path: ${{ runner.temp }}/morocco
+          if-no-files-found: warn
+          retention-days: 30
+  keep:
+    needs: read
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: morocco-daily
+          path: ${{ runner.temp }}/morocco
+        continue-on-error: true
+      - name: Keep the networks that answered
+        shell: bash
+        run: |
+          set -euo pipefail
+          F=reports/morocco
+          [ -d "$RUNNER_TEMP/morocco/$F" ] || { echo "No network answered."; exit 0; }
+          # Only the files this reading is known for.
+          for f in fastvolt/latest-public-map-inventory.json fastvolt/latest-tariff-check.json kilowatt/latest-public-station-inventory.json kilowatt/latest-native-connector-tariffs.json totalenergies/latest-native-overlay.json; do
+            if [ -s "$RUNNER_TEMP/morocco/$F/$f" ]; then jq -e . "$RUNNER_TEMP/morocco/$F/$f" > /dev/null; cp "$RUNNER_TEMP/morocco/$F/$f" "$F/$f"; git add "$F/$f"; fi
+          done
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          python3 scripts/public_safety_check.py $F
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'data(morocco): daily reading of FastVolt, Kilowatt and TotalEnergies'
+          for attempt in 1 2 3; do
+            git push -q origin HEAD:main && exit 0
+            git pull -q --rebase origin main
+          done
+          exit 1
+  tell:
+    needs: [read, keep]
+    if: always() && github.event_name != 'pull_request' && needs.read.outputs.code != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "::error::A Moroccan network did not answer as expected, see the first job"; exit 1
