@@ -72,6 +72,15 @@ class Due(unittest.TestCase):
         self.assertEqual(self.due([run("2027-01-05T04:20:00Z")], now=NOW.replace(hour=10), **two)[0][1], "52 9 * * *")
         self.assertEqual(len(self.due([], now=NOW.replace(hour=10), **two)), 1)
 
+    def test_one_later_try_only_where_asked(self):
+        failed = [{**run("2027-01-05T04:00:00Z"), "conclusion": "failure"}]
+        self.assertEqual(self.due(failed), [])
+        self.assertEqual(len(self.due(failed, retryHours=3)), 1)
+        self.assertEqual(self.due(failed, now=NOW.replace(hour=6), retryHours=3), [])
+        self.assertEqual(self.due([{**failed[0], "conclusion": "success"}], retryHours=3), [])
+        self.assertEqual(self.due([{**failed[0], "conclusion": None}], retryHours=3), [])
+        self.assertEqual(self.due([*failed, {**run("2027-01-05T07:10:00Z"), "conclusion": "failure"}], retryHours=3), [])
+
     def test_nothing_before_the_first_day_and_a_bounded_backlog(self):
         self.assertEqual(self.due([], now=SINCE + timedelta(minutes=30)), [])
         many = [{"workflow": "a.yml", "at": [f"{m} 3"], "title": str(m)} for m in range(20)]

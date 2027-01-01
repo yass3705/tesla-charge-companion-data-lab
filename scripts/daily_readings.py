@@ -4,6 +4,7 @@
 GitHub starts scheduled workflows about eight hours late and drops most of the frequent ones, while a workflow started by
 another one begins at once. This task is woken every hour by the continuous chains; its own schedule is only the fallback.
 A reading that already started since its hour, whatever its result, is left alone: a refusal is never asked again here.
+Only those with `retryHours` get one second try, hours after a failure.
 Uncertain history starts nothing.
 """
 import argparse, json, subprocess, time
@@ -42,7 +43,13 @@ def due(readings, since, history, now):
         planned, slot = last_hour(reading, now)
         if planned < since:
             continue
-        starts = [instant(r["created_at"]) for r in mine(reading, history[reading["workflow"]])]
+        runs = mine(reading, history[reading["workflow"]])
+        starts = [instant(r["created_at"]) for r in runs]
+        today = [r for r in runs if instant(r["created_at"]) >= planned]
+        if "retryHours" in reading and len(today) == 1 and today[0].get("conclusion") == "failure" \
+                and now - instant(today[0]["created_at"]) >= timedelta(hours=reading["retryHours"]):
+            found.append((planned, reading, slot))  # Once more, hours later: these public services are sometimes down.
+            continue
         if starts and (max(starts) >= planned or now - max(starts) < timedelta(hours=reading.get("gapHours", GAP_HOURS))):
             continue
         found.append((planned, reading, slot))

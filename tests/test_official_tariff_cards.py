@@ -166,6 +166,8 @@ class Cards(unittest.TestCase):
         now, later = read(page, "2026-12-31")["zones"]["all"], read(page, "2027-01-01")["zones"]["all"]
         self.assertEqual([f["eurPerMinute"] for f in now[0]["prices"]["direct"]["late"]], [.075, .058333])
         self.assertEqual((now[-1]["prices"]["direct"]["kwh"], [t["prices"]["direct"]["kwh"] for t in later]), (.5, [.38, .38, .42, .45]))
+        with self.assertRaises(ValueError):
+            read(page.replace("Supérieur à 22", "Supérieur à 24"), "2026-12-31")
 
     def test_other_countries(self):
         price = lambda key, kind, power, who="direct", zone="all": next(t["prices"][who] for t in parse(key)["zones"][zone] if t["kind"] == kind and t["over"] < power <= t["upTo"])
@@ -253,7 +255,7 @@ class Cards(unittest.TestCase):
                               ("modulo_fr", "entre 20h", "entre 21h"), ("alterbase_fr", "Pour chaque session", "Par kWh"), ("te61_fr", "la minute", "l’heure"), ("larecharge_fr", "De 7h00", "De 8h00"), ("grandlyon_fr", "45 min", "60 min"), ("nice_fr", "à partir de la 3è heure", "à partir de la 4è heure"), ("sded52_fr", "Pour tout autre opérateur", "Pour les autres opérateurs"), ("izivia_mamp_fr", "24 kW", "25 kW"), ("ubitricity_fr", "uniquement sur", "sur"),
                               ("totalenergies_fr", "Sur 6 stations", "Sur 7 stations"), ("totalenergies_promo_fr", "nuit.pdf", "nuit pdf"), ("totalenergies_zen_fr", "prix public", "prix"),
                               ("lidl_fr", "carte de mobilité*, QR code", "QR code"), ("ilewatt_fr", "23h - 8h", "22h - 8h"), ("saemes_fr", "TTC par KWH", "par KWH"), ("easycharge_fr", "au bout de 2h", "au bout de 3h"), ("sydev_fr", "par acte", "par heure"),
-                              ("metropolis_fr", "Après 10min", "Après 20min"), ("labornebleue_fr", "Supérieur à 22", "Supérieur à 24"), ("simone_fr", "23h00 à 7h00", "22h00 à 7h00"), ("ccvba_fr", "7h – 21h", "7h – 22h"), ("wiiiz_fr", "Toutes les zones", "Zone 1"),
+                              ("metropolis_fr", "Après 10min", "Après 20min"), ("labornebleue_fr", "De 23 kVA à 49 kVA", "De 23 kVA à 50 kVA"), ("simone_fr", "23h00 à 7h00", "22h00 à 7h00"), ("ccvba_fr", "7h – 21h", "7h – 22h"), ("wiiiz_fr", "Toutes les zones", "Zone 1"),
                               ("sowatt_fr", "CB ou RFID", "RFID"), ("effia_fr", "b35790", "c35790"), ("indigo_fr", "Pour Biarritz, Nevers", "Pour Biarritz, Paris"), ("leplein_fr", "ni abonnement", "un abonnement"), ("dream_fr", "surfacturation", "facturation"), ("adp_fr", "au service +", "au service ou"), ("moduloepinal_fr", "De 22 h", "De 23 h"),
                               ("modulomarne_fr", "8h – 22h", "8h – 21h"), ("cagmetz_fr", "8h30 à 20h", "8h à 20h"), ("cagpompey_fr", "SANS ABONNEMENT 0€", "SANS ABONNEMENT 2€"), ("cagmaizieres_fr", "par kWh entamé", "par kWh"), ("allego_be", "[Belgium]", "[Belgique]"),
                               ("allego_de", "Pay as you go", "Guest"), ("interparking_be", "¹ Sauf", "¹ Avec"), ("totalenergies_nl", "geen blokkeertarieven", "blokkeertarieven"), ("totalenergies_gb", "7AM–8PM", "7AM–9PM"), ("pogo_gb", "per kWh", "from"), ("totalenergies_gb", "Rapid (DC 50kW)", "Rapid (DC 75kW)"),
