@@ -30,6 +30,12 @@ class Cards(unittest.TestCase):
         self.assertEqual(parse("evpass_ch")["tiers"][0], {"maxKw": 22, "pricePerKwh": 0.65, "sessionFee": 1.5})
         self.assertNotIn("perMinute", parse("move_ch")["AC"])
         self.assertEqual(parse("aral_de"), {"dcOver50": .79, "dcUpTo50": .69, "ac": .59, "next": {"from": "2027-01-01", "dcOver50": .76, "dcUpTo50": .66, "ac": .56}})
+        head, new, end = re.split("Neue Ladepreise ab .*? folgende Preise: | (?=Bei Aral pulse Lade)", PAGES["aral_de"])
+        intro, old = head.split("Netzwerk ")
+        after = f"{intro}Netzwerk {new} Preise gültig bis zum 31.12.2026 {old}{end}"  # The page of 1 January 2027: new grid first, old one below.
+        self.assertEqual(cards.aral_de(after, today="2027-01-01"), {"dcOver50": .76, "dcUpTo50": .66, "ac": .56})
+        with self.assertRaises(ValueError):
+            cards.aral_de(after, today="2026-12-31")
         self.assertNotIn("next", parse("aral_de", PAGES["aral_de"].split(" Neue Ladepreise")[0] + PAGES["aral_de"][PAGES["aral_de"].index(" Bei Aral pulse Lade"):]))
 
     def test_german_ad_hoc_pages(self):
