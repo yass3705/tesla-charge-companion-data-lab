@@ -25,6 +25,27 @@ class TestGuard(unittest.TestCase):
     def test_failure_not_relaunched(self):
         self.assertEqual(self.decision(run=dict(RUN,conclusion='failure')),'blocked')
         self.assertEqual(self.decision(receipt={'state':'supplier_error'}),'blocked')
+    def outage(self, hour, status=504, **receipt):
+        """A reading stopped by the server at 17:25, whose receipt a second run handed on at 19:53."""
+        report=copy.deepcopy(REPORT); report['stateAfter']['nextTariffPage']=4
+        report.update(mode='collect',integrationStatus='PRE_INTEGRATION_ONLY',stoppedAfterError=True,hardRequestLimit=5,
+            requestsAttempted=1,requestsSucceeded=0,generatedAt='2026-12-08T17:25:13Z',requests=[{'stream':'tariffs','page':4,
+            'endpoint':'/connectors/tariffs','status':status,'headers':{},'error':{'transportExitCode':0}}])
+        failed=dict(RUN,conclusion='failure'); copied=dict(failed,id=43,created_at='2026-12-08T19:53:00Z')
+        receipts={42:{'runId':42,'parentRunId':41,'generation':'b','parentGeneration':'a','state':'supplier_error','published':False,**receipt},
+                  43:{'runId':43,'parentRunId':42,'generation':'b','parentGeneration':'b','state':'supplier_error','published':False}}
+        return decide([copied,failed],datetime(2026,12,8,hour,0,tzinfo=timezone.utc),lambda r:(receipts[r['id']],report))
+    def test_an_outage_is_relaunched_a_few_times_further_and_further_apart(self):
+        first=self.outage(20)
+        self.assertEqual((first['decision'],first['run'],first['retryOf'],first['failedPage']),('eligible',43,42,4))
+        self.assertEqual(self.outage(20,retryOf=40,retries=1)['decision'],'wait_transient_retry')
+        self.assertEqual(self.outage(21,retryOf=40,retries=1)['decision'],'eligible')
+        self.assertEqual(self.outage(23,retryOf=40,retries=2)['decision'],'wait_transient_retry')
+        last=self.outage(23,retryOf=40,retries=3)
+        self.assertEqual((last['decision'],last['cause']['status']),('blocked',504))
+    def test_a_refusal_is_never_relaunched(self):
+        for status in (401,403,429,400):
+            self.assertEqual(self.outage(23,status)['decision'],'blocked')
     def test_completion_not_false_renewal(self):
         r=copy.deepcopy(REPORT); r['stateAfter']['complete']=True
         self.assertEqual(self.decision(receipt={'state':'complete'},report=r),'complete_requires_new_cycle')

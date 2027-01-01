@@ -199,7 +199,7 @@ jobs:
           git apply reve-recovery-control/scripts/reve_validation_diagnostic.patch
           python3 reve-recovery-control/scripts/test_reve_validation_diagnostic.py
           python3 reve-recovery-control/scripts/test_reve_cycle_lifecycle.py
-          cp reve-recovery-control/scripts/reve_cycle_lifecycle.py scripts/
+          cp reve-recovery-control/scripts/reve_cycle_lifecycle.py reve-recovery-control/scripts/reve_transient_retry.py scripts/
       - name: Advance only verified REVE pages
         if: inputs.reve_recover_checked != true
         env:

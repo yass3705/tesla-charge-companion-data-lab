@@ -1,7 +1,12 @@
-"""Plan one bounded REVE recovery from an independently verified receipt and report."""
+"""Plan the few bounded REVE recoveries from independently verified receipts and reports."""
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from typing import NamedTuple
+
+
+# After a server outage: one page asked again once the hour is over, then three hours and twelve hours later, then a person looks.
+PAUSES = (timedelta(0), timedelta(hours=3), timedelta(hours=12))
+HOPS = 60
 
 
 class Decision(NamedTuple):
@@ -30,13 +35,15 @@ def plan(receipt: dict, report: dict, run: dict, now: datetime) -> Decision:
     """Never infer transport trouble from an unverified, old or malformed receipt.
 
     The caller must establish run provenance and verify the whole checkpoint ZIP.
-    A retry attempt must record retryOf on the next immutable receipt; an
-    unresolved second failure must not grant an additional automatic retry.
+    A retry attempt must record retryOf and retries on the next immutable
+    receipt: a page that keeps failing gets PAUSES, then nothing more.
     """
     try:
         if now.tzinfo is None or receipt["runId"] != run["id"] or receipt["published"] is not False:
             return Decision("blocked")
-        if receipt["state"] != "supplier_error" or receipt.get("retryOf") is not None:
+        tries = receipt.get("retries", 0)
+        if (receipt["state"] != "supplier_error" or type(tries) is not int or not 0 <= tries < len(PAUSES)
+                or (type(receipt.get("retryOf")) is int) != (tries > 0)):
             return Decision("blocked")
         if (report["mode"] != "collect" or report["integrationStatus"] != "PRE_INTEGRATION_ONLY"
                 or report.get("stoppedAfterError") is not True):
@@ -65,7 +72,7 @@ def plan(receipt: dict, report: dict, run: dict, now: datetime) -> Decision:
         quota = timestamp(state["quotaUntil"])
         if not created <= generated < quota or generated > now:
             return Decision("blocked")
-        limits = [created + timedelta(hours=1), quota]
+        limits = [created + timedelta(hours=1), quota, generated + PAUSES[tries]]
         if state.get("cooldownUntil"):
             limits.append(timestamp(state["cooldownUntil"]))
         if "retry-after" in last["headers"]:
@@ -77,3 +84,24 @@ def plan(receipt: dict, report: dict, run: dict, now: datetime) -> Decision:
         return Decision("retry" if now >= bound else "wait", bound, (stream,page))
     except (AttributeError, IndexError, KeyError, TypeError, ValueError, OverflowError):
         return Decision("blocked")
+
+
+def admission(run: dict, receipt: dict, fetch, now: datetime):
+    """(decision, the run that really failed): later runs only copied its receipt, without asking REVE.
+
+    fetch(run id) gives the verified run, receipt and report of one earlier execution.
+    """
+    seen = set()
+    while receipt.get("state") == "supplier_error" and len(seen) < HOPS:
+        if run["id"] in seen or run.get("conclusion") != "failure":
+            break
+        seen.add(run["id"])
+        if receipt["generation"] == receipt["parentGeneration"]:
+            generation = receipt["generation"]
+            run, receipt, _ = fetch(receipt["parentRunId"])
+            if receipt["generation"] != generation:
+                break
+            continue
+        found, receipt, report = fetch(run["id"])
+        return plan(receipt, report, found, now), {"run": found["id"], "retries": receipt.get("retries", 0)}
+    return Decision("blocked"), None

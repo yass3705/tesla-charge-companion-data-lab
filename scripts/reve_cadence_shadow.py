@@ -10,7 +10,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.reve_transient_retry import plan as plan_retry
+from scripts.reve_transient_retry import admission
 from datetime import datetime, timedelta, timezone
 
 REPO = "yass3705/tesla-charge-companion-data-lab"
@@ -146,7 +146,7 @@ def cause(receipt, report):
     last = (report.get("requests") or [{}])[-1]
     error = last.get("error")
     kind = {k: error[k] for k in ("transportExitCode", "type") if k in error} if isinstance(error, dict) else str(error or "")[:80]
-    return {"retryOf":receipt.get("retryOf"), "policy":receipt.get("retryPolicy"), "attempted":report.get("requestsAttempted"),
+    return {"retryOf":receipt.get("retryOf"), "retries":receipt.get("retries"), "attempted":report.get("requestsAttempted"),
             "succeeded":report.get("requestsSucceeded"), "stream":last.get("stream"), "page":last.get("page"),
             "status":last.get("status"), "error":kind, "generatedAt":report.get("generatedAt")}
 
@@ -189,13 +189,16 @@ def decide(runs, now, get_report, *, job_ok=reve_job_succeeded):
                     and (int(headers["total-count"]) + 99) // 100 == page - 1):
                 return {"decision":"coverage_reconciliation_required", "run":r["id"]}
     if rec["state"] == "supplier_error":
-        if r["conclusion"] != "failure" or rec.get("retryPolicy") != "one_transient_v1":
-            return {"decision":"blocked", "run":r["id"], "cause":cause(rec, rel)}
-        decision = plan_retry(rec, rel, r, now)
+        known = {row["id"]: row for row in runs}
+        try:
+            decision, origin = admission(r, rec, lambda number: (known[number], *get_report(known[number])), now)
+        except KeyError:
+            return {"decision":"blocked", "run":r["id"], "cause":"an earlier run or its receipt is missing"}
         if decision.kind == "blocked":
             return {"decision":"blocked", "run":r["id"], "cause":cause(rec, rel)}
-        return {"decision": "eligible_transient_retry" if decision.kind == "retry" else "wait_transient_retry",
-                "run": r["id"], "eligibleAt": decision.retry_at.isoformat(),
+        # "eligible" starts one reading, whose worker checks the same proofs again before it asks.
+        return {"decision": "eligible" if decision.kind == "retry" else "wait_transient_retry",
+                "run": r["id"], "retryOf": origin["run"], "retries": origin["retries"], "eligibleAt": decision.retry_at.isoformat(),
                 "failedStream": decision.cursor[0], "failedPage": decision.cursor[1]}
     if not job_ok(r):
         return {"decision":"blocked", "run":r["id"]}
