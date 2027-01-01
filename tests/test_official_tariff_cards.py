@@ -6,7 +6,7 @@ import official_tariff_cards as cards
 
 PAGES = {k: html.escape(v) for k, v in json.loads((ROOT / "tests/fixtures/official_tariff_cards.json").read_text()).items()}
 # Several cards are read on one page.
-SAME = {"aral_lu": "aral_de", "ccvba_fr": "simone_fr", "eranovum_fr": "eranovum_es", **{f"allego_{c}": "allego_fr" for c in ("be", "nl", "de", "it", "es")}}
+SAME = {"aral_lu": "aral_de", "ccvba_fr": "simone_fr", "eranovum_fr": "eranovum_es", "ionity_abroad_fr": "ionity_fr", **{f"allego_{c}": "allego_fr" for c in ("be", "nl", "de", "it", "es")}}
 PAGES.update({card: PAGES[page] for card, page in SAME.items()})
 parse = lambda key, page=None: cards.CARDS[key][1](cards.text(page or PAGES[key]))
 
@@ -55,6 +55,11 @@ class Cards(unittest.TestCase):
         self.assertEqual(parse("bppulse_fr"), {"upTo44": .43, "from45To149": .46, "from150To400": .59})
         self.assertEqual(parse("ionity_fr"), {"direct": .55, "app": .52, "plans": {"motion": {"kwh": .39, "monthlyEur": 5.99}, "power": {"kwh": .31, "monthlyEur": 11.99}},
                                               "late": {"afterMinutes": 60, "eurPerMinute": .1, "startedBetween": ["06:00", "22:00"], "maximumEur": 50}})
+        abroad = parse("ionity_abroad_fr")
+        self.assertEqual({c: (v["currency"], v["direct"], v["app"], v["plans"]["motion"]["kwh"], v["plans"]["power"]["kwh"]) for c, v in abroad.items()}, {
+            "BE": ("EUR", .75, .71, .53, .43), "CH": ("CHF", .8, .76, .57, .46), "DE": ("EUR", .72, .68, .51, .41), "ES": ("EUR", .66, .62, .47, .37),
+            "GB": ("GBP", .83, .79, .59, .47), "IT": ("EUR", .85, .8, .6, .48), "NL": ("EUR", .76, .72, .54, .43), "PT": ("EUR", .63, .59, .44, .37)})
+        self.assertEqual((abroad["GB"]["plans"]["power"]["monthly"], abroad["CH"]["late"]), (10.5, {"afterMinutes": 60, "perMinute": .09, "startedBetween": ["06:00", "22:00"], "maximum": 46.5}))
         self.assertEqual(parse("pluginn_fr"), {"direct": .59, "basic": .46, "intense": .39, "afterMinutes": 60, "eurPerMinute": .3})
         self.assertEqual((parse("iecharge_fr")["pricePerKwh"], parse("izivia_mamp_fr"), parse("ubitricity_fr")), (.25, {"ac22": .38, "dc24": .44}, {"ac": .49, "dc": .59, "acSessionFeeEur": 1}))
         t = parse("totalenergies_fr")
