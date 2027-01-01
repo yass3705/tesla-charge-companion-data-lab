@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-01 — Après-midi : Electra France accepte la lecture nationale de la chaîne
+
+- Une publication « Electra FR recurring exact tariff integration » a échoué à 13:02 UTC (« national run ») : elle exigeait encore une liste nationale française lancée par l'horaire de GitHub, alors que la chaîne quotidienne la lance depuis le 31/12. Aucun prix n'a changé. Corrigé par [Production #418](https://github.com/yass3705/tesla-charge-companion-production/pull/418) : même règle que les autres publications (`native_start`), une lecture lancée à la main reste refusée.
+- La relecture Electra du lundi (`v9-scheduled.yml`, horaire `47 4 * * 1`) utilise la même règle à une version fixe de Production : version passée à `eff6ee82`. Sans cela, elle aurait échoué le 04/01. Les autres contrôles « horaire seulement » (Atlante, Belib, Electric 55) portent sur des lectures toujours lancées par l'horaire de GitHub : rien à changer.
+
 ## 2027-01-01 — Fin de matinée : secondes lectures, réveil du registre espagnol
 - **Reconstruction complète réussie** (run 53115979470, 09:0x UTC, puis 53122267963) après [Production #415](https://github.com/yass3705/tesla-charge-companion-production/pull/415) et [#416](https://github.com/yass3705/tesla-charge-companion-production/pull/416) : tant que REVE est arrêté, les offres espagnoles déjà publiées servent de base, et la dernière lecture vérifiée est retenue. Contrôle du site 53116516146 réussi, aucune donnée en retard.
 - **Grilles officielles** : seconde lecture réussie (run 53134007078, 11:51 UTC). Sept non lues, dernier prix connu gardé : sites qui ne répondent pas (atlante_pt, larecharge_fr, simone_fr, ccvba_fr, wiiiz_fr, passpass_fr) et Mont-Saint-Michel, dont la page a seulement changé une majuscule (« prise type 2 »). Les phrases sont désormais comparées sans tenir compte des majuscules, pour tous les réseaux publics français.
