@@ -53,6 +53,8 @@ class Cards(unittest.TestCase):
         f = parse("fastned_fr")
         self.assertEqual((f["FR"], f["GB"]), ({"direct": .61, "app": .549, "gold": .43, "goldMonthly": 5.99}, {"direct": .79, "app": .711, "gold": .55, "goldMonthly": 4.99}))
         self.assertEqual(parse("bppulse_fr"), {"upTo44": .43, "from45To149": .46, "from150To400": .59})
+        self.assertEqual(parse("ionity_fr"), {"direct": .55, "app": .52, "plans": {"motion": {"kwh": .39, "monthlyEur": 5.99}, "power": {"kwh": .31, "monthlyEur": 11.99}},
+                                              "late": {"afterMinutes": 60, "eurPerMinute": .1, "startedBetween": ["06:00", "22:00"], "maximumEur": 50}})
         self.assertEqual(parse("pluginn_fr"), {"direct": .59, "basic": .46, "intense": .39, "afterMinutes": 60, "eurPerMinute": .3})
         self.assertEqual((parse("iecharge_fr")["pricePerKwh"], parse("izivia_mamp_fr"), parse("ubitricity_fr")), (.25, {"ac22": .38, "dc24": .44}, {"ac": .49, "dc": .59, "acSessionFeeEur": 1}))
         t = parse("totalenergies_fr")
@@ -254,7 +256,7 @@ class Cards(unittest.TestCase):
                               ("newenergie_de", "nach 90 Minuten Ultra", "nach 60 Minuten Ultra"), ("pfalzwerke_de", "AC:", "AC ab"), ("ewego_adhoc_de", "aktuell", "ab"),
                               ("ewego_late_de", "weiterhin keine", "eine"), ("berlinerstadtwerke_de", "zwischen 22:00", "ab 22:00"), ("swbbonn_de", "und 22:00", "bis 22:00"), ("nergie_de", "an AC-", "an "), ("rewag_de", "zwischen 09:00", "ab 09:00"), ("aral_de", "fällt keine Standzeitgebühr an", "fällt eine Standzeitgebühr an"),
                               ("repsol_es", "0,62", "0,42"), ("osprey_gb", "8pm-7am", "9pm-7am"), ("osprey_gb", "include VAT", "exclude VAT"),
-                              ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("iecharge_fr", "320 kW", "160 kW"),
+                              ("shell_fr", "&gt;50 kW", "&gt;43 kW"), ("fastned_fr", "£ 0,79", "£ 1,79"), ("bppulse_fr", "ne comprennent pas", "comprennent"), ("ionity_fr", "0.31 €/kWh power-monthly", "0.41 €/kWh power-monthly"), ("ionity_fr", "plafond de", "maximum de"), ("iecharge_fr", "320 kW", "160 kW"),
                               ("pluginn_fr", "1 heure de", "2 heures de"), ("sigeif_fr", "2024", "2027"), ("mobive_fr", "2h30", "2h"), ("mobisdec_fr", "depuis 15min", "depuis 5min"), ("echarge50_fr", "De 8h à 20h", "De 7h à 20h"),
                               ("ouestcharge_fr", "les premières 45 min", "les premières 30 min"), ("morbihan_fr", "plus de 8h", "plus de 6h"), ("te80_fr", "19h et 9h", "20h et 8h"), ("rouen_fr", "30 min gratuites", "15 min gratuites"),
                               ("ardenne_fr", "/ heure", "/ minute"), ("aube_fr", "6kWh", "5kWh"), ("sdehg_fr", "4 h de", "3 h de"), ("ecocharge77_fr", "4a41", "5a41"), ("volti_fr", "e823", "f823"),

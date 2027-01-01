@@ -338,6 +338,20 @@ def pluginn_fr(t):
     return {"direct": price(bank), "basic": price(basic), "intense": price(intense), "afterMinutes": 60, "eurPerMinute": fee(late)}
 
 
+def ionity_fr(t):
+    """Lowest French prices ("À partir de"): the ones outside motorways. The plans are the monthly ones, sold to new customers."""
+    power_fee, motion_fee, app, direct, power, motion, tail = one(
+        r"blocking-fee-text France 0\.\d\d €/kWh \S+ €(\d+\.\d\d) prix mensuel de l.électricité €.{0,120}? Power 0\.\d\d €/kWh motion-kwh-price €(\d+\.\d\d) prix mensuel du mouvement €.{0,120}? Motion "
+        r"(0\.\d\d) €/kWh prix en kwh-go (0\.\d\d) €/kWh prix direct en kWh 0\.\d\d €/kWh power-annual-kwh-price (0\.\d\d) €/kWh power-monthly-kwh-price 0\.\d\d €/kWh motion-annual-kwh-price "
+        r"(0\.\d\d) €/kWh motion-monthly-kwh-price (.{0,260})", t)
+    rate, after, start, end, cap = one(r"^Vrai Réduction \? Des frais d.occupation peuvent s.appliquer : (0,\d\d) EUR/min à partir de (\d+) min actuellement \(pour une recharge débutant entre (\d\d?)h-(\d\d?)h; plafond de (\d+) EUR\)", tail)
+    found = [price(p) for p in (power, motion, app, direct)]
+    if not found[0] < found[1] < found[2] < found[3]:
+        raise ValueError("a dearer plan does not charge at a lower price")
+    return {"direct": found[3], "app": found[2], "plans": {"motion": {"kwh": found[1], "monthlyEur": price(motion_fee, 1, 60)}, "power": {"kwh": found[0], "monthlyEur": price(power_fee, 1, 60)}},
+            "late": {"afterMinutes": int(after), "eurPerMinute": fee(rate), "startedBetween": [f"{int(start):02d}:00", f"{int(end):02d}:00"], "maximumEur": int(cap)}}
+
+
 def izivia_mamp_fr(t):
     ac, dc = one(r"proposée avec (0,\d\d) ?€/KWh pour la charge classique AC en 22 ?kW et (0,\d\d) ?€/kWh pour la charge rapide 24 ?kW DC", t)
     return {"ac22": price(ac), "dc24": price(dc)}
@@ -689,6 +703,7 @@ CARDS = {
     "bppulse_fr": ("https://www.bppulse.com/fr-fr/Tarifs", bppulse_fr),
     "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),
     "pluginn_fr": ("https://www.renault.fr/solutions-de-recharge/plug-inn-fast-charge.html", pluginn_fr),
+    "ionity_fr": ("https://www.ionity.eu/fr/abonnements", ionity_fr),
     "izivia_mamp_fr": ("https://izivia.com/installation-bornes-de-recharge/metropole-aix-marseille-provence", izivia_mamp_fr),
     "ubitricity_fr": ("https://ubitricity.com/fr/conducteur/tarifs/", ubitricity_fr),
     "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
