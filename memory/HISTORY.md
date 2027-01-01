@@ -5,6 +5,15 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-01 — Première nuit des deux chaînes
+- **Publications** : chaîne vivante toute la nuit, un passage toutes les 15 à 20 minutes ; Zéphyre publié à 01:56 UTC ; prix des opérateurs français lus à 04:05, publiés à 04:42 UTC.
+- **Lectures** : parties avec 2 à 4 heures de retard, car leur réveil dépendait de la chaîne espagnole (REVE), arrêtée à 00:24 UTC par une erreur du fournisseur. Minuterie propre ajoutée : `daily-readings-timer.yml` (62 minutes, sans machine). Un second essai trois heures après un échec pour Italie, Allemagne et grilles officielles (`retryHours`).
+- **REVE** : lectures 53061804426 et 53078628963 en échec, état « blocked » : pas une panne passagère reconnue. Le contrôleur écrit maintenant la cause (`cause`). À suivre.
+- **Reconstruction complète de 05:05 UTC en échec** : sans REVE, elle reprend les anciennes offres espagnoles de septembre, dont les règles ne portent pas `scope` ; la carte Repsol s'arrêtait. Corrigé dans [Production #415](https://github.com/yass3705/tesla-charge-companion-production/pull/415).
+- **Grilles officielles du 01/01 non lues au premier passage** : un test lisait la page de La Borne Bleue à la date du jour et sa phrase de 2026 n'était plus lue à partir du 01/01. Test corrigé, le lecteur était juste.
+- **Italie (PUN)** : erreur 500 du registre à 08:05 UTC. **Royaume-Uni (flux ouverts)** : échec à 04:05 UTC, flux déjà connu comme instable.
+- **Electroverse Italie finie** à 01:00 UTC : 26 013 sites lus sur 26 175, aucun arrêt.
+
 ## 2026-12-31 — Publications lancées par une chaîne (accord de Yassine)
 - Constat : GitHub ne lance chaque publication programmée que 2 à 4 fois par jour, quelle que soit la fréquence demandée. Une lecture faite à l'heure pouvait donc attendre 8 heures.
 - [Production #414](https://github.com/yass3705/tesla-charge-companion-production/pull/414) : `publication-chain.yml`, un passage, 15 minutes d'attente sans machine (environnement `reve-spain-delta-wait`), puis le suivant. Seules les publications dont une lecture s'est terminée depuis leur dernier succès partent, une par une.

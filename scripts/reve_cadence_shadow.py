@@ -141,6 +141,16 @@ def inherited_wait(runs, receipt, report, get_report, job_ok):
     }
 
 
+def cause(receipt, report):
+    """What stopped the collection, for a person to read: numbers and our own words only, never an answer's text."""
+    last = (report.get("requests") or [{}])[-1]
+    error = last.get("error")
+    kind = {k: error[k] for k in ("transportExitCode", "type") if k in error} if isinstance(error, dict) else str(error or "")[:80]
+    return {"retryOf":receipt.get("retryOf"), "policy":receipt.get("retryPolicy"), "attempted":report.get("requestsAttempted"),
+            "succeeded":report.get("requestsSucceeded"), "stream":last.get("stream"), "page":last.get("page"),
+            "status":last.get("status"), "error":kind, "generatedAt":report.get("generatedAt")}
+
+
 def decide(runs, now, get_report, *, job_ok=reve_job_succeeded):
     if now >= datetime(2027, 9, 3, tzinfo=timezone.utc) - timedelta(minutes=20):
         return {"decision":"provider_key_window_ended"}
@@ -180,10 +190,10 @@ def decide(runs, now, get_report, *, job_ok=reve_job_succeeded):
                 return {"decision":"coverage_reconciliation_required", "run":r["id"]}
     if rec["state"] == "supplier_error":
         if r["conclusion"] != "failure" or rec.get("retryPolicy") != "one_transient_v1":
-            return {"decision":"blocked", "run":r["id"]}
+            return {"decision":"blocked", "run":r["id"], "cause":cause(rec, rel)}
         decision = plan_retry(rec, rel, r, now)
         if decision.kind == "blocked":
-            return {"decision":"blocked", "run":r["id"]}
+            return {"decision":"blocked", "run":r["id"], "cause":cause(rec, rel)}
         return {"decision": "eligible_transient_retry" if decision.kind == "retry" else "wait_transient_retry",
                 "run": r["id"], "eligibleAt": decision.retry_at.isoformat(),
                 "failedStream": decision.cursor[0], "failedPage": decision.cursor[1]}
