@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-01 — Soir : Electroverse Royaume-Uni publié, Mac éteint pendant l'essai Tesla
+
+- **Electroverse Royaume-Uni** : lecture `GB-20270101` finie à 19:59 UTC sans arrêt, publiée à 20:02 UTC ([run 53191674667](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53191674667)) : 18 962 sites sur 19 101, 33 172 prises, 9 735 offres, aucun tarif incalculable. Contrôle du site public vert ([run 53192006821](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53192006821)). L'Allemagne a suivi (`DE-20270101`, 61 121 sites).
+- **Tesla Allemagne** : l'essai unique a démarré à 20:02 UTC, le Mac s'est éteint en route. Exécution annulée à 20:24 UTC ; rien n'est publié, les prix du 10/10 restent affichés. Nouvel essai seulement à la demande de Yassine.
+
 ## 2027-01-01 — Après-midi : Electra France accepte la lecture nationale de la chaîne
 
 - Une publication « Electra FR recurring exact tariff integration » a échoué à 13:02 UTC (« national run ») : elle exigeait encore une liste nationale française lancée par l'horaire de GitHub, alors que la chaîne quotidienne la lance depuis le 31/12. Aucun prix n'a changé. Corrigé par [Production #418](https://github.com/yass3705/tesla-charge-companion-production/pull/418) : même règle que les autres publications (`native_start`), une lecture lancée à la main reste refusée.
