@@ -169,15 +169,6 @@ def fetch_source(src):
     tariffs=array_from_payload(request_json(src['tariffs'])[0])
     return locations,tariffs,None
 
-def plain_addresses(locations):
-    """Be.EV gives its address in three named parts instead of the OCPI texts: {mainPart, secondaryPart, postCode}."""
-    for loc in locations:
-        parts=loc.get('address') if isinstance(loc,dict) else None
-        if isinstance(parts,dict):
-            text=lambda k: str(parts.get(k) or '').strip(' ,')
-            loc.update(address=text('mainPart'),city=loc.get('city') or text('secondaryPart'),postal_code=loc.get('postal_code') or text('postCode'))
-    return locations
-
 def summarize(locations,tariffs):
     evses=connectors=0; linked=set(); statuses={}; parties=set(); usages={}
     for loc in locations:
@@ -265,7 +256,6 @@ def main():
         print(f"Collecting {src['name']}...",flush=True)
         try:
             locations,tariffs,source_audit=fetch_source(src)
-            plain_addresses(locations)
             if src['name']=='Evolt Network':
                 existing={str(t.get('id')) for t in tariffs if isinstance(t,dict)}
                 tariffs.extend(v for k,v in EVOLT_TARIFF_OVERRIDES.items() if k not in existing)
