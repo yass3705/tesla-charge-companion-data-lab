@@ -21,13 +21,13 @@ jobs:
           assert "needs.reviewed-renewal.result == 'success'" in j and "needs.reviewed-renewal.result == 'failure'" in j
           assert 'contents: read' in j and 'actions: read' in j and 'contents: write' not in j
           assert 'native_electra_review_scheduled.py' in j and 'receipt.json' in j and 'review.json' in j
-          assert '4a0729ca347204161275336286f2b09fd8906a81' in j
+          assert 'eff6ee822ee9fcd7d0414b1fe98d806111ebdfb9' in j
           print("Exact independent review-only weekly job wiring PASS")
           PY
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: yass3705/tesla-charge-companion-production
-          ref: 4a0729ca347204161275336286f2b09fd8906a81
+          ref: eff6ee822ee9fcd7d0414b1fe98d806111ebdfb9
           path: qualification
           persist-credentials: false
       - run: |
