@@ -1,6 +1,6 @@
 --- a/scripts/reve_es_stream_collect.py
 +++ b/scripts/reve_es_stream_collect.py
-@@ -327,6 +327,22 @@
+@@ -327,6 +327,22 @@ def collect() -> int:
              report["stoppedAfterError"] = True
              break
          if not result["payload"] and (not isinstance(state.get("tariffTotalPages" if stream == "tariffs" else "statusTotalPages"), int) or page <= state.get("tariffTotalPages" if stream == "tariffs" else "statusTotalPages")):
@@ -23,7 +23,7 @@
              entry["error"] = "empty page before known end"
              report["stoppedAfterError"] = True
              break
-@@ -363,7 +379,59 @@
+@@ -363,7 +379,59 @@ def collect() -> int:
      if report["requestsAttempted"]:
          state["quotaUntil"] = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
      normalize_state(state, tariffs, statuses)
@@ -86,7 +86,46 @@
      save_gzip(TARIFF_STORE, tariffs)
 --- a/scripts/scheduled_v9_reve.py
 +++ b/scripts/scheduled_v9_reve.py
-@@ -100,10 +100,29 @@
+@@ -82,6 +82,30 @@ def restore(run, checkpoint, get=api):
+     return receipt
+ 
+ 
++def transient(prior, receipt):
++    """The outage that may be asked again now, or None. Every earlier receipt is verified like the last one."""
++    import tempfile
++    from datetime import datetime, timezone
++    from reve_transient_retry import admission
++
++    def fetch(number):
++        run = json.loads(api(f"actions/runs/{number}"))
++        if (run["id"] != number or run["status"] != "completed" or run["event"] not in {"schedule", "workflow_dispatch"}
++                or run["workflow_id"] != WORKFLOW or run["head_branch"] != "main" or run["run_attempt"] != 1
++                or run["display_title"] != TITLE or run["repository"]["full_name"] != REPO):
++            raise ValueError("Earlier REVE execution cannot be trusted")
++        with tempfile.TemporaryDirectory() as folder:
++            held = restore(run, Path(folder))
++            return run, held, read(validate_checkpoint(Path(folder)) / FILES[3])
++    try:
++        answer, origin = admission(prior, receipt, fetch, datetime.now(timezone.utc))
++    except Exception as error:  # Nothing is asked: the same checkpoint is handed on, for the next run.
++        print(f"REVE: earlier outage not verified ({type(error).__name__})", flush=True)
++        return None
++    print(f"REVE: earlier outage, {answer.kind}", flush=True)
++    return origin if answer.kind == "retry" else None
++
++
+ def collect(out):
+     if out.exists() or out.resolve() == ROOT or ROOT in out.resolve().parents:
+         raise ValueError("New isolated REVE working directory required")
+@@ -95,15 +119,37 @@ def collect(out):
+     checkpoint = work / "checkpoints/ES_reve_stream"
+     prior = previous_run(current)
+     prior_receipt = restore(prior, checkpoint) if prior else None
++    retry = None
++    if os.getenv("REVE_CONTINUOUS") == "1" and prior_receipt and prior_receipt["state"] == "supplier_error":
++        retry = transient(prior, prior_receipt)
+     os.environ.pop("GH_TOKEN", None)
+     before = seed_archived_checkpoint(checkpoint)
      if before is None:
          raise ValueError("Initial REVE checkpoint unavailable")
      state_before = read(before / FILES[0])
@@ -109,7 +148,7 @@
 +    if outcome in {"expired", "wait"}:
 +        state_folder, status = before, "partial"
 +        print(f"REVE: no supplier requests; lifecycle {outcome}", flush=True)
-+    elif outcome != "restart" and prior_receipt and prior_receipt["state"] == "supplier_error":
++    elif outcome != "restart" and not retry and prior_receipt and prior_receipt["state"] == "supplier_error":
          state_folder, status = before, "supplier_error"
 -    elif state_before["complete"]:
 -        # Never claim that a completed snapshot was renewed at a later check.
@@ -119,13 +158,14 @@
          state_folder, status = before, "already_complete"
      else:
          spec = next(s for s in read_sources() if s["id"] == ID)
-@@ -128,7 +147,8 @@
+@@ -128,7 +174,9 @@ def collect(out):
      save_checkpoint(state_folder, target)
      (target / "receipt.json").write_text(json.dumps({
          "source": ID, "runId": current["id"], "head": current["head_sha"], "state": status,
 -        "parentRunId": prior["id"] if prior else None, "parentGeneration": before.name,
 +        "parentRunId": prior["id"] if prior else None, "parentGeneration": parent_generation,
 +        **({"cycleId": cycle_id} if cycle_id is not None else {}),
++        **({"retryOf": retry["run"], "retries": retry["retries"] + 1} if retry and outcome == "advance" else {}),
          "generation": state_folder.name, "published": False,
      }, indent=2) + "\n")
      if status == "supplier_error":
