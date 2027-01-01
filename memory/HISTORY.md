@@ -12,6 +12,8 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Calcul** ([Production #427](https://github.com/yass3705/tesla-charge-companion-production/pull/427)) : onze abonnements, dix pays, un fichier par pays. Le prix vient de la page du vendeur et ne se pose que sur une prise au prix direct publié à côté. 424 prix différents recalculés par le vrai moteur, minute par minute ; publication complète rejouée : fichiers gardés à l'identique.
 - **Identifiants réunis** : Atlante Go (Italie), MOVE comfort (Suisse) ; cotisation Fastned Gold remplie en Suisse et au Royaume-Uni.
 - **Publié** ([run 53217697321](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53217697321), révision `bb738837`).
+- **Contrôle sur le site** ([Production #428](https://github.com/yass3705/tesla-charge-companion-production/pull/428)) : abonnement coché dans huit stations de sept pays, prix attendu partout, aucun prix avant de cocher.
+- **Corrigé ensuite** ([Production #429](https://github.com/yass3705/tesla-charge-companion-production/pull/429)) : la formule Atlante Go du Portugal est séparée, l'offre française ne cite que l'Espagne et l'Italie.
 - **Retenus** : voir CURRENT.
 
 ## 2027-01-02 — Nuit : IONITY en France, prix Electroverse et abonnements
