@@ -36,6 +36,8 @@ def allowed_context(environ, event=None):
     origin = environ.get("GITHUB_EVENT_NAME")
     if origin == "schedule":
         return True
+    if origin == "workflow_dispatch":  # the hourly timer of this repository, never a person
+        return environ.get("GITHUB_ACTOR_ID") == "41898282"
     if origin == "push":
         return isinstance(event, dict) and (event.get("repository") or {}).get("id") == 1339783323 and (
             event.get("ref"), event.get("after"), event.get("deleted")
