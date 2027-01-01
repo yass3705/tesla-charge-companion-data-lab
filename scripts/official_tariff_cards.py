@@ -352,6 +352,28 @@ def ionity_fr(t):
             "late": {"afterMinutes": int(after), "eurPerMinute": fee(rate), "startedBetween": [f"{int(start):02d}:00", f"{int(end):02d}:00"], "maximumEur": int(cap)}}
 
 
+IONITY = {"BE": "Belgique", "CH": "Suisse", "DE": "Allemagne", "ES": "Espagne", "GB": "Royaume-Uni", "IT": "Italie", "NL": "Pays-Bas", "PT": "Portugal"}
+
+
+def ionity_abroad(t):
+    """The same page for the other countries of the application: lowest prices ("À partir de") and monthly plans, each in its own currency."""
+    out = {}
+    for country, name in IONITY.items():
+        body, = one(rf"blocking-fee-text {name} (\S+ ?\S* puissance-kwh-prix .*?plafond de [^)]*\))", t)
+        money = {"CH": "CHF", "GB": "GBP"}.get(country, "EUR")
+        amount, pence = {"EUR": r"€(\d+\.\d\d)", "CHF": r"(\d+\.\d\d) CHF", "GBP": r"£(\d+\.\d\d)"}[money], money == "GBP"
+        unit = {"EUR": r"(\d\.\d\d) € ?/kWh", "CHF": r"(\d\.\d\d) CHF/kWh", "GBP": r"(\d\d)p/kWh"}[money]
+        read = lambda label: price(("0." if pence else "") + one(rf"{unit} {label}(?= |$)", body)[0])
+        power, motion, app, direct = (read(label) for label in ("power-monthly-kwh-price", "motion-monthly-kwh-price", "prix en kwh-go", "prix direct en kWh"))
+        if not power < motion < app < direct:
+            raise ValueError(f"IONITY {country}: a dearer plan does not charge at a lower price")
+        rate, after, start, end, cap = one(r"Des frais d.occupation peuvent s.appliquer : \D?(0,\d\d) ?(?:EUR|CHF|GBP|£)?/min à partir de (\d+) min actuellement \(pour une recharge débutant entre (\d\d?)h-(\d\d?)h; plafond de \D?(\d+(?:,\d\d)?) ?(?:EUR|CHF|GBP|£)?\)", body)
+        out[country] = {"currency": money, "direct": direct, "app": app,
+                        "plans": {"motion": {"kwh": motion, "monthly": price(one(rf"{amount} prix mensuel du mouvement", body)[0], 1, 60)}, "power": {"kwh": power, "monthly": price(one(rf"{amount} prix mensuel de l.électricité", body)[0], 1, 60)}},
+                        "late": {"afterMinutes": int(after), "perMinute": fee(rate), "startedBetween": [f"{int(start):02d}:00", f"{int(end):02d}:00"], "maximum": float(cap.replace(",", "."))}}
+    return out
+
+
 def izivia_mamp_fr(t):
     ac, dc = one(r"proposée avec (0,\d\d) ?€/KWh pour la charge classique AC en 22 ?kW et (0,\d\d) ?€/kWh pour la charge rapide 24 ?kW DC", t)
     return {"ac22": price(ac), "dc24": price(dc)}
@@ -704,6 +726,7 @@ CARDS = {
     "iecharge_fr": ("https://iecharge.io/fr/prix/", iecharge_fr),
     "pluginn_fr": ("https://www.renault.fr/solutions-de-recharge/plug-inn-fast-charge.html", pluginn_fr),
     "ionity_fr": ("https://www.ionity.eu/fr/abonnements", ionity_fr),
+    "ionity_abroad_fr": ("https://www.ionity.eu/fr/abonnements", ionity_abroad),
     "izivia_mamp_fr": ("https://izivia.com/installation-bornes-de-recharge/metropole-aix-marseille-provence", izivia_mamp_fr),
     "ubitricity_fr": ("https://ubitricity.com/fr/conducteur/tarifs/", ubitricity_fr),
     "totalenergies_fr": ("https://services.totalenergies.fr/particuliers/energies-vehicules/electrique-rechargeable/pourquoi-choisir-electrique-totalenergies", totalenergies_fr),
