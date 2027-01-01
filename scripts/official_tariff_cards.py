@@ -260,8 +260,9 @@ def deer_de(t):
     return {"pricePerKwh": price(kwh), "afterMinutes": int(first) - 1, "eurPerMinute": fee(late), "capEur": price(cap, 1, 100)}
 
 
-def aral_de(t):
-    """Price at the charger for card, QR code or app without contract, with the change the page announces, if any."""
+def aral_de(t, today=None):
+    """Price at the charger for card, QR code or app without contract, with the change the page announces, if any.
+    After a change the page keeps the old grid for a while, under its last day."""
     if "dem Zahlen per Kreditkarte oder QR-Code fällt keine Standzeitgebühr an" not in t:
         raise ValueError("idle fee wording changed")
     head = r"Ladesäulentarif Klassik-Tarif Extra-Tarif ADAC e-Charge Tarif Kreditkarte, QR-Code oder Aral pulse App ohne Registrierung bzw\. Tarif .{0,300}?"
@@ -269,7 +270,10 @@ def aral_de(t):
     table = head + r"DC-Ladesäule mit über 50 kW Ladeleistung (0,\d\d)" + rest + r"DC-Ladesäule mit 50 kW Ladeleistung oder weniger (0,\d\d)" + rest + r"AC- ?Ladesäule mit 22 kW Ladeleistung oder weniger (0,\d\d)" + rest
     found = [(m.start(), dict(zip(("dcOver50", "dcUpTo50", "ac"), map(price, m.groups())))) for m in re.finditer(table, t)]
     changes = [(m.start(), "-".join(reversed(m[1].split(".")))) for m in re.finditer(r"Neue Ladepreise ab (\d\d\.\d\d\.\d{4})", t)]
-    if len(found) != 1 + len(changes) or len(changes) > 1 or changes and not found[0][0] < changes[0][0] < found[1][0]:
+    ended = [(m.start(), "-".join(reversed(m[1].split(".")))) for m in re.finditer(r"Preise gültig bis zum (\d\d\.\d\d\.\d{4}) (?=Ladesäulentarif )", t)]
+    if len(ended) == 1 and len(found) == 2 and not changes and found[0][0] < ended[0][0] < found[1][0] and ended[0][1] < (today or datetime.date.today().isoformat()):
+        return found[0][1]
+    if ended or len(found) != 1 + len(changes) or len(changes) > 1 or changes and not found[0][0] < changes[0][0] < found[1][0]:
         raise ValueError(f"{len(found)} price tables and {len(changes)} announcements")
     return {**found[0][1], **({"next": {"from": changes[0][1], **found[1][1]}} if changes else {})}
 

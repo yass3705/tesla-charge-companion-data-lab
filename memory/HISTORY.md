@@ -10,6 +10,9 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Grilles officielles** : seconde lecture réussie (run 53134007078, 11:51 UTC). Sept non lues, dernier prix connu gardé : sites qui ne répondent pas (atlante_pt, larecharge_fr, simone_fr, ccvba_fr, wiiiz_fr, passpass_fr) et Mont-Saint-Michel, dont la page a seulement changé une majuscule (« prise type 2 »). Les phrases sont désormais comparées sans tenir compte des majuscules, pour tous les réseaux publics français.
 - **Italie (PUN)** : seconde lecture en échec à 11:47 UTC, même erreur 500 du serveur. Dernière liste réussie le 31/12 à 12:20 UTC. Prochaine lecture le 02/01.
 - **REVE** : première reprise (53115149413, 08:49 UTC) encore en échec. Le passage de 11:27 (53131912650) n'a rien demandé : la pause de trois heures n'était pas finie. Le contrôleur ne se réveillait qu'aux horaires GitHub, 2 à 4 fois par jour ; la minuterie des lectures le réveille maintenant chaque heure, seulement si la chaîne du registre est arrêtée. Quotas et pauses inchangés.
+- **REVE reparti** à 12:02 UTC (run 53135577092, page 361 relue) ; la chaîne horaire s'est réarmée seule (minuterie 53135802586).
+- **Grilles du 01/01 publiées** à 12:17 UTC (run 53136923349). Aral affiche 0,76 / 0,66 / 0,56 €/kWh. Sa page montre désormais la nouvelle grille puis l'ancienne « gültig bis zum 31.12.2026 » : lecteur adapté.
+- **Espagne** : sans REVE, la reconstruction complète calait les prix Acciona et Eranovum sur la liste de stations de septembre ; 73 prises publiées ont perdu leur prix de 09:00 à 12:17 UTC. Corrigé dans Production : les stations réellement publiées servent de base.
 - **Tesla Allemagne** : essai unique lancé à 09:00 UTC (run 53116465077), en attente du Mac.
 
 ## 2027-01-01 — Première nuit des deux chaînes
