@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-02 — Matin : Royaume-Uni Electroverse complet, South Lambeth Road
+
+- **Lecture GB-20270101 finie** à 02:15 UTC et publiée : 36 035 → 39 765 prises avec un prix. L'Allemagne (`DE-20270101`) a repris ensuite, 10 929 sites lus sur 61 121 à 07:05 UTC.
+- **South Lambeth Road (TotalEnergies, question de Yassine)** : Electroverse regroupe deux stations voisines sur une fiche, à 82 m de l'adresse. Règle `operator-place-count` ([Production #431](https://github.com/yass3705/tesla-charge-companion-production/pull/431), [#432](https://github.com/yass3705/tesla-charge-companion-production/pull/432)) ; 303 prix identiques et 0 différent sur les prises dont le code donne déjà le prix. Publié ([run 53265085060](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53265085060)) : 0,80 £ sur `GB*BPL*E003303/4` et `E003305`. Retenu : les quatre prises de 50 kW voisines (le registre en déclare quatre, Electroverse en montre deux).
+- **Publications complètes** de 00:16 et 05:21 UTC : les fichiers d'abonnements sont gardés. Electra France : la publication programmée de 02:06 a réussi.
+- **Échecs de la nuit** : registre italien (HTTP 500, nouvel essai le matin) ; Freshmile, téléchargement du registre coupé. `daily_direct.py` redemande désormais un transfert coupé, jamais un refus.
+
 ## 2027-01-02 — Nuit (suite) : les abonnements vendus en France, dans tous les pays
 
 - **Demande de Yassine** : analyser les abonnements disponibles en France, leur effet à l'étranger, et les rendre sélectionnables avec le bon calcul.
