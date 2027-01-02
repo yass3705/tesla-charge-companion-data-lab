@@ -151,7 +151,15 @@ jobs:
       - name: Collect and verify the historical method
         env:
           SOURCE_ID: ${{ matrix.source }}
-        run: python3 -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1
+        run: |
+          read() { python3 -m v9_rebuild.orchestrator --source "$SOURCE_ID" --out "$RUNNER_TEMP/v9" --workers 1 --attempts 1; }
+          read && exit 0
+          # The energy unions' pages are sometimes cut or unreachable: a single second reading, never after an HTTP answer that refuses.
+          case "$SOURCE_ID" in FR:sdey|FR:siceco_cotedor|FR:sied70|FR:syded_doubs|FR:tde90_belfort) ;; *) exit 1 ;; esac
+          causes=$(find "$RUNNER_TEMP/v9/failures" -name process.json -type f)
+          [[ -n "$causes" ]] && jq -es 'all(.[]; .httpStatuses == [])' $causes || exit 1
+          mv "$RUNNER_TEMP/v9" "$RUNNER_TEMP/v9-first"; sleep 300
+          read
       - name: Retain validated source package
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

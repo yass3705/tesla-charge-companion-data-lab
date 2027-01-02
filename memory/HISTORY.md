@@ -5,6 +5,11 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-02 — Syndicats d'énergie de Bourgogne-Franche-Comté : une seconde lecture
+
+- **Constat** : les lectures de l'Yonne (SDEY) et de la Côte-d'Or (SICECO) ont échoué le 02/01, comme souvent celle de Belfort. Ni refus ni nouveau tarif : une page coupée, l'autre injoignable. [Page régionale](https://www.territoiredenergie-bourgogne-franche-comte.com/nos-offres-et-tarifs/) relue le même jour : Yonne, Côte-d'Or, Doubs, Nièvre, Haute-Saône et Belfort, mêmes prix que dans TCC.
+- **Correction** : `v9-scheduled.yml` relit une seule fois, cinq minutes plus tard, ces cinq sources ; jamais après une réponse HTTP de refus. Cinq cas essayés hors ligne.
+
 ## 2027-01-02 — Royaume-Uni : les prix directs relus tous les trois jours
 
 - **Constat** : les prix directs de Be.EV, Applegreen, Wenea, Zest (28 et 30/09) et GeniePoint (12/10) n'étaient plus relus. Wenea a depuis relevé ses prix : 0,75 → 0,79 £ jusqu'à 50 kW, 0,85 → 0,89 £ au-delà ([page officielle](https://wenea.com/uk/charging-tariffs/)). Les autres fichiers britanniques de la même époque (RAW, JOLT, 3ti, Shell, Monta, Believ, Roam…) n'apportent que des bornes sans prix.
