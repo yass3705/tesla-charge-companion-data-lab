@@ -7,6 +7,7 @@ on:
       - .github/workflows/ev-fr-national-v2-inactive.yml
       - config/ev-fr-national-*.json
       - scripts/ev_fr_*.mjs
+      - scripts/ev_large_sites.mjs
       - scripts/ev_fr_national_selection.py
       - scripts/ev_fr_profiles/**
       - tests/ev_fr_national_*.mjs
@@ -35,8 +36,8 @@ jobs:
       - name: Replay the real live journal and verify the exact re-admission
         run: |
           set -euo pipefail
-          git fetch -q --depth=1 origin 7df5ce9da3cc09a52fd098b4b2facfb6860e6900 c383cf7520746e290f93f75d8306ea63fcda76a0
-          git worktree add -q --detach journal c383cf7520746e290f93f75d8306ea63fcda76a0
+          git fetch -q --depth=1 origin 5fa0f5ada4f0a71ccb6f5fdcd73bdae0bfdc38ec 33125ec64db523f8f86aec0444dea4f108000d6b
+          git worktree add -q --detach journal 33125ec64db523f8f86aec0444dea4f108000d6b
           node scripts/ev_fr_national_readmission.mjs journal "$(jq -er .reviewCommit config/ev-fr-national-v2-admission.json)" --verify
       - name: The automated selection gives exactly the reviewed first national scope
         run: |

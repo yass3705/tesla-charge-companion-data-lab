@@ -10,9 +10,10 @@ import {tmpdir} from 'node:os';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {business} from './ev_fr_diagnostics.mjs';
+import {TAIL,tail} from './ev_large_sites.mjs';
 export const SCHEMA='ev-abroad/v1',PREFIX='ev-abroad-v1/';
 const REPO='yass3705/tesla-charge-companion-data-lab',REMOTE='https://github.com/'+REPO+'.git',LIMIT=3;
-const PAUSES=[9e5,36e5,144e5],Z=9,FULL=9500,DEEP=14,TAIL=30,PAGES=5,WINDOW=72e4;
+const PAUSES=[9e5,36e5,144e5],Z=9,FULL=9500,DEEP=14;
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const day=now=>new Date(now).toISOString().slice(0,10).replaceAll('-','');
 
@@ -168,29 +169,6 @@ export async function inventory(ask,tiles){
   // Each site of a full tile must be found again in its quarters.
   for(const f of full)if(f.parent.size>f.size*.02)return{ok:false,status:'quarters '+f.parent.size+'/'+f.size,read:out.length};
   return{ok:true,tiles:out};
-}
-// Large sites alone, as many as the calls of one lot allow. The reviewed reader stops after five pages: it is called again from
-// the last page, on the same pace, until the site is complete. A site cut by the end of the lot is asked first in the next one.
-export async function tail(collectMixed,read,paged,limit,clock,wait){
-  const begin=clock(),verified=[],pending=[],attempts=[];let halt=null,resumeNotBeforeUtc=null,lost=0,i=0;
-  const room=()=>attempts.length+PAGES<=limit&&clock()-begin<WINDOW;
-  for(;i<paged.length&&!halt&&room();i++){
-    const id=paged[i],edges=[];let after=null;
-    for(;;){
-      const start=after,r=await collectMixed([id],[],(q,v,o)=>read(q,v.after===null?{...v,after:start}:v,o),wait,clock),c=r.checkpoint;
-      attempts.push(...r.proof.attempts);halt=c.halt;resumeNotBeforeUtc=c.resumeNotBeforeUtc;
-      if(!halt&&r.proof.attempts.some(a=>a.status===0)&&++lost>=2)halt='provider_transport_budget';
-      const pages=c.pageEvidence[0]?.pages??[];edges.push(...pages.flatMap(p=>p.detail.evses.edges));
-      const twice=new Set(edges.map(e=>String(e.node.pk))).size!==edges.length,row=c.verified[0],reason=c.pending[0]?.reason;
-      if(row&&!twice){verified.push({...row,detail:{...row.detail,evses:{...row.detail.evses,edges}}});break;}
-      after=pages.at(-1)?.detail.evses.pageInfo.endCursor;
-      const more=!twice&&!halt&&reason==='page_budget'&&after&&after!==start;
-      if(more&&room())continue;
-      pending.push({id,reason:twice?'provider_page_overlap_unverified':more&&i?'not_attempted':reason});break;
-    }
-  }
-  pending.push(...paged.slice(i).map(id=>({id,reason:'not_attempted'})));
-  return{checkpoint:{verified,pending,halt,resumeNotBeforeUtc},proof:{attempts,realCalls:attempts.length,publication:false}};
 }
 export async function lot(collectMixed,ask,asked,clock=Date.now,wait){
   const seen=[];

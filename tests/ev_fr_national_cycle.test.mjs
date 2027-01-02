@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
-import {parent,digest,initializeFixture,next,reserve,verify,recover,step,renew,closing,failures,manifestFor,slotGeneration,RECOVERY,COMPLEMENT,MIXED} from '../scripts/ev_fr_national_v2.mjs';
+import {parent,digest,initializeFixture,next,reserve,verify,recover,step,renew,closing,failures,manifestFor,slotGeneration,RECOVERY,COMPLEMENT,MIXED,LARGE} from '../scripts/ev_fr_national_v2.mjs';
+import {wholeTile,FULL} from '../scripts/ev_large_sites.mjs';
 import {inventoryDecision,inventoryFixture} from '../scripts/ev_fr_national_entry.mjs';
 import {admissionFor,loadAdmission,inspectNational,qualificationInput,officialStart,withPrior} from '../scripts/ev_fr_national_tcc_source.mjs';
 import {decide} from '../scripts/ev_fr_national_cycle.mjs';
@@ -51,6 +52,32 @@ test('a lost connection in the complementary pass gives unreached sites back and
     assert.deepEqual(s.recovery.probe,i===1?null:s.queue);assert(i===1||s.queue.length===5);({s,last}=lot(s,at,undefined,0));
   }
   assert.equal(closing(s,last.finishedAt+1),'transport_recovery_exhausted');
+});
+test('an earlier plan keeps its old outcome; the new one never abandons a site because it has more pages',()=>{
+  const run=(plan,s,answer)=>{const c=reserve(s,parent(s),t,'r',plan),q=c.claim.request,asked=[...q.group,...q.paged],pending=asked.filter(id=>answer[id]).map(id=>({id,reason:answer[id]})),no=new Set(pending.map(x=>x.id));
+    const verified=asked.filter(id=>!no.has(id)).map(id=>({id,observedAt:iso(t+1),detail:{chargingLocationPk:id,evses:{pageInfo:{hasNextPage:false},edges:[]}}}));
+    return verify(c,parent(c),'r',{checkpoint:{scope:'provider_details_before_irve',verified,pending,halt:null,resumeNotBeforeUtc:null},
+      proof:{publication:false,requested:asked.length,verified:verified.length,pending:pending.length,halt:null,resumeNotBeforeUtc:null,realCalls:1,attempts:[{status:200}]}},t+10);};
+  const more='evse_pages_remaining',small=initializeFixture({...args,selected:args.selected.slice(0,201)}),twice={...failed(1),reports:[report('1000',2)],attempts:{1000:2}};
+  const old=run(COMPLEMENT,twice,{1000:more});assert.deepEqual([old.queue,old.reports[0].attempts],[[],3]);assert(!('long' in old));
+  let s=run(LARGE,twice,{1000:more});assert.deepEqual([s.queue,s.retry,s.attempts[1000],s.reports],[['1000'],['1000'],2,[]]);
+  assert.deepEqual(next(s,t+20,LARGE).request,{paged:['1000'],group:[],whole:true});
+  s=run(LARGE,s,{1000:'provider_page_unverified'});assert.deepEqual([s.queue,s.reports[0].attempts,next(s,t+20,LARGE).kind],[[],3,'review']); // no endless round
+  // A site over five pages waits for the end, beside the others it is never asked again.
+  s=run(LARGE,small,{1000:more});assert.deepEqual(next(s,t+20,LARGE).request,{paged:['1000'],group:['1200']});
+  const over=run(LARGE,s,{1000:'page_budget',1200:more});assert.deepEqual([over.long,over.queue,over.reports],[['1000'],['1000','1200'],[]]);
+  assert.deepEqual(next(over,t+20,LARGE).request,{paged:['1200','1000'],group:[],whole:true});assert.equal(closing(over,t+20),null);
+  const before=run(COMPLEMENT,run(COMPLEMENT,small,{1000:more}),{1000:'page_budget'});assert.deepEqual(before.reports.map(r=>[r.id,r.reason]),[['1000','page_budget']]);
+  const end=run(LARGE,over,{});assert.deepEqual([end.queue,end.long,next(end,t+20,LARGE).kind],[[],[],'terminal']);
+});
+test('a full map tile is asked again in four until nothing is cut',async()=>{
+  const all=Array.from({length:FULL+700},(_,i)=>i),asked=[],cap=FULL+500;
+  // Sites spread over the sixteen sub-tiles two levels below.
+  const read=async t=>{asked.push(t.z);const n=2**(t.z-9),ids=all.filter(i=>(i%4)>>(2-(t.z-9))===t.x%n||t.z===9).slice(0,cap).map(String);return {status:200,tile:{...t,ids,pointFeatures:ids.map(x=>[x,48,2]),positionConflictCount:0}}};
+  const r=await wholeTile(read,{z:9,x:0,y:0,region:'r'});
+  assert.deepEqual([r.tile.z,r.tile.region,r.tile.ids.length,r.tile.pointFeatures.length,asked],[9,'r',all.length,all.length,[9,10,10,10,10]]);
+  asked.length=0;assert.equal((await wholeTile(async t=>{asked.push(t.z);return {status:200,tile:{...t,ids:['1'],pointFeatures:[['1',48,2]]}}},{z:9,x:0,y:0})).tile.ids.length,1);assert.deepEqual(asked,[9]);
+  assert.equal((await wholeTile(async t=>t.z===9?read(t):{status:403},{z:9,x:0,y:0})).status,403);
 });
 test('a generation closes only without work, refusal or fresh reservation',()=>{
   const s=failed(1),c=reserve(s,parent(s),t,'1',COMPLEMENT),fresh={...args,generation:'fr-national-fixture-20261228',inventoryPin:hex(4)};
@@ -100,6 +127,12 @@ test('the consumer derives the same pins and only trusts an official start',()=>
   assert.equal(admissionFor(config,root,{initialState:{generation:root.generation}}),config);
   for(const x of [{bootstrap:'pilot'},{inventory:{commit:sha(6),sha256:hex(9)}},{initialState:{...s,geometryPin:hex(9)}},{initialState:{...s,generation:'fr-live-national-20261229-01'}}])assert.throws(()=>admissionFor(config,root,{...first,...x}));
   assert.throws(()=>admissionFor(config,{...root,extra:1},first),/NATIONAL_MANIFEST/);
+  // After a reviewed change, the generations read before it keep their own manifest and revision.
+  const fresh={...root,codeHashes:{a:hex(9)}},later={...config,manifestPin:digest(fresh),workflowHead:sha(8),past:[{through:s.generation,manifestPin:digest(root),manifest:root,workflowHead:sha(5)}]};
+  assert.deepEqual([admissionFor(later,fresh,first).manifestPin,admissionFor(later,fresh,first).workflowHead,admissionFor(later,fresh,first).past],[a.manifestPin,sha(5),undefined]);
+  const after=admissionFor(later,fresh,{...first,initialState:{...s,generation:'fr-live-national-20261231-01'}});
+  assert.deepEqual([after.manifestPin,after.workflowHead],[digest(manifestFor(fresh,{...s,generation:'fr-live-national-20261231-01'})),sha(8)]);
+  assert.throws(()=>admissionFor({...later,past:[{...later.past[0],manifest:fresh}]},fresh,first),/NATIONAL_PAST/);
   const run={id:7,repository:{id:1339783323},head_repository:{id:1339783323},workflow_id:9,path:'.github/workflows/ev-fr-national-v2-inactive.yml',head_branch:'qualify/ev-fr-national-v2',head_sha:sha(5),event:'workflow_dispatch',run_attempt:1,actor:{id:41898282},triggering_actor:{id:41898282}};
   const jobs={jobs:[{name:'prepare',run_id:7,head_sha:sha(5),run_attempt:1,status:'completed',conclusion:'success'}]},want={id:'7',workflowId:9,workflowHead:sha(5)};
   officialStart(run,jobs,want);

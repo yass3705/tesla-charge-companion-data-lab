@@ -59,8 +59,13 @@ export function admissionFor(config,manifest,first){
   const s=first?.initialState;
   if(s?.generation===config.generation)return config;
   assert(first?.kind==='reviewed-init'&&first.bootstrap==='renewal'&&hex(first.inventory?.commit,40)&&first.inventory.sha256===s.inventoryPin&&s.geometryPin===config.geometryPin,'NATIONAL_RENEWAL');
-  const {epochs,...shared}=config;
-  return {...shared,generation:s.generation,manifestPin:digest(manifestFor(manifest,s)),inventoryPin:s.inventoryPin,selectionPin:digest(s.selected),inventoryCommit:first.inventory.commit,renewal:true};
+  // A reviewed collector change also closes the recurring generations read before it: each keeps the manifest, the workflow
+  // revision and the access proof it was read under, and no later generation can borrow them.
+  const {epochs,past=[],...current}=config;
+  assert(Array.isArray(past)&&past.every((p,i)=>(!i||past[i-1].through<p.through)&&digest(p.manifest)===p.manifestPin&&p.manifest.generation===config.generation&&hex(p.workflowHead,40)),'NATIONAL_PAST');
+  const then=past.find(p=>s.generation<=p.through),rule=then?.manifest??manifest;
+  const shared=then?{...current,workflowHead:then.workflowHead,reviewCommit:rule.reviewCommit,profileProof:rule.profileProof,profileTransport:rule.profileTransport}:current;
+  return {...shared,generation:s.generation,manifestPin:digest(manifestFor(rule,s)),inventoryPin:s.inventoryPin,selectionPin:digest(s.selected),inventoryCommit:first.inventory.commit,renewal:true};
 }
 // The admission of whichever generation a pinned journal holds, from the reviewed files of the issuer checkout.
 export function loadAdmission({issuerRoot,journalRoot}){
