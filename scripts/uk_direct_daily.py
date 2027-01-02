@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Regular reading of the British operators that publish their own prices: Be.EV, Applegreen, Wenea, Zest and GeniePoint.
+"""Regular reading of the British operators that publish their own prices: Be.EV, Applegreen, Wenea and GeniePoint.
 
 Public maps and open data of each operator, without account: one pass, serial calls, and a refusal ends the operator's reading.
 A file is kept only when the compiler of the site itself (--site, folder scripts of Production) accepts it with nearly as many
-priced plugs as the last file: this is the count that is compared. Otherwise the last file stays.
+priced plugs as the last file: this is the count that is compared. Otherwise the last file stays. Zest is not read: its map
+refuses automatic readings (HTTP 403 on 2 January 2027).
 """
 import argparse, collections, gzip, html, http.cookiejar, io, json, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 from datetime import datetime, timezone
@@ -57,15 +58,6 @@ def beev(web):
         only(point, "chargePointId", "tariff") | {"connectors": [only(c, "connectorId", "plugType", "powerOutput", "physicalReference") for c in point["connectors"]]}
         for point in site["chargePoints"]]} for site in rows if site.get("isBeevOperated") is True]
     return {"country": "GB", "network": "Be.EV", "source": "official Be.EV public website map API", "sites": sorted(sites, key=lambda s: str(s["siteId"]))}
-
-
-def zest(web):
-    source = "https://map.zest.uk.com/MapData.json"
-    locations = [only(place, "id", "name", "geoPosition", "postCode", "public") | {"chargePoints": [{"evses": [
-        only(e, "id", "currentType", "maxPower", "status", "pricePerKwh", "dayPricePerKwh", "nightPricePerKwh", "idleFeePerMinute", "dayIdleFeePerMinute", "nightIdleFeePerMinute")
-        | {"connectors": [only(c, "type", "format") for c in e["connectors"]]} for e in point["evses"]]} for point in place["chargePoints"]]}
-        for place in web.json(source)["locations"] if place.get("public") is True]
-    return {"country": "GB", "network": "Zest", "source": source, "data": {"locations": sorted(locations, key=lambda p: str(p["id"]))}}
 
 
 def geniepoint(web):
@@ -164,8 +156,7 @@ def applegreen(web, wait=.5):
     return {"country": "GB", "network": "Applegreen Electric", "source": base + "/findCharger", "stations": sorted(stations, key=lambda s: s["id"])}
 
 
-OPERATORS = {"Be.EV": (beev, "uk_beev_public_map.json.gz", "beev"), "Zest": (zest, "uk_zest_public_map.json.gz", "zest"),
-             "GeniePoint": (geniepoint, "uk_geniepoint_official_ocpi.json.gz", "geniepoint"), "Wenea": (wenea, "uk_wenea_direct_priced.json.gz", "wenea"),
+OPERATORS = {"Be.EV": (beev, "uk_beev_public_map.json.gz", "beev"), "GeniePoint": (geniepoint, "uk_geniepoint_official_ocpi.json.gz", "geniepoint"), "Wenea": (wenea, "uk_wenea_direct_priced.json.gz", "wenea"),
              "Applegreen": (applegreen, "uk_applegreen_public_stations.json.gz", "applegreen")}
 
 

@@ -1,5 +1,5 @@
 name: United Kingdom, operators that publish their own prices
-# Be.EV, Applegreen, Wenea, Zest and GeniePoint. Started by daily-readings.yml; the full data build of Production takes the files from main.
+# Be.EV, Applegreen, Wenea and GeniePoint. Started by daily-readings.yml; the full data build of Production takes the files from main.
 on:
   pull_request:
     # Once per proposal: the services are not read again at each correction.
@@ -71,13 +71,13 @@ jobs:
           F=data/national
           [ -d "$RUNNER_TEMP/uk/$F" ] || { echo "No operator answered."; exit 0; }
           # Only the files this reading is known for.
-          for f in uk_beev_public_map uk_zest_public_map uk_geniepoint_official_ocpi uk_wenea_direct_priced uk_applegreen_public_stations; do
+          for f in uk_beev_public_map uk_geniepoint_official_ocpi uk_wenea_direct_priced uk_applegreen_public_stations; do
             if [ -s "$RUNNER_TEMP/uk/$F/$f.json.gz" ]; then gzip -dc "$RUNNER_TEMP/uk/$F/$f.json.gz" | jq -e .retrievedAt > /dev/null; cp "$RUNNER_TEMP/uk/$F/$f.json.gz" "$F/"; git add "$F/$f.json.gz"; fi
           done
           if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -qm 'data(uk): reading of Be.EV, Applegreen, Wenea, Zest and GeniePoint'
+          git commit -qm 'data(uk): reading of Be.EV, Applegreen, Wenea and GeniePoint'
           for attempt in 1 2 3; do
             git push -q origin HEAD:main && exit 0
             git pull -q --rebase origin main
