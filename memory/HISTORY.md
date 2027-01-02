@@ -5,6 +5,14 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-02 — Royaume-Uni : les prix directs relus tous les trois jours
+
+- **Constat** : les prix directs de Be.EV, Applegreen, Wenea, Zest (28 et 30/09) et GeniePoint (12/10) n'étaient plus relus. Wenea a depuis relevé ses prix : 0,75 → 0,79 £ jusqu'à 50 kW, 0,85 → 0,89 £ au-delà ([page officielle](https://wenea.com/uk/charging-tariffs/)). Les autres fichiers britanniques de la même époque (RAW, JOLT, 3ti, Shell, Monta, Believ, Roam…) n'apportent que des bornes sans prix.
+- **Lecture** : `scripts/uk_direct_daily.py` et `uk-direct-daily.yml`, tous les trois jours. Cartes publiques et données ouvertes, sans compte ; un refus arrête l'opérateur. Un fichier n'est gardé que si le compilateur de Production l'accepte avec au moins 80 % des prises au prix d'avant. Rejouée sur les anciens fichiers : mêmes bornes, mêmes prix.
+- **Minuteur** : il regarde maintenant l'historique aussi loin que l'écart demandé entre deux lectures (30 h auparavant).
+- **Flux ouverts britanniques** (`uk-native-renewal`, 4 échecs en 9 jours) : le journal dit désormais quel flux a échoué.
+- **Registre italien** : erreur 500 du fournisseur depuis le 01/01. Une page refusée est relue en dix petites ([#625](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/625)).
+
 ## 2027-01-02 — Electroverse France : les grands sites lus jusqu'au bout
 
 - **Constat** : la génération du 28/12 a abandonné 86 sites faute de lire toutes leurs pages (55 de plus de 60 prises, 31 dont la réponse « autres pages » était comptée comme un échec).

@@ -93,6 +93,12 @@ class Due(unittest.TestCase):
 
 
 class Workflows(unittest.TestCase):
+    def test_a_gap_of_several_days_is_looked_back_entirely(self):
+        slow = {"workflow": "slow.yml", "at": ["51 2"], "gapHours": 71}
+        self.assertEqual(d.looked_back([{"workflow": "a.yml", "at": ["1 1"]}, slow, {"workflow": "slow.yml", "at": ["1 1"]}]), {"a.yml": 30, "slow.yml": 72})
+        for at, expected in (("2027-01-03T03:00:00Z", 0), ("2027-01-02T03:00:00Z", 1)):
+            self.assertEqual(len(d.due([slow], SINCE, {"slow.yml": [run(at)]}, NOW)), expected, at)
+
     def test_each_reading_can_be_started_and_has_no_other_timer(self):
         for reading in CONFIG["readings"]:
             _, w = workflow(reading["workflow"])

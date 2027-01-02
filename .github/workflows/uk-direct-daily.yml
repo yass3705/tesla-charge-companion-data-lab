@@ -1,0 +1,92 @@
+name: United Kingdom, operators that publish their own prices
+# Be.EV, Applegreen, Wenea, Zest and GeniePoint. Started by daily-readings.yml; the full data build of Production takes the files from main.
+on:
+  pull_request:
+    # Once per proposal: the services are not read again at each correction.
+    types: [opened]
+    paths:
+      - ".github/workflows/uk-direct-daily.yml"
+      - "scripts/uk_direct_daily.py"
+      - "tests/test_uk_direct_daily.py"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: uk-direct-daily-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.repository == 'yass3705/tesla-charge-companion-data-lab' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      code: ${{ steps.read.outputs.code }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      # The site's own compiler decides whether a file can be used.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: yass3705/tesla-charge-companion-production
+          ref: main
+          path: site
+          sparse-checkout: scripts
+          persist-credentials: false
+      - run: python3 tests/test_uk_direct_daily.py -v
+      # One pass over the real services, also on a proposal; only main keeps the files.
+      - id: read
+        run: |
+          code=0; python3 scripts/uk_direct_daily.py --out "$RUNNER_TEMP/uk" --site site/scripts | tee "$RUNNER_TEMP/report" || code=${PIPESTATUS[0]}
+          { echo '```'; cat "$RUNNER_TEMP/report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$RUNNER_TEMP/report" ]; echo "code=$code" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/uk"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: uk-direct-daily
+          path: ${{ runner.temp }}/uk
+          if-no-files-found: warn
+          retention-days: 30
+  keep:
+    needs: read
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: uk-direct-daily
+          path: ${{ runner.temp }}/uk
+        continue-on-error: true
+      - name: Keep the operators that answered
+        shell: bash
+        run: |
+          set -euo pipefail
+          F=data/national
+          [ -d "$RUNNER_TEMP/uk/$F" ] || { echo "No operator answered."; exit 0; }
+          # Only the files this reading is known for.
+          for f in uk_beev_public_map uk_zest_public_map uk_geniepoint_official_ocpi uk_wenea_direct_priced uk_applegreen_public_stations; do
+            if [ -s "$RUNNER_TEMP/uk/$F/$f.json.gz" ]; then gzip -dc "$RUNNER_TEMP/uk/$F/$f.json.gz" | jq -e .retrievedAt > /dev/null; cp "$RUNNER_TEMP/uk/$F/$f.json.gz" "$F/"; git add "$F/$f.json.gz"; fi
+          done
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm 'data(uk): reading of Be.EV, Applegreen, Wenea, Zest and GeniePoint'
+          for attempt in 1 2 3; do
+            git push -q origin HEAD:main && exit 0
+            git pull -q --rebase origin main
+          done
+          exit 1
+  tell:
+    needs: [read, keep]
+    if: always() && github.event_name != 'pull_request' && needs.read.outputs.code != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo "::error::A British operator did not answer as expected, see the first job"; exit 1
