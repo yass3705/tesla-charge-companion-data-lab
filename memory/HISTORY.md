@@ -12,7 +12,8 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 - **Minuteur** : il regarde maintenant l'historique aussi loin que l'écart demandé entre deux lectures (30 h auparavant).
 - **Flux ouverts britanniques** (`uk-native-renewal`, 4 échecs en 9 jours) : le journal dit désormais quel flux a échoué.
 - **Registre italien** : erreur 500 du fournisseur depuis le 01/01. Une page refusée est relue en dix petites ([#625](https://github.com/yass3705/tesla-charge-companion-data-lab/pull/625)) : 83 150 points lus sur 83 151 ([run 53277212738](https://github.com/yass3705/tesla-charge-companion-data-lab/actions/runs/53277212738)).
-- **À étudier** : Qwello publie un jeu de données britannique complet et documenté (emplacements, prises, prix).
+- **Publié** : publication complète [53279670298](https://github.com/yass3705/tesla-charge-companion-production/actions/runs/53279670298), révision `70072b55` ; la lecture déclenche désormais la publication ([Production #434](https://github.com/yass3705/tesla-charge-companion-production/pull/434)). GeniePoint a refusé (403) un second passage cinq minutes après le premier : prix du 12/10 gardés, prochain essai dans trois jours.
+- **Qwello Royaume-Uni retenu** : l'opérateur publie tout son réseau et ses prix sans inscription ([documentation](https://qwello.uk/hubfs/UK/Documents/Qwello%20Live%20Charge%20Point%20Data%202026.pdf)), mais pas le nombre de phases. Le prix compte 0,02 £ par minute : sans savoir si la prise donne 7 ou 22 kW, le total serait faux.
 
 ## 2027-01-02 — Electroverse France : les grands sites lus jusqu'au bout
 
