@@ -34,6 +34,18 @@ def reply():
 
 
 class Daily(unittest.TestCase):
+    def test_a_cut_transfer_is_asked_again_and_a_refusal_is_not(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(d.time, "sleep"):
+            target = Path(folder) / "register.csv"
+            for codes, asked, done in (([18, 0], 2, True), ([18, 18, 18], 3, False), ([22], 1, False)):
+                target.write_text("half")
+                with mock.patch.object(d.subprocess, "run", side_effect=[mock.Mock(returncode=c) for c in codes]) as run:
+                    if done:
+                        d.download("https://example.org", target)
+                    else:
+                        self.assertRaises(RuntimeError, d.download, "https://example.org", target)
+                self.assertEqual((run.call_count, target.exists()), (asked, done))
+
     def test_powerdot_message(self):
         self.assertEqual(p.charger_name("FRPD1EACCSOLUFC100014"), "ACC_SOL_UFC10001")
         self.assertIsNone(p.charger_name("FRPD1EAC1"))

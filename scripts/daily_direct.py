@@ -145,11 +145,23 @@ def bump(legacy, work):
     return tree(out, module.FILES), str(module.TCC), {k: counts.get(k) for k in ("franceStations", "francePoints", "rankablePoints", "pointsWithTariff") if k in counts}
 
 
+def download(url, target, tries=3):
+    """A transfer cut on the way is asked again; a refusal is not (curl only repeats its own list of passing errors)."""
+    for left in reversed(range(tries)):
+        code = subprocess.run(["curl", "-fsSL", "--retry", "3", "--retry-delay", "5", "--max-time", "600", url, "-o", str(target)]).returncode
+        if not code:
+            return
+        if code not in (18, 56, 92) or not left:
+            target.unlink(missing_ok=True)  # Never half a register.
+            raise RuntimeError(f"curl exit {code}: {url}")
+        time.sleep(10)
+
+
 def register(work):
     """National register as published today: one row per charging point."""
     raw = work / "register.csv"
     if not raw.exists():
-        subprocess.run(["curl", "-fsSL", "--retry", "3", "--retry-delay", "5", "--max-time", "600", REGISTER, "-o", str(raw)], check=True)
+        download(REGISTER, raw)
     with raw.open(encoding="utf-8-sig", newline="") as stream:
         head = stream.readline()
         stream.seek(0)
