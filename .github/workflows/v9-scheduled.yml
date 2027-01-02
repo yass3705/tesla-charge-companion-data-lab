@@ -994,7 +994,12 @@ jobs:
           file, old, new = Path("scripts/v9_recurring_final_batch.py"), 'os.environ.get("GITHUB_EVENT_NAME")=="schedule"', 'os.environ.get("STARTED_BY")=="timer"'
           text = file.read_text()
           assert text.count(old) == 1
-          file.write_text(text.replace(old, new))
+          text = text.replace(old, new)
+          # Say in the log which feed failed: the proof only keeps the kind of error.
+          kept = "        proof.update(exceptionType=type(e).__name__)\n"
+          assert text.count(kept) == 1
+          text = text.replace(kept, kept + '        print("::warning::British open feeds:", type(e).__name__, " ".join(str(e).split())[:300], flush=True)\n')
+          file.write_text(text)
           PY
       - name: Run isolated recurring collector
         id: collect

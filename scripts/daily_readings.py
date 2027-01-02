@@ -36,6 +36,14 @@ def mine(reading, runs):
             and r["display_title"] == reading.get("title", r["display_title"])]
 
 
+def looked_back(readings):
+    """Hours of history each workflow needs: a day and a margin, or its own gap when it is longer."""
+    hours = {}
+    for reading in readings:
+        hours[reading["workflow"]] = max(hours.get(reading["workflow"], 30), reading.get("gapHours", 0) + 1)
+    return hours
+
+
 def due(readings, since, history, now):
     """(reading, slot) to start now, the longest overdue first."""
     found = []
@@ -81,7 +89,7 @@ def main():
     parser.add_argument("--start", action="store_true", help="really start what is due")
     args = parser.parse_args()
     config, now = json.loads(CONFIG.read_text()), datetime.now(timezone.utc)
-    history = {w: runs_since(w, now - timedelta(hours=30)) for w in {r["workflow"] for r in config["readings"]}}
+    history = {w: runs_since(w, now - timedelta(hours=h)) for w, h in looked_back(config["readings"]).items()}
     todo = due(config["readings"], instant(config["since"]), history, now)
     for reading, slot in todo:
         print(f"{reading['workflow']} {slot}")
