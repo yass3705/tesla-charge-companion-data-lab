@@ -26,9 +26,14 @@ export const MIXED='mixed-v1';
 // Same lots, then a complementary pass: once the queue is empty, sites the supplier answered with an error are asked
 // again together, 200 per lot, at most three attempts in all. A site over its page budget needs another collector.
 export const COMPLEMENT='complement-v1';
+// Same lots and same pass, and large sites are read to their last page: an answer that says "more pages" is not a failure, a
+// site over five pages waits until nothing else is left, then up to thirty such sites share the sixty calls of a lot.
+export const LARGE='large-v1';
+const again=plan=>plan===COMPLEMENT||plan===LARGE;
 const askedAgain=new Set(['provider_site_graphql_error','provider_page_unverified','connector_detail_unverified']);
 export const failures=s=>s.reports.filter(r=>!r.resolution&&r.attempts<3&&askedAgain.has(r.reason))
   .sort((a,b)=>a.attempts-b.attempts||(a.id<b.id?-1:1)).map(r=>r.id);
+const TAIL=30;
 const ABANDONED_MS=6*3600000;
 const transportHalt='provider_transport_budget';
 const noRecovery=()=>({count:0,haltedAt:0,probe:null,clean:0});
@@ -42,6 +47,7 @@ function check(s){
   assert(new Set(all).size===all.length&&all.length===selected.size&&all.every(x=>selected.has(x)));
   assert(s.selected.every((x,i)=>i===0||s.selected[i-1]<x));
   assert(ids(s.retry)&&s.retry.every(x=>queued.has(x)));
+  if(s.long!==undefined)assert(ids(s.long)&&s.long.every(x=>queued.has(x)));
   assert(Object.entries(s.attempts).every(([id,n])=>selected.has(id)&&Number.isSafeInteger(n)&&n>=0));
   assert(s.reports.every(r=>typeof r.reason==='string'&&r.reason&&Number.isSafeInteger(r.attempts)&&r.attempts>=0));
   assert(['verified','in-flight'].includes(s.stage));
@@ -92,13 +98,13 @@ export async function initializeFromPilot({root,generation,selected,geometryPin,
 export function initializeFixture(args){return base(args)}
 export function next(s,now,plan){check(s);return nextOf(s,now,plan)}
 function nextOf(s,now,plan){
-  assert([undefined,MIXED,COMPLEMENT].includes(plan),'UNKNOWN_PLAN');
+  assert([undefined,MIXED,COMPLEMENT,LARGE].includes(plan),'UNKNOWN_PLAN');
   assert(Number.isSafeInteger(now)&&now>=0);
   if(s.stage!=='verified')return {kind:'hold',reason:'unresolved_reservation'};
   // A halt recorded before this contract has no recovery field: recover() enforces its cooldown from the event itself.
   if(s.stop===transportHalt){
     const v=s.recovery??{count:0,haltedAt:0};
-    if(plan===COMPLEMENT&&!s.queue.length&&!failures(s).length)return s.reports.some(r=>!r.resolution)?{kind:'review',count:s.reports.filter(r=>!r.resolution).length}:{kind:'terminal'};
+    if(again(plan)&&!s.queue.length&&!failures(s).length)return s.reports.some(r=>!r.resolution)?{kind:'review',count:s.reports.filter(r=>!r.resolution).length}:{kind:'terminal'};
     if(v.count>=RECOVERY.limit)return {kind:'hold',reason:'transport_recovery_exhausted'};
     const until=Math.max(s.due,v.haltedAt+RECOVERY.cooldownsMs[v.count]);
     return now<until?{kind:'wait',until}:{kind:'recover'};
@@ -106,13 +112,17 @@ function nextOf(s,now,plan){
   if(s.stop)return {kind:'hold',reason:s.stop};
   if(now<s.due)return {kind:'wait',until:s.due};
   if(s.recovery?.probe)return {kind:'collect',request:{paged:[],group:s.recovery.probe}};
+  if(plan===LARGE&&s.queue.length&&s.retry.length===s.queue.length){
+    const long=new Set(s.long??[]);
+    return {kind:'collect',request:{paged:[...s.retry.filter(x=>!long.has(x)),...s.retry.filter(x=>long.has(x))].slice(0,TAIL),group:[],whole:true}};
+  }
   if(plan!==undefined&&s.queue.length){
-    const paged=s.retry.slice(0,5),held=new Set(s.retry),limit=Math.min(200,5*(60-5*paged.length));
+    const long=new Set(plan===LARGE?s.long??[]:[]),paged=s.retry.filter(x=>!long.has(x)).slice(0,5),held=new Set(s.retry),limit=Math.min(200,5*(60-5*paged.length));
     return {kind:'collect',request:{paged,group:s.queue.filter(x=>!held.has(x)).slice(0,limit)}};
   }
   if(s.retry.length)return {kind:'collect',request:{paged:s.retry.slice(0,5),group:[]}};
   if(s.queue.length)return {kind:'collect',request:{paged:[],group:s.queue.slice(0,200)}};
-  if(plan===COMPLEMENT){
+  if(again(plan)){
     const group=failures(s).slice(0,200);
     if(group.length)return {kind:'collect',request:{paged:[],group},complement:true};
   }
@@ -126,12 +136,12 @@ function reserveAt(s,expected,now,run,plan){
   assert(typeof run==='string'&&/^[a-zA-Z0-9-]+$/.test(run));
   const n=nextOf(s,now,plan);assert(n.kind==='collect','NOT_READY');
   const after=clone(s);
-  after.stage='in-flight';after.claim={parent:expected,request:n.request,run,startedAt:now};
+  after.stage='in-flight';after.claim={parent:expected,request:n.request,run,startedAt:now,...(plan===LARGE?{plan}:{})};
   if(n.complement){
     // The earlier report travels with the claim: a site that is not reached goes back to it unchanged.
-    const again=new Set(n.request.group);
-    after.claim.complement=after.reports.filter(r=>again.has(r.id));
-    after.reports=after.reports.filter(r=>!again.has(r.id));after.queue=sorted([...after.queue,...again]);
+    const asked=new Set(n.request.group);
+    after.claim.complement=after.reports.filter(r=>asked.has(r.id));
+    after.reports=after.reports.filter(r=>!asked.has(r.id));after.queue=sorted([...after.queue,...asked]);
   }
   check(after);return after;
 }
@@ -193,11 +203,15 @@ function verifyAt(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=
   else if(c.halt)after.stop=c.halt;
   const remove=new Set(ok);after.done=sorted([...after.done,...ok]);
   const earlier=new Map((s.claim.complement??[]).map(r=>[r.id,r]));
+  const large=s.claim.plan===LARGE,long=new Set(s.long??[]);
   for(const row of c.pending){
     if(row.reason==='not_attempted'){
       if(earlier.has(row.id)){remove.add(row.id);after.reports.push({...earlier.get(row.id)})}
       continue;
     }
+    if(large&&row.reason==='page_budget'&&s.claim.request.group.length){long.add(row.id);continue}
+    // More pages: the site stays in the queue with at least one reading page by page left, whatever failed before.
+    if(large&&row.reason==='evse_pages_remaining'){after.attempts[row.id]=Math.min(2,(after.attempts[row.id]??0)+1);continue}
     const attempts=(after.attempts[row.id]??0)+1;after.attempts[row.id]=attempts;
     if(attempts>=3||!retryable.has(row.reason)){
       remove.add(row.id);after.reports.push({id:row.id,reason:row.reason,attempts,resolution:null,originReceipt:digest(result)});
@@ -205,6 +219,7 @@ function verifyAt(s,expected,run,result,finishedAt,quotaUntil=0,retryAfterUntil=
   }
   after.queue=after.queue.filter(id=>!remove.has(id));
   after.retry=after.queue.filter(id=>(after.attempts[id]??0)>0);
+  if(large)after.long=after.queue.filter(id=>long.has(id));
   after.reports.sort((a,b)=>a.id.localeCompare(b.id));
   if(after.stop===transportHalt&&s.recovery!==undefined)after.recovery={...s.recovery,haltedAt:finishedAt,probe:null,clean:0};
   else if(after.recovery){

@@ -18,7 +18,7 @@ const gen='fr-national-fixture-20261222';
 const args={generation:gen,selected:Array.from({length:201},(_,i)=>String(100+i)),inventoryPin:hex(1),geometryPin:hex(2),sourceReceipt:hex(3)};
 test('reviewed scope required; fixture or earlier profile cannot admit a national provider call',()=>{
  const state=initializeFixture({...args,generation:'fr-live-national-20261222'});
- const codeHashes=Object.fromEntries(['adapter','reducer','access','after','diagnostics','registry','historical','workflow','selection'].map(k=>[k,hex(1)]));
+ const codeHashes=Object.fromEntries(['adapter','reducer','access','after','diagnostics','registry','historical','workflow','selection','large'].map(k=>[k,hex(1)]));
  const profile={id:'synthetic-example-only',kind:'provider',approved:true,coversAutomatedCollection:true,redactionReviewed:true,generation:state.generation,country:'FR',scope:['inventory','details','tariffs'],source:SOURCE,proof:hex(3),transport:hex(7),validFrom:new Date(at-60000).toISOString(),expires:new Date(at+60000).toISOString()};
  const manifest={schema:'fr-national-admission/v2',approved:true,repository:'yass3705/tesla-charge-companion-data-lab',generation:state.generation,profileId:profile.id,profileProof:profile.proof,profileTransport:profile.transport,geometryPin:state.geometryPin,inventoryPin:state.inventoryPin,selectionPin:digest(state.selected),source:SOURCE,workflowHash:codeHashes.workflow,reviewCommit:sha(4),codeHashes};
  const context={state,manifest,profile,codeHashes,branchHead:sha(5),workflowHead:sha(5),now:at};
@@ -75,6 +75,29 @@ test('one native lot mixes five paged retries with 175 new sites, in series and 
   execFileSync('git',['clone','-q','--single-branch','--branch','review/ev-fr-national-fixture-20261222',url,local]);
   const view=await inspectNational({root:local,commit:second.tip,fixture:true});
   assert.deepEqual(view.entries.map(x=>[x.lot,x.sites,x.complete]),[[1,180,true],[2,21,true]]);
+ }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;for(const d of [dir,local])rmSync(d,{recursive:true,force:true})}
+});
+test('large sites are read to their last charging point and the journal replays in the consumer',{skip:!process.env.NATIONAL_NATIVE_TEST},async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ev-national-large-')),local=mkdtempSync(join(tmpdir(),'ev-national-large-read-'));const prior=process.env.GIT_ALLOW_PROTOCOL;process.env.GIT_ALLOW_PROTOCOL='file';
+ try{
+  execFileSync('git',['init','--bare','-q',dir]);const url=pathToFileURL(dir).href;
+  // 30 and 150 charging points, 800 (more than the sixty calls of one lot), and one that always fails on its second page.
+  const sizes={100:30,101:150,102:800,103:20},broken='103';
+  const plug=(pk,i)=>({pk:`p${pk}-${i}`,kilowatts:22,standard:{name:'IEC_62196_T2'},priceComponents:[{__typename:'ConsumptionRate',formattedValue:'1 EUR'}]});
+  const page=(pk,from)=>{const size=sizes[pk]??1,to=Math.min(from+12,size);return {chargingLocationPk:pk,evses:{pageInfo:{hasNextPage:to<size,endCursor:'c'+(to-1)},
+   edges:Array.from({length:to-from},(_,k)=>({cursor:'c'+(from+k),node:{pk:`u${pk}-${from+k}`,physicalReference:`FRTEST${pk}${from+k}`,status:'AVAILABLE',connectors:{pageInfo:{hasNextPage:false,endCursor:'x'},edges:[{node:plug(pk,from+k)}]}}}))}}};
+  let calls=0;const opener=async()=>({detailReply:async(query,vars)=>{calls++;
+   if(vars.pk){const from=vars.after?Number(vars.after.slice(1))+1:0;if(vars.pk===broken&&from)return {status:200,ms:1,json:{data:{chargingLocation:null},errors:[{path:['chargingLocation']}]}};return {status:200,ms:1,json:{data:{chargingLocation:page(vars.pk,from)}}}}
+   return {status:200,ms:1,json:{data:Object.fromEntries([...query.matchAll(/(s\d):\s*chargingLocation\(pk:\s*"(\d+)"/g)].map(([,k,id])=>[k,page(id,0)]))}};
+  }});
+  let at=await initializeNativeFixture(url,initializeFixture(args)),last,lots=0;
+  do{const before=calls;last=await executeFixture({url,generation:gen,expected:at,run:'fixture-large-'+lots,source,opener});at=last.tip;assert(calls-before<=60);assert(++lots<12)}while(last.action.kind==='collect');
+  assert.deepEqual(last.action,{kind:'review',count:2});
+  execFileSync('git',['clone','-q','--single-branch','--branch','review/ev-fr-national-fixture-20261222',url,local]);
+  const view=await inspectNational({root:local,commit:at,fixture:true}),count=id=>view.verified.find(x=>x.id===id)?.detail.evses.edges.length;
+  assert.deepEqual(Object.keys(sizes).map(count),[30,150,undefined,undefined]);assert.equal(view.verified.length,199);
+  assert.deepEqual(view.state.reports.map(r=>[r.id,r.reason,r.attempts]),[['102','page_budget',2],['103','provider_page_unverified',3]]);
+  assert.deepEqual([view.state.queue,view.state.long,lots<=8],[[],[],true]);
  }finally{if(prior===undefined)delete process.env.GIT_ALLOW_PROTOCOL;else process.env.GIT_ALLOW_PROTOCOL=prior;for(const d of [dir,local])rmSync(d,{recursive:true,force:true})}
 });
 test('native failed opener reserves durable hold and does not retry blindly',{skip:!process.env.NATIONAL_NATIVE_TEST},async()=>{

@@ -9,9 +9,10 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {SOURCE} from './ev_fr_after.mjs';
 import {business} from './ev_fr_diagnostics.mjs';
+import {tail,wholeTile} from './ev_large_sites.mjs';
 import {openProfile,supplierGate} from './ev_fr_access.mjs';
-import {parent,digest,next as plan,reserve,recover,step,verify,renew,closing,manifestFor,slotGeneration,initializeFromPilot,COMPLEMENT} from './ev_fr_national_v2.mjs';
-const next=(state,now)=>plan(state,now,COMPLEMENT);
+import {parent,digest,next as plan,reserve,recover,step,verify,renew,closing,manifestFor,slotGeneration,initializeFromPilot,LARGE} from './ev_fr_national_v2.mjs';
+const next=(state,now)=>plan(state,now,LARGE);
 const repo='yass3705/tesla-charge-companion-data-lab',remote='https://github.com/'+repo+'.git';
 const generationPattern=/^fr-live-national-[a-z0-9-]{8,40}$/;
 // Dispatch and start-up add about 143 s: this restores the 266 s median observed between lots 1 and 333.
@@ -35,7 +36,7 @@ export function admitProvider({manifest,profile,state,codeHashes,branchHead,work
   assert(profile.country==='FR'&&profile.scope.includes('inventory')&&profile.scope.includes('details')&&profile.scope.includes('tariffs')&&profile.source===SOURCE&&profile.id===manifest.profileId&&hex(profile.proof)&&hex(profile.transport)&&profile.proof===manifest.profileProof&&profile.transport===manifest.profileTransport,'NATIONAL_ACCESS_PROOF');
   assert(manifest.geometryPin===state.geometryPin&&manifest.inventoryPin===state.inventoryPin&&manifest.selectionPin===digest(state.selected),'NATIONAL_GEOMETRY_SCOPE');
   assert(sha(branchHead)&&branchHead===workflowHead&&manifest.source===SOURCE&&hex(manifest.workflowHash)&&sha(manifest.reviewCommit));
-  const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow','selection'];
+  const required=['adapter','reducer','access','after','diagnostics','registry','historical','workflow','selection','large'];
   assert(required.every(k=>hex(manifest.codeHashes?.[k])&&manifest.codeHashes[k]===codeHashes[k])&&manifest.workflowHash===codeHashes.workflow,'NATIONAL_CODE_VERSION');
   assert(Date.parse(profile.validFrom)<=now&&now<Date.parse(profile.expires),'EXPIRED_PROFILE');
 }
@@ -98,12 +99,19 @@ export async function initializeNativeFixture(url,state){
     return persist(cwd,url,ref,'',state,{kind:'fixture-init',providerCalls:0,published:false});
   });
 }
+// The same result contract as a mixed lot: only the number of pages read for one site is different.
+async function largeSites(collectMixed,read,paged,clock,wait){
+  const {checkpoint:c,proof:p}=await tail(collectMixed,read,paged,60,clock,wait);
+  return {checkpoint:{version:1,scope:'provider_details_before_irve',...c},
+    proof:{requested:paged.length,verified:c.verified.length,pending:c.pending.length,halt:c.halt,resumeNotBeforeUtc:c.resumeNotBeforeUtc,...p}};
+}
 async function historical(source,request,opener,fixture,clock){
   assert(git(source,'rev-parse','HEAD')===SOURCE&&!git(source,'status','--porcelain'),'HISTORICAL_SOURCE_CHANGED');
   const {collectMixed}=await import(pathToFileURL(join(source,'scripts/ev_provider_mixed_segment.mjs')).href);
   const {detailReply}=await opener();
   let until=0,stopped=false,offset=0;const observed=[],transport=[];let calls=0;
-  const result=await collectMixed(request.paged,request.group,async(...args)=>{
+  const wait=fixture?async()=>{}:undefined;
+  const read=async(...args)=>{
     assert(!stopped&&clock()>=until,'PROVIDER_HOLD');
     const vars=args[1],targets=vars.pk?[vars.pk]:request.group.slice(offset,offset+5);if(!vars.pk)offset+=5;
     const response=await detailReply(...args,targets),now=clock();calls++;
@@ -117,7 +125,8 @@ async function historical(source,request,opener,fixture,clock){
     const data=business(response.json?.data??{});
     observed.push({sequence:observed.length+1,sites:Object.values(data).filter(Boolean)});
     return {...response,json:{data,errors:response.json?.errors?.map(e=>({path:e.path?.slice(0,1)}))}};
-  },fixture?async()=>{}:undefined,clock);
+  };
+  const result=request.whole?await largeSites(collectMixed,read,request.paged,clock,wait):await collectMixed(request.paged,request.group,read,wait,clock);
   const complete=new Set(result.checkpoint.verified.map(x=>x.id));
   for(const row of result.checkpoint.verified)if(request.paged.includes(row.id)){
     const site=observed.flatMap(x=>x.sites).find(x=>String(x.chargingLocationPk)===row.id);if(site)row.detail={...site,...row.detail};
@@ -142,8 +151,8 @@ async function execute({url,generation,expected,run,fixture,source,opener,author
       base=recovered;action=next(base,clock());
     }
     if(action.kind!=='collect')return {action,tip:baseCommit};
-    const claimed=reserve(base,parent(base),clock(),run,COMPLEMENT);
-    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,plan:COMPLEMENT,startedAt:claimed.claim.startedAt,providerCalls:0});
+    const claimed=reserve(base,parent(base),clock(),run,LARGE);
+    const claimCommit=persist(cwd,url,ref,baseCommit,claimed,{kind:'reservation',run,plan:LARGE,startedAt:claimed.claim.startedAt,providerCalls:0});
     // Any failure leaves the claim durable. Do not retry blindly.
     const admitted=await authorize(claimed);assert(tip(cwd,url,ref)===claimCommit);
     const {result,incomplete,until,transport}=await historical(source,claimed.claim.request,opener,fixture,clock);
@@ -199,11 +208,11 @@ async function issueInventory({generation,url=remote,fixture=false,source,author
           return {...reply,tile:business(reply.tile)};
         };
         // One lost answer must not cost the 567 others: two bounded, spaced repeats, never after a refusal or a pause.
-        const proof=await collect(out,tiles,async t=>{
+        const proof=await collect(out,tiles,t=>wholeTile(async t=>{
           let reply=await ask(t);
           for(let i=0;i<2&&spare>0&&!refused&&clock()>=until&&(reply.status===0||reply.status>=500);i++){spare--;await pause(5000);reply=await ask(t)}
           return reply;
-        },wait);
+        },t),wait);
         const complete=proof.status==='tiles_verified'&&!proof.halt;
         Object.assign(attempts.at(-1),{status:complete?'verified':'stopped',halt:refused?'provider_access':proof.halt,due:Math.max(until,proof.resumeNotBeforeUtc?Date.parse(proof.resumeNotBeforeUtc):0),
           calls:proof.attempts,verifiedTiles:proof.verifiedTiles,failed:proof.failed,endedAt:proof.endedAt});
@@ -271,8 +280,9 @@ async function executeProvider({generation,expected,run,profileId,source,mode='c
       diagnostics:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_diagnostics.mjs'))),
       registry:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_profiles/registry.json'))),
       selection:hashBytes(readFileSync(join(cwd,'scripts/ev_fr_national_selection.py'))),
+      large:hashBytes(readFileSync(join(cwd,'scripts/ev_large_sites.mjs'))),
       historical:hashBytes(SOURCE),workflow:hashBytes(workflow)};
-    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs'],['registry','scripts/ev_fr_profiles/registry.json'],['selection','scripts/ev_fr_national_selection.py']])
+    for(const [name,path] of [['adapter','scripts/ev_fr_national_entry.mjs'],['reducer','scripts/ev_fr_national_v2.mjs'],['access','scripts/ev_fr_access.mjs'],['after','scripts/ev_fr_after.mjs'],['diagnostics','scripts/ev_fr_diagnostics.mjs'],['registry','scripts/ev_fr_profiles/registry.json'],['selection','scripts/ev_fr_national_selection.py'],['large','scripts/ev_large_sites.mjs']])
       assert(hashBytes(gitBytes(cwd,'show',main+':'+path))===hashes[name],'UNREVIEWED_CODE');
     assert(git(cwd,'rev-parse','HEAD')===revision&&tip(cwd,remote,'refs/heads/main')===main);
     admitProvider({manifest,profile,state,codeHashes:hashes,branchHead,workflowHead:process.env.GITHUB_SHA,now:Date.now()});
