@@ -40,9 +40,55 @@ def recovery_response(request, batch, meta):
         return []  # Only a missing detail group, never evidence of removal.
 
 
+class Page:
+    """Ten short pages standing for a long one that the register cannot serve."""
+    status_code = 200
+
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+    def raise_for_status(self):
+        pass
+
+
+def short_pages(ask, search, lost, parts=10, most=3):
+    """One record the register cannot serve makes its whole page of 1,000 fail: that page is read again in ten.
+    A first short page refused too is an outage: nothing more is asked. Never after a 401, 403 or 429."""
+    def post(auth, path, payload, **options):
+        response = ask(auth, path, payload, **options)
+        if path != search or response.status_code != 500:
+            return response
+        page, size = payload["page"], payload["size"]
+        print(f"register page {page} of {size}: HTTP 500 {response.text[:200]!r}", flush=True)
+        content, end, failed = [], {}, 0
+        for k in range(parts):
+            part = ask(auth, path, {"page": page * parts + k, "size": size // parts}, attempts=2)
+            if part.status_code != 200:
+                print(f"short page {page * parts + k}: HTTP {part.status_code}", flush=True)
+                failed += 1
+                if part.status_code != 500 or k == 0 and not lost and page == 0 or len(lost) + failed > most:
+                    return part
+                continue
+            end = part.json()
+            content += end.get("content") or []
+            if end.get("last", True):
+                break
+        if not end:
+            return response
+        lost.extend([page] * failed)
+        total = end.get("totalElements")
+        return Page({"content": content, "last": bool(end.get("last", True)), "totalElements": total,
+                     "totalPages": None if total is None else -(-total // size)})
+    return post
+
+
 def italy():
     import pun_italy_national as pun
-    expected = set()
+    expected, lost = set(), []
+    pun.api_post = short_pages(pun.api_post, pun.MAP_SEARCH, lost)
     original = pun.fetch_details
 
     def fetch(auth, ids, workers):
@@ -77,13 +123,13 @@ def italy():
     # Index into original source. Never copy an aggregate AVAILABLE flag onto an EVSE.
     (out / "active.json").write_text(json.dumps(active, sort_keys=True))
     (out / "missing.json").write_text(json.dumps(missing))
-    mode = "partial" if missing else "complete"
+    mode = "partial" if missing or lost else "complete"
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"],"a") as f:
             print("mode="+mode, file=f)
     return dict(sourceSha=sha(raw.read_bytes()), dispositions=reasons, mode=mode,
                 expected=len(expected), missing=len(missing), retried=report["fetch"]["retriedIds"],
-                removalsAllowed=False, retryStatus=report["fetch"].get("retryStatus"),
+                removalsAllowed=False, lostShortPages=len(lost), retryStatus=report["fetch"].get("retryStatus"),
                 activeStatuses=collections.Counter(active.values()), total=len(rows))
 
 
@@ -162,6 +208,25 @@ if __name__ == "__main__":
             except RuntimeError:
                 continue
             raise AssertionError(code)
+        # 2,345 identities, one of which the register cannot serve.
+        def register(bad, code=500, asked=None):
+            def ask(auth, path, payload, **options):
+                asked is None or asked.append(payload["size"])
+                start = payload["page"] * payload["size"]
+                block = range(start, min(start + payload["size"], 2345))
+                reply = Page({"content": list(block), "last": block.stop >= 2345, "totalElements": 2345})
+                reply.status_code, reply.text = (code if bad in block else 200), ""
+                return reply
+            return ask
+        lost, asked = [], []
+        post = short_pages(register(1234, asked=asked), "map", lost)
+        seen = [x for page in range(3) for x in post(None, "map", dict(page=page, size=1000)).json()["content"]]
+        assert lost == [1] and sorted(seen) == [x for x in range(2345) if x // 100 != 12] and asked == [1000, 1000] + [100] * 10 + [1000]
+        for code in (401, 403, 429, 503):
+            asked = []
+            assert short_pages(register(5, code, asked), "map", [])(None, "map", dict(page=0, size=1000)).status_code == code and asked == [1000]
+        asked = []  # an outage: one short page, then nothing more
+        assert short_pages(register(5, 500, asked), "map", [])(None, "map", dict(page=0, size=1000)).status_code == 500 and asked == [1000, 100]
         sys.exit()
     result = {"IT":italy,"DE":germany}[country]()
     result.update(country=country, run=os.getenv("GITHUB_RUN_ID"), code=os.getenv("GITHUB_SHA"),
