@@ -5,6 +5,13 @@ Entrées append-only, datées, de la plus récente à la plus ancienne, avec lie
 **Format des entrées** : `YYYY-MM-DD — sujet` ; décision ou constat ; preuves et liens ; fichiers/commits concernés ; vérification ; statut de publication ; action restante. Ne jamais présenter un résultat expérimental comme déployé.
 
 
+## 2027-01-02 — Electroverse France : les grands sites lus jusqu'au bout
+
+- **Constat** : la génération du 28/12 a abandonné 86 sites faute de lire toutes leurs pages (55 de plus de 60 prises, 31 dont la réponse « autres pages » était comptée comme un échec).
+- **Correction** : plan de lecture `large-v1`, déjà éprouvé à l'étranger (#597), et carré de carte presque plein redemandé en quatre. Accès, identité, secrets, rythme, limites et pauses inchangés.
+- **Preuves** : les deux journaux réels (946 et 745 événements) se rejouent à l'identique ; les 855 événements signés restent liés à leur propre admission ; lecture complète simulée avec des sites de 30, 150 et 800 prises.
+- **Aucune lecture lancée** : la France garde son tour dans la file, après l'Allemagne, les Pays-Bas, le Luxembourg et le Portugal.
+
 ## 2027-01-02 — Matin : Royaume-Uni Electroverse complet, South Lambeth Road
 
 - **Lecture GB-20270101 finie** à 02:15 UTC et publiée : 36 035 → 39 765 prises avec un prix. L'Allemagne (`DE-20270101`) a repris ensuite, 10 929 sites lus sur 61 121 à 07:05 UTC.
